@@ -1,11 +1,11 @@
-; Stream Tube installer (Inno Setup 6)
+; ShkarpetTube installer (Inno Setup 6)
 ; Build:  ISCC.exe /DAppVersion=1.0.7 installer\streamtube.iss
 ; Needs a release build in target\release and libmpv-2.dll in third_party\mpv.
 
 #ifndef AppVersion
   #define AppVersion "1.0.7"
 #endif
-#define AppName "Stream Tube"
+#define AppName "ShkarpetTube"
 #define AppExe "streamtube.exe"
 #define Root ".."
 
@@ -25,7 +25,7 @@ DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 OutputDir={#Root}\dist
-OutputBaseFilename=StreamTube-{#AppVersion}-setup
+OutputBaseFilename=ShkarpetTube-{#AppVersion}-setup
 SetupIconFile={#Root}\assets\streamtube.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -94,5 +94,5 @@ begin
      not FileExists(AppDir + '{#AppExe}') or
      not FileExists(AppDir + 'libmpv-2.dll') or
      (not FileExists(AppDir + 'streamtube.portable') and not FileExists(AppDir + 'README.md')) then
-    Result := 'Select the folder containing your extracted Stream Tube portable copy.';
+    Result := 'Select the folder containing your extracted ShkarpetTube portable copy.';
 end;
