@@ -674,7 +674,7 @@ impl ShortsPage {
                 .items_center()
                 .gap_1()
                 .text_color(p.link)
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(FontWeight(500.))
                 .cursor_pointer()
                 .child(icon(if open { "chevron-up" } else { "chevron-down" }).size_4().text_color(p.link))
                 .child(reply_count_label(&c.reply_count))
@@ -743,7 +743,7 @@ impl ShortsPage {
                                         .px_2()
                                         .py_1()
                                         .rounded_full()
-                                        .font_weight(FontWeight::MEDIUM)
+                                        .font_weight(FontWeight(500.))
                                         .text_color(p.text)
                                         .cursor_pointer()
                                         .hover(move |s| s.bg(p.hover))
@@ -781,7 +781,7 @@ impl ShortsPage {
                         div()
                             .id(SharedString::from(format!("scr-more-{cid}")))
                             .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
+                            .font_weight(FontWeight(500.))
                             .text_color(p.link)
                             .cursor_pointer()
                             .child(t("Show more replies"))
@@ -811,7 +811,7 @@ impl ShortsPage {
                 .py_1()
                 .rounded_full()
                 .text_xs()
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(FontWeight(500.))
                 .bg(p.chip)
                 .text_color(p.text)
                 .cursor_pointer()
@@ -891,7 +891,7 @@ impl ShortsPage {
                             .id("sh-cm-more")
                             .py_2()
                             .text_sm()
-                            .font_weight(FontWeight::MEDIUM)
+                            .font_weight(FontWeight(500.))
                             .text_color(p.link)
                             .cursor_pointer()
                             .child(if self.comments_more { t("Loading…") } else { t("Show more comments") })
@@ -1141,7 +1141,7 @@ impl Render for ShortsPage {
                         .active(move |s| s.bg(p.pressed()))
                         .child(glyph),
                 )
-                .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(p.text).child(label))
+                .child(div().text_xs().font_weight(FontWeight(500.)).text_color(p.text).child(label))
         };
         let action = |id: &'static str, ic: &'static str, label: String, cx: &App| action_on(id, ic, label, false, cx);
         let page = cx.entity().downgrade();
@@ -1164,7 +1164,7 @@ impl Render for ShortsPage {
             let toggle_id = group_id.clone();
             let mut item = crate::ui::app::MenuItem::new(if active { "check-circle" } else { "circle" }, label, move |_, app| {
                 let result = crate::quickcomment::update(|data| data.set_enabled(&toggle_id, !active));
-                if result.is_err() { toast(app, translate("At least one group must stay active")); }
+                if result.is_err() { toast(app, t("At least one group must stay active")); }
                 app.refresh_windows();
             }).checked(active).keep_open(true);
             if active && group.comments.iter().any(|c| c.enabled && !c.text.trim().is_empty()) {
@@ -1176,7 +1176,7 @@ impl Render for ShortsPage {
             }
             quick_items.push(item);
         }
-        quick_items.push(crate::ui::app::MenuItem::new("settings", translate("Comment settings…"), |window, app| {
+        quick_items.push(crate::ui::app::MenuItem::new("settings", t("Comment settings…"), |window, app| {
             crate::quickcomment::request_settings();
             navigate(Route::Settings, window, app);
         }).divider(true));
