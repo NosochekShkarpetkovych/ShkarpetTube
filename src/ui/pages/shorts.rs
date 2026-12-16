@@ -1164,7 +1164,11 @@ impl Render for ShortsPage {
         let mut quick_items = Vec::new();
         for group in crate::quickcomment::load().groups {
             let group_id = group.id.clone();
-            let label = crate::quickcomment::Data::label(&group);
+            let label = if group.description.trim().is_empty() {
+                crate::quickcomment::Data::label(&group)
+            } else {
+                format!("{} — {}", crate::quickcomment::Data::label(&group), group.description)
+            };
             let active = group.enabled;
             let toggle_id = group_id.clone();
             quick_items.push(crate::ui::app::MenuItem::new(if active { "check-circle" } else { "circle" }, label.clone(), move |_, app| {
@@ -1328,7 +1332,7 @@ impl Render for ShortsPage {
                     .when_some(dislike_btn, |d, btn| d.child(btn))
                     .child(
                         div().flex().flex_col().items_center().gap_1()
-                            .child(pill("sh-quick-comment", Some("message-square"), "Like + comment", cx).h_8().px_2()
+                            .child(pill("sh-quick-comment", Some("message-square"), "Like + comment", cx).h_8().px_2().text_xs()
                                 .on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx))))
                             .child(pill("sh-quick-comment-menu", Some("chevron-down"), "", cx).h_7().w_7().px_0().justify_center()
                                 .on_click(move |ev, window, cx| crate::ui::app::open_menu(ev.position(), quick_menu_items.clone(), window, cx))),
