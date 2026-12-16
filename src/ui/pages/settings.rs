@@ -1495,14 +1495,19 @@ impl SettingsPage {
                             .child(pill(SharedString::from(format!("quick-edit-{edit_id}")), Some("pencil"), "", cx).w_9().h_9().px_0().justify_center()
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.quick_selected_group = edit_group_id.clone();
+                                    if let Some(group) = crate::quickcomment::load().groups.into_iter().find(|g| g.id == edit_group_id) {
+                                        this.quick_group_title.update(cx, |i, cx| i.set_value(group.title, window, cx));
+                                        this.quick_group_letter.update(cx, |i, cx| i.set_value(group.letter, window, cx));
+                                    }
                                     this.quick_editing_comment = Some(edit_id.clone());
                                     this.quick_comment.update(cx, |i, cx| i.set_value(text.clone(), window, cx));
                                     cx.notify();
                                 })));
                     }
                     comment_row = comment_row
-                        .child(pill(SharedString::from(format!("quick-toggle-comment-{toggle_id}")), Some(if active { "check-circle" } else { "circle" }), "", cx)
-                            .w_9().h_9().px_0().justify_center()
+                        .child(div().id(SharedString::from(format!("quick-toggle-comment-{toggle_id}")))
+                            .w_9().h_9().flex().items_center().justify_center().rounded_full().cursor_pointer()
+                            .child(if active { icon("check-circle").size_5().text_color(p.accent) } else { icon("circle").size_5().text_color(p.text3) })
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 crate::quickcomment::update(|data| data.set_comment_enabled(&toggle_group_id, &toggle_id, !active));
                                 cx.refresh_windows();
