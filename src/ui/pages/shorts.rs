@@ -1166,7 +1166,7 @@ impl Render for ShortsPage {
                 let result = crate::quickcomment::update(|data| data.set_enabled(&toggle_id, !active));
                 if result.is_err() { toast(app, translate("At least one group must stay active")); }
                 app.refresh_windows();
-            }).checked(active);
+            }).checked(active).keep_open(true);
             if active && group.comments.iter().any(|c| c.enabled && !c.text.trim().is_empty()) {
                 let send_id = group_id.clone();
                 let page = quick_page.clone();
