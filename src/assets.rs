@@ -24,6 +24,25 @@ impl AssetSource for Assets {
         if path == "brand/logo.svg" {
             return Ok(Some(Cow::Borrowed(include_bytes!("../assets/logo.svg"))));
         }
+        // Project branding is not part of gpui-kit::assets::AllAssets. Resolve
+        // these paths here so the header logo and icon picker can load them.
+        let brand: Option<&'static [u8]> = match path {
+            "brand/icon-1.png" => Some(include_bytes!("../assets/brand/icon-1.png")),
+            "brand/icon-2.png" => Some(include_bytes!("../assets/brand/icon-2.png")),
+            "brand/icon-3.png" => Some(include_bytes!("../assets/brand/icon-3.png")),
+            "brand/icon-4.png" => Some(include_bytes!("../assets/brand/icon-4.png")),
+            "brand/rusttube-dark.png" => Some(include_bytes!("../assets/brand/rusttube-dark.png")),
+            "brand/rusttube-light.png" => Some(include_bytes!("../assets/brand/rusttube-light.png")),
+            "brand/old-dark.png" => Some(include_bytes!("../assets/brand/old-dark.png")),
+            "brand/old-light.png" => Some(include_bytes!("../assets/brand/old-light.png")),
+            "brand/rust-dark.png" => Some(include_bytes!("../assets/brand/rust-dark.png")),
+            "brand/rust-light.png" => Some(include_bytes!("../assets/brand/rust-light.png")),
+            "brand/blank.png" => Some(include_bytes!("../assets/brand/blank.png")),
+            _ => None,
+        };
+        if let Some(bytes) = brand {
+            return Ok(Some(Cow::Borrowed(bytes)));
+        }
         if let Some(hex) = path.strip_prefix("brand/logo-").and_then(|p| p.strip_suffix(".svg")) {
             if let Ok(accent) = u32::from_str_radix(hex, 16) {
                 return Ok(Some(Cow::Owned(crate::ui::app_icon::logo_svg(accent).into_bytes())));
