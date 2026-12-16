@@ -116,6 +116,12 @@ pub struct Settings {
     pub hide_chapters: bool,
     pub hide_explore: bool,
     pub blocked_keywords: Vec<String>,
+    /// Hide videos whose title or channel name contains Russian-only letters.
+    pub hide_russian: bool,
+    /// Send YouTube feedback for Russian-language videos in the signed-in Home feed.
+    pub stopru_not_interested: bool,
+    /// Also tell YouTube not to recommend qualifying Russian-language channels.
+    pub stopru_dont_recommend: bool,
     /// (channel_id, name)
     pub blocked_channels: Vec<(String, String)>,
     /// (video_id, title) hidden from feeds
@@ -293,6 +299,9 @@ impl Default for Settings {
             hide_chapters: false,
             hide_explore: false,
             blocked_keywords: Vec::new(),
+            hide_russian: false,
+            stopru_not_interested: false,
+            stopru_dont_recommend: false,
             blocked_channels: Vec::new(),
             hidden_videos: Vec::new(),
             hide_button_on_cards: true,
@@ -1689,6 +1698,9 @@ pub fn is_filtered(v: &VideoItem, s: &Settings) -> bool {
         if is_blocked_channel(cid, s) {
             return true;
         }
+    }
+    if s.hide_russian && crate::stopru::is_russian(v) {
+        return true;
     }
     if !s.blocked_keywords.is_empty() {
         let t = v.title.to_lowercase();

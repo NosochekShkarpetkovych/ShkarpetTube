@@ -1229,6 +1229,13 @@ impl SettingsPage {
             .child(
                 card(cx)
                     .child(row("Hide Home feed", "Keep recommendations off Home until you select a category", switch("hhf", s.hide_home_feed, |s, v| s.hide_home_feed = v, cx), cx))
+                    .child(row("Hide Russian-language videos", "Hide videos whose title or channel name contains ы, ъ, э or ё.", switch("hru", s.hide_russian, |s, v| s.hide_russian = v, cx), cx))
+                    .child(row("Tell YouTube “Not interested”", "Send feedback for Russian-language videos in your signed-in Home feed.", switch("sru1", s.stopru_not_interested, |s, v| s.stopru_not_interested = v, cx), cx))
+                    .child(row("Tell YouTube “Don't recommend channel”", "Only after two Russian-language videos from a channel, or a Russian-only letter in its name. Subscribed channels are left alone.", switch("sru2", s.stopru_dont_recommend, |s, v| s.stopru_dont_recommend = v, cx), cx))
+                    .child({
+                        let (ok, failed) = crate::stopru::counts();
+                        row_text(&format!("StopRU — {}: {} / {}", t("Sent to YouTube"), ok, failed), "", div(), cx)
+                    })
                     .child(row("Hide Shorts", "", switch("hs", s.hide_shorts, |s, v| s.hide_shorts = v, cx), cx))
                     .child(row("Hide live streams", "", switch("hl", s.hide_live, |s, v| s.hide_live = v, cx), cx))
                     .child(row("Hide upcoming / premieres", "", switch("hu", s.hide_upcoming, |s, v| s.hide_upcoming = v, cx), cx))

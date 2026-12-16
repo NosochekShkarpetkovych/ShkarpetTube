@@ -21,6 +21,7 @@ mod perf;
 mod player;
 mod recommend;
 mod store;
+mod stopru;
 #[cfg(windows)]
 mod tray;
 mod ui;

@@ -552,7 +552,12 @@ fn videos_only(page: Page) -> Page {
 /// The signed-in user's personal home feed (YouTube's own recommendations).
 pub fn home() -> Result<Page> {
     let r = tv_call("browse", json!({ "browseId": "FEwhat_to_watch" }))?;
-    Ok(videos(collect_items(&r)))
+    let mut found = Vec::new();
+    let page = super::innertube::collect_items_with_video_nodes(&r, |v, node| {
+        found.push(crate::stopru::Candidate::new(v, node));
+    });
+    crate::stopru::offer(found);
+    Ok(videos(page))
 }
 
 /// Brings the account's recent searches (made on the phone, TV or web) into the
