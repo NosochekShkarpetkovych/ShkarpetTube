@@ -1444,6 +1444,7 @@ impl SettingsPage {
                             let next = crate::quickcomment::load().groups[0].clone();
                             this.quick_selected_group = next.id.clone();
                             this.quick_expanded_groups.retain(|group| group != &delete_id);
+                            if !this.quick_expanded_groups.contains(&next.id) { this.quick_expanded_groups.push(next.id.clone()); }
                             this.quick_group_title.update(cx, |i, cx| i.set_value(next.title, window, cx));
                             this.quick_group_letter.update(cx, |i, cx| i.set_value(next.letter, window, cx));
                             this.quick_group_description.update(cx, |i, cx| i.set_value(next.description, window, cx));
@@ -1453,10 +1454,14 @@ impl SettingsPage {
             }
             let mut group_card = card(cx).child(header);
             if is_expanded {
-                group_card = group_card
-                    .child(row("Group letter", "Short label shown in the quick menu", div().w(px(100.)).child(Input::new(&self.quick_group_letter).appearance(false)), cx))
-                    .child(row("Group name", "A short name that helps identify this group", div().w(px(360.)).child(Input::new(&self.quick_group_title).appearance(false)), cx))
-                    .child(row("Description", "A note explaining when to use these comments", div().w(px(480.)).child(Input::new(&self.quick_group_description).appearance(false)), cx));
+                if is_selected {
+                    group_card = group_card
+                        .child(row("Group letter", "Short label shown in the quick menu", div().w(px(100.)).child(Input::new(&self.quick_group_letter).appearance(false)), cx))
+                        .child(row("Group name", "A short name that helps identify this group", div().w(px(360.)).child(Input::new(&self.quick_group_title).appearance(false)), cx))
+                        .child(row("Description", "A note explaining when to use these comments", div().w(px(480.)).child(Input::new(&self.quick_group_description).appearance(false)), cx));
+                } else if !group.description.trim().is_empty() {
+                    group_card = group_card.child(div().px_2().pb_2().text_xs().text_color(p.text2).child(group.description.clone()));
+                }
                 let mut comments = div().flex().flex_col().gap_2().py_2();
                 if group.comments.is_empty() {
                     comments = comments.child(div().text_sm().text_color(p.text2).child(t("No comments in this group yet")));
