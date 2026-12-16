@@ -581,17 +581,8 @@ impl ShortsPage {
                         .flex()
                         .justify_end()
                         .gap_2()
-                        .child(pill("sh-comment-quick", Some("shuffle"), "Quick comment", cx).when(!draft.sending, |button| {
-                            button.on_click(cx.listener(|this, _, window, cx| {
-                                let data = crate::quickcomment::load();
-                                if let Some(text) = data.pick(rand::rng().random_range(0..usize::MAX)) {
-                                    if let Some(draft) = this.comment_draft.as_ref() {
-                                        draft.input.update(cx, |input, cx| input.set_value(text, window, cx));
-                                    }
-                                } else {
-                                    toast(cx, t("No active quick comments"));
-                                }
-                            }))
+                        .child(pill("sh-comment-quick", Some("message-square"), "Like + comment", cx).h_8().px_2().text_xs().when(!draft.sending, |button| {
+                            button.on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx)))
                         }))
                         .child(pill("sh-comment-cancel", None, "Cancel", cx).when(!draft.sending, |button| {
                             button.on_click(cx.listener(|this, _, _, cx| {
