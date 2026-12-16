@@ -818,25 +818,22 @@ impl WatchPage {
         let mut quick_items = Vec::new();
         for group in crate::quickcomment::load().groups {
             let group_id = group.id.clone();
-            let label = if group.description.trim().is_empty() {
-                crate::quickcomment::Data::label(&group)
-            } else {
-                format!("{} — {}", crate::quickcomment::Data::label(&group), group.description)
-            };
+            let label = crate::quickcomment::Data::label(&group);
             let active = group.enabled;
             let toggle_id = group_id.clone();
-            quick_items.push(crate::ui::app::MenuItem::new(if active { "check-circle" } else { "circle" }, label.clone(), move |_, app| {
+            let mut item = crate::ui::app::MenuItem::new(if active { "check-circle" } else { "circle" }, label, move |_, app| {
                 let result = crate::quickcomment::update(|data| data.set_enabled(&toggle_id, !active));
                 if result.is_err() { toast(app, translate("At least one group must stay active")); }
                 app.refresh_windows();
-            }).checked(active));
+            }).checked(active);
             if active && group.comments.iter().any(|c| c.enabled && !c.text.trim().is_empty()) {
                 let send_id = group_id.clone();
                 let page = quick_page.clone();
-                quick_items.push(crate::ui::app::MenuItem::new("send", format!("Send from {label}"), move |window, app| {
+                item = item.trailing_action("send", move |window, app| {
                     let _ = page.update(app, |this, cx| this.quick_comment_action(Some(send_id.clone()), window, cx));
-                }));
+                });
             }
+            quick_items.push(item);
         }
         quick_items.push(crate::ui::app::MenuItem::new("settings", translate("Comment settings…"), |window, app| {
             crate::quickcomment::request_settings();
@@ -974,10 +971,16 @@ impl WatchPage {
                                     }),
                             )
                             .child(
-                                div().flex().items_center().gap_1()
-                                    .child(pill("w-quick-comment", Some("message-square"), "Like + comment", cx).h_8().px_2().text_xs()
+                                div().flex().items_center().h_9().rounded_full().bg(p.chip)
+                                    .child(div().id("w-quick-comment").flex().items_center().gap_2().h_full().px_3().rounded_l_full().cursor_pointer()
+                                        .hover(move |st| st.bg(p.hover))
+                                        .child(icon("message-square").size_4().text_color(p.text))
+                                        .child(div().text_sm().font_weight(FontWeight::MEDIUM).child("Комент"))
                                         .on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx))))
-                                    .child(pill("w-quick-comment-menu", Some("chevron-down"), "", cx).h_8().w_7().px_0().justify_center()
+                                    .child(div().w(px(1.)).h_6().bg(p.border))
+                                    .child(div().id("w-quick-comment-menu").flex().items_center().justify_center().h_full().px_3().rounded_r_full().cursor_pointer()
+                                        .hover(move |st| st.bg(p.hover))
+                                        .child(icon("chevron-down").size_4().text_color(p.text))
                                         .on_click(move |ev, window, cx| open_menu(ev.position(), quick_menu_items.clone(), window, cx))),
                             )
                             .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |_, _, cx| {
