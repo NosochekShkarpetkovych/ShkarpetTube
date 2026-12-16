@@ -1422,7 +1422,7 @@ impl SettingsPage {
             header = header
                 .child(div().text_xs().text_color(p.text2).child(tf!("Comments: {0}", count)))
                 .child(div().w(px(22.)).flex().justify_center()
-                    .child(if enabled { icon("check-circle").size_4().text_color(p.accent) } else { icon("circle").size_4().text_color(p.text3) }));
+                    .child(if enabled { icon("check-circle").size_4().text_color(hsla(0.36, 0.72, 0.42, 1.)) } else { icon("circle").size_4().text_color(p.text3) }));
             let toggle_id = group.id.clone();
             header = header.child(
                 div().id(SharedString::from(format!("quick-enabled-{toggle_id}")))
@@ -1507,7 +1507,7 @@ impl SettingsPage {
                     comment_row = comment_row
                         .child(div().id(SharedString::from(format!("quick-toggle-comment-{toggle_id}")))
                             .w_9().h_9().flex().items_center().justify_center().rounded_full().cursor_pointer()
-                            .child(if active { icon("check-circle").size_5().text_color(p.accent) } else { icon("circle").size_5().text_color(p.text3) })
+                            .child(if active { icon("check-circle").size_5().text_color(hsla(0.36, 0.72, 0.42, 1.)) } else { icon("circle").size_5().text_color(p.text3) })
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 crate::quickcomment::update(|data| data.set_comment_enabled(&toggle_group_id, &toggle_id, !active));
                                 cx.refresh_windows();
