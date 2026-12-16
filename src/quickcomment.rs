@@ -370,6 +370,31 @@ mod tests {
     }
 
     #[test]
+    fn old_comments_default_to_enabled_and_new_comments_can_be_disabled() {
+        let d: Data = serde_json::from_str(r#"{"groups":[{"id":"1","letter":"А","comments":[{"id":"2","text":"legacy"}]}]}"#).unwrap();
+        assert!(d.groups[0].comments[0].enabled);
+        assert_eq!(d.groups[0].description, "");
+        let mut d = data();
+        let group = d.groups[0].id.clone();
+        assert!(d.add_comment(&group, "one"));
+        let comment = d.groups[0].comments[0].id.clone();
+        assert!(d.pool().contains(&"one"));
+        assert!(d.set_comment_enabled(&group, &comment, false));
+        assert!(d.pool().is_empty());
+        assert_eq!(d.pick_from(&group, 0), None);
+        assert!(d.set_comment_enabled(&group, &comment, true));
+        assert_eq!(d.pick_from(&group, 0), Some("one".to_string()));
+    }
+
+    #[test]
+    fn group_descriptions_are_saved_and_trimmed() {
+        let mut d = data();
+        let group = d.groups[0].id.clone();
+        d.set_description(&group, "  For friendly videos  ");
+        assert_eq!(d.groups[0].description, "For friendly videos");
+    }
+
+    #[test]
     fn comments_are_added_edited_and_deleted() {
         let mut d = data();
         let g = d.groups[0].id.clone();
