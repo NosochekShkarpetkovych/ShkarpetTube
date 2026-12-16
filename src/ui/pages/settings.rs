@@ -130,6 +130,60 @@ impl SettingsPage {
         let quick_expanded_groups = vec![quick_selected_group.clone()];
         let quick_group_title_value = quick_data.groups.first().map(|g| g.title.clone()).unwrap_or_default();
         let quick_group_letter_value = quick_data.groups.first().map(|g| g.letter.clone()).unwrap_or_else(|| "А".to_string());
+        let quick_comment = cx.new(|cx| InputState::new(window, cx).placeholder(t("Edit comment")));
+        subs.push(cx.subscribe_in(&quick_comment, window, |this: &mut Self, st, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                let value = st.read(cx).value().trim().to_string();
+                let group = this.quick_selected_group.clone();
+                let editing = this.quick_editing_comment.clone();
+                if let Some(id) = editing {
+                    if crate::quickcomment::update(|data| data.edit_comment(&group, &id, &value)) {
+                        this.quick_editing_comment = None;
+                        st.update(cx, |i, cx| i.set_value("", window, cx));
+                        toast(cx, t("Quick comment saved"));
+                        cx.refresh_windows();
+                    }
+                }
+            }
+        }));
+        let quick_new_comment = cx.new(|cx| InputState::new(window, cx).placeholder(t("Write a new comment…")));
+        subs.push(cx.subscribe_in(&quick_new_comment, window, |this: &mut Self, st, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                let value = st.read(cx).value().trim().to_string();
+                let group = this.quick_selected_group.clone();
+                if crate::quickcomment::update(|data| data.add_comment(&group, &value)) {
+                    st.update(cx, |i, cx| i.set_value("", window, cx));
+                    toast(cx, t("Quick comment saved"));
+                    cx.refresh_windows();
+                }
+            }
+        }));
+        let quick_group_title = cx.new(|cx| {
+            let mut input = InputState::new(window, cx).placeholder(t("Group name"));
+            input.set_value(quick_group_title_value, window, cx);
+            input
+        });
+        subs.push(cx.subscribe_in(&quick_group_title, window, |this: &mut Self, st, ev: &InputEvent, _, cx| {
+            if matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                let group = this.quick_selected_group.clone();
+                let title = st.read(cx).value().trim().to_string();
+                crate::quickcomment::update(|data| data.set_title(&group, &title));
+                cx.refresh_windows();
+            }
+        }));
+        let quick_group_letter = cx.new(|cx| {
+            let mut input = InputState::new(window, cx).placeholder(t("А"));
+            input.set_value(quick_group_letter_value, window, cx);
+            input
+        });
+        subs.push(cx.subscribe_in(&quick_group_letter, window, |this: &mut Self, st, ev: &InputEvent, _, cx| {
+            if matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                let group = this.quick_selected_group.clone();
+                let letter = st.read(cx).value().trim().to_string();
+                crate::quickcomment::update(|data| data.set_letter(&group, &letter));
+                cx.refresh_windows();
+            }
+        }));
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search settings")));
         subs.push(cx.subscribe_in(&search, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) {
