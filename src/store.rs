@@ -45,6 +45,10 @@ pub struct Settings {
     // Appearance
     pub theme: String,
     pub app_language: AppLanguage,
+    /// In-app wordmark style: new, old, rust, or none.
+    pub logo: String,
+    /// Selected app icon variant.
+    pub icon: String,
     pub accent: u32,
     pub start_page: String,
     pub minimize_to_tray: bool,
@@ -227,6 +231,8 @@ impl Default for Settings {
         Self {
             theme: "dark".into(),
             app_language: AppLanguage::default(),
+            logo: "new".into(),
+            icon: "1".into(),
             accent: 0xff0033,
             start_page: "home".into(),
             minimize_to_tray: false,

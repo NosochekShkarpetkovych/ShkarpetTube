@@ -471,24 +471,21 @@ pub fn copy_text_to_clipboard(text: String, cx: &mut App) {
     toast(cx, crate::i18n::t("Copied to clipboard"));
 }
 
-/// The Stream Tube app logo.
-/// The logo, in the current accent colour.
+/// The selected ShkarpetTube app icon.
 pub fn logo(size: Pixels) -> Img {
-    let accent = app_icon::icon_accent(crate::store::settings_snapshot().accent);
-    img(SharedString::from(format!("brand/logo-{accent:06x}.svg"))).size(size).flex_none()
+    img(SharedString::from(format!("brand/icon-{}.png", app_icon::chosen()))).size(size).flex_none()
 }
 
-/// "Stream Tube" wordmark next to the logo.
+/// The selected horizontal ShkarpetTube / RustTube wordmark, adapted to the current theme.
 pub fn wordmark(cx: &App) -> Div {
-    let p = pal(cx);
-    div()
-        .flex()
-        .items_baseline()
-        .gap(px(5.))
-        .text_lg()
-        .font_weight(FontWeight::BOLD)
-        .child(div().text_color(p.text).child("Stream"))
-        .child(div().text_color(p.accent).child("Tube"))
+    let dark = pal(cx).dark;
+    let asset = match crate::store::settings_snapshot().logo.as_str() {
+        "old" => if dark { "brand/old-dark.png" } else { "brand/old-light.png" },
+        "rust" => if dark { "brand/rust-dark.png" } else { "brand/rust-light.png" },
+        "none" => "brand/blank.png",
+        _ => if dark { "brand/rusttube-dark.png" } else { "brand/rusttube-light.png" },
+    };
+    div().flex().items_center().child(img(SharedString::from(asset)).h(px(32.)).flex_none())
 }
 
 #[cfg(test)]

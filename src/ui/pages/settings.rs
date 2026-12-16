@@ -394,6 +394,26 @@ fn segmented<T: PartialEq + Clone + 'static>(id: &'static str, options: &[(T, &s
     d
 }
 
+fn icon_picker(cx: &App) -> Div {
+    let p = pal(cx);
+    let cur = crate::ui::app_icon::chosen();
+    let mut d = div().flex().flex_none().items_center().gap_2();
+    for name in crate::ui::app_icon::ICONS {
+        let active = name == cur;
+        d = d.child(
+            div().id(SharedString::from(format!("app-icon-{name}"))).p_1().rounded_lg().border_2()
+                .border_color(if active { p.text } else { hsla(0., 0., 0., 0.) }).cursor_pointer()
+                .child(img(SharedString::from(format!("brand/icon-{name}.png"))).size(px(40.)))
+                .on_click(move |_, window, cx| {
+                    store::update_settings(|s| s.icon = name.to_string());
+                    after_change("icon", window, cx);
+                    crate::ui::app_icon::apply(cx);
+                }),
+        );
+    }
+    d
+}
+
 fn accent_swatches(cur: u32, cx: &App) -> Div {
     let p = pal(cx);
     let mut d = div().flex().flex_none().items_center().gap_2();
@@ -793,6 +813,8 @@ impl SettingsPage {
                 cx,
             ))
             .child(row("Theme", "", self.choice("theme", &[("dark".to_string(), "Dark"), ("light".to_string(), "Light"), ("system".to_string(), "System")], s.theme.clone(), |s, v| s.theme = v, cx), cx))
+            .child(row("Logo", "Choose the wordmark shown in the app header", self.choice("logo", &[("new".to_string(), "ShkarpetTube"), ("old".to_string(), "Classic"), ("rust".to_string(), "RustTube"), ("none".to_string(), "Hidden")], s.logo.clone(), |s, v| s.logo = v, cx), cx))
+            .child(row("App icon", "Choose the icon used by the window and taskbar", icon_picker(cx), cx))
             .child(row("Accent color", "Switches, highlights, progress and the seek bar", accent_swatches(s.accent, cx), cx))
             .child(row("Start page", "", self.choice("start", &[("home".to_string(), "Home"), ("subscriptions".to_string(), "Subscriptions"), ("history".to_string(), "History")], s.start_page.clone(), |s, v| s.start_page = v, cx), cx))
             .child(row(
