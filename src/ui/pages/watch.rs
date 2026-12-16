@@ -1190,7 +1190,16 @@ impl WatchPage {
     fn quick_comment_action(&mut self, group: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(info) = self.info.ready() else { toast(cx, translate("Video information is still loading")); return; };
         let id = info.id.clone();
-        let Some(params) = self.comments.as_ref().and_then(Load::ready).and_then(|page| page.create_params.clone()) else { toast(cx, translate("Comments are unavailable for this video")); return; };
+        let comments_token = info.comments_token.clone();
+        let Some(params) = self.comments.as_ref().and_then(Load::ready).and_then(|page| page.create_params.clone()) else {
+            if let Some(token) = comments_token {
+                self.load_comments(token, false, cx);
+                toast(cx, translate("Loading comments — try again in a moment"));
+            } else {
+                toast(cx, translate("Comments are unavailable for this video"));
+            }
+            return;
+        };
         let Some(account) = self.comment_account() else { toast(cx, translate("Sign in to post comments")); return; };
         let data = crate::quickcomment::load();
         if data.already_commented(&id) { toast(cx, translate("A Quick Comment was already posted on this video")); return; }
