@@ -1471,6 +1471,7 @@ impl SettingsPage {
                     let edit_id = comment_id.clone();
                     let delete_id = comment_id.clone();
                     let toggle_id = comment_id.clone();
+                    let edit_group_id = group.id.clone();
                     let toggle_group_id = group.id.clone();
                     let delete_group_id = group.id.clone();
                     let text = comment.text.clone();
@@ -1482,6 +1483,12 @@ impl SettingsPage {
                             .child(text.clone()))
                         .child(pill(SharedString::from(format!("quick-edit-{edit_id}")), Some("pencil"), "", cx).w_8().px_0().justify_center()
                             .on_click(cx.listener(move |this, _, window, cx| {
+                                this.quick_selected_group = edit_group_id.clone();
+                                if let Some(group) = crate::quickcomment::load().groups.into_iter().find(|g| g.id == edit_group_id) {
+                                    this.quick_group_title.update(cx, |i, cx| i.set_value(group.title, window, cx));
+                                    this.quick_group_letter.update(cx, |i, cx| i.set_value(group.letter, window, cx));
+                                    this.quick_group_description.update(cx, |i, cx| i.set_value(group.description, window, cx));
+                                }
                                 this.quick_editing_comment = Some(edit_id.clone());
                                 this.quick_comment.update(cx, |i, cx| i.set_value(text.clone(), window, cx));
                                 cx.notify();
