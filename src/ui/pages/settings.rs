@@ -1406,6 +1406,8 @@ impl SettingsPage {
                 }
                 for comment in &selected.comments {
                     let comment_id = comment.id.clone();
+                    let edit_comment_id = comment_id.clone();
+                    let delete_comment_id = comment_id.clone();
                     let group_id = selected_id.clone();
                     let comment_text = comment.text.clone();
                     comments = comments.child(
@@ -1413,14 +1415,14 @@ impl SettingsPage {
                             .child(div().flex_1().min_w_0().text_sm().child(comment_text.clone()))
                             .child(pill(SharedString::from(format!("quick-edit-{comment_id}")), Some("pencil"), "Edit", cx)
                                 .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.quick_editing_comment = Some(comment_id.clone());
+                                    this.quick_editing_comment = Some(edit_comment_id.clone());
                                     this.quick_comment.update(cx, |input, cx| input.set_value(comment_text.clone(), window, cx));
                                     cx.notify();
                                 })))
                             .child(pill(SharedString::from(format!("quick-remove-{comment_id}")), Some("trash-2"), "Delete", cx)
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    crate::quickcomment::update(|data| data.delete_comment(&group_id, &comment_id));
-                                    if this.quick_editing_comment.as_deref() == Some(comment_id.as_str()) {
+                                    crate::quickcomment::update(|data| data.delete_comment(&group_id, &delete_comment_id));
+                                    if this.quick_editing_comment.as_deref() == Some(delete_comment_id.as_str()) {
                                         this.quick_editing_comment = None;
                                     }
                                     cx.refresh_windows();
