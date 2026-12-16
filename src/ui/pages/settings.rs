@@ -1471,7 +1471,8 @@ impl SettingsPage {
                     let edit_id = comment_id.clone();
                     let delete_id = comment_id.clone();
                     let toggle_id = comment_id.clone();
-                    let group_id = group.id.clone();
+                    let toggle_group_id = group.id.clone();
+                    let delete_group_id = group.id.clone();
                     let text = comment.text.clone();
                     let active = comment.enabled;
                     comments = comments.child(div().flex().items_center().gap_2().py_1()
@@ -1487,12 +1488,12 @@ impl SettingsPage {
                             })))
                         .child(pill(SharedString::from(format!("quick-toggle-comment-{toggle_id}")), Some(if active { "check-circle" } else { "circle" }), "", cx).w_8().px_0().justify_center()
                             .on_click(cx.listener(move |_, _, _, cx| {
-                                crate::quickcomment::update(|data| data.set_comment_enabled(&group_id, &toggle_id, !active));
+                                crate::quickcomment::update(|data| data.set_comment_enabled(&toggle_group_id, &toggle_id, !active));
                                 cx.refresh_windows();
                             })))
                         .child(pill(SharedString::from(format!("quick-remove-{delete_id}")), Some("trash-2"), "", cx).w_8().px_0().justify_center()
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                crate::quickcomment::update(|data| data.delete_comment(&group_id, &delete_id));
+                                crate::quickcomment::update(|data| data.delete_comment(&delete_group_id, &delete_id));
                                 if this.quick_editing_comment.as_deref() == Some(delete_id.as_str()) { this.quick_editing_comment = None; }
                                 cx.refresh_windows();
                             }))));
