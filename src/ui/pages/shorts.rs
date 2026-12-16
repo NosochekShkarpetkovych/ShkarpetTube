@@ -1,5 +1,5 @@
 use crate::api::innertube::{self, SearchFilter};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::api::json::compact_number;
 use crate::api::services;
 use crate::api::types::*;
@@ -478,7 +478,7 @@ impl ShortsPage {
             }
             if let Err(wait) = crate::quickcomment::begin() {
                 toast(cx, match wait {
-                    crate::quickcomment::Wait::Busy => t("A Quick Comment is already being sent"),
+                    crate::quickcomment::Wait::Busy => t("A Quick Comment is already being sent").to_string(),
                     crate::quickcomment::Wait::Cooldown(seconds) => tf!("Please wait {0}s before the next Quick Comment", seconds),
                 });
                 return;
@@ -542,7 +542,7 @@ impl ShortsPage {
         let Some(video) = self.list.get(self.idx) else { return; };
         let id = video.id.clone();
         let Some(info) = self.meta.get(&id) else { self.fetch_meta(id, cx); toast(cx, t("Loading video information")); return; };
-        let Some(params) = info.create_params.clone() else { toast(cx, t("Comments are unavailable for this video")); return; };
+        let Some(params) = self.comments.as_ref().and_then(Load::ready).and_then(|page| page.create_params.clone()) else { toast(cx, t("Comments are unavailable for this video")); return; };
         if self.comments.is_none() { self.open_comments(cx); toast(cx, t("Loading comments — try again in a moment")); return; }
         let Some(account) = self.comment_account() else { toast(cx, t("Sign in to post comments")); return; };
         let data = crate::quickcomment::load();
