@@ -492,6 +492,8 @@ pub struct MenuItem {
     pub checked: Option<bool>,
     /// an optional compact action button at the end of the same row
     pub trailing_action: Option<(&'static str, Arc<dyn Fn(&mut Window, &mut App)>)>,
+    /// keep the menu open after activating this row
+    pub keep_open: bool,
     /// a line above this item separates menu groups
     pub divider: bool,
     /// opens another menu: drawn with a chevron at the end
@@ -500,7 +502,7 @@ pub struct MenuItem {
 
 impl MenuItem {
     pub fn new(icon: &'static str, label: impl Into<SharedString>, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        Self { icon, label: label.into(), action: Arc::new(f), checked: None, trailing_action: None, divider: false, submenu: false }
+        Self { icon, label: label.into(), action: Arc::new(f), checked: None, trailing_action: None, keep_open: false, divider: false, submenu: false }
     }
 
     pub fn submenu(mut self) -> Self {
@@ -515,6 +517,11 @@ impl MenuItem {
 
     pub fn trailing_action(mut self, icon: &'static str, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.trailing_action = Some((icon, Arc::new(f)));
+        self
+    }
+
+    pub fn keep_open(mut self, on: bool) -> Self {
+        self.keep_open = on;
         self
     }
 
@@ -5395,6 +5402,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                 let act = it.action.clone();
                 let trailing = it.trailing_action.clone();
                 let checked = it.checked;
+                let keep_open = it.keep_open;
                 elements.push(
                     div()
                         .id(SharedString::from(format!("mi-{i}")))
@@ -5424,7 +5432,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                         })
                         .when(it.submenu, |d| d.child(icon("chevron-right").size_4().text_color(p.text2)))
                         .on_click(move |_, window, cx| {
-                            cx.set_global(OpenMenu(None));
+                            if !keep_open { cx.set_global(OpenMenu(None)); }
                             act(window, cx);
                             cx.refresh_windows();
                         })
