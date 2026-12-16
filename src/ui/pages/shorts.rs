@@ -541,7 +541,7 @@ impl ShortsPage {
     fn quick_comment_action(&mut self, group: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(video) = self.list.get(self.idx) else { return; };
         let id = video.id.clone();
-        let Some(info) = self.meta.get(&id) else { self.fetch_meta(id, cx); toast(cx, t("Loading video information")); return; };
+        if !self.meta.contains_key(&id) { self.fetch_meta(id, cx); toast(cx, t("Loading video information")); return; }
         let Some(params) = self.comments.as_ref().and_then(Load::ready).and_then(|page| page.create_params.clone()) else { toast(cx, t("Comments are unavailable for this video")); return; };
         if self.comments.is_none() { self.open_comments(cx); toast(cx, t("Loading comments — try again in a moment")); return; }
         let Some(account) = self.comment_account() else { toast(cx, t("Sign in to post comments")); return; };
