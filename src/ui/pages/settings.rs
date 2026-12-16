@@ -41,6 +41,10 @@ pub struct SettingsPage {
     scroll: ScrollHandle,
     inputs: Vec<(&'static str, &'static str, Entity<InputState>)>,
     keyword: Entity<InputState>,
+    quick_comment: Entity<InputState>,
+    quick_group_title: Entity<InputState>,
+    quick_selected_group: String,
+    quick_editing_comment: Option<String>,
     ytdlp_version: Option<String>,
     /// whether FFmpeg was found (None until checked)
     ffmpeg_found: Option<bool>,
@@ -115,6 +119,44 @@ impl SettingsPage {
                 }
             }
         }));
+        let quick_data = crate::quickcomment::load();
+        let quick_selected_group = quick_data.groups.first().map(|g| g.id.clone()).unwrap_or_default();
+        let quick_group_title_value = quick_data.groups.first().map(|g| g.title.clone()).unwrap_or_default();
+        let quick_comment = cx.new(|cx| InputState::new(window, cx).placeholder(t("Add a comment and press Enter")));
+        subs.push(cx.subscribe_in(&quick_comment, window, |this: &mut Self, st, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                let value = st.read(cx).value().trim().to_string();
+                if value.is_empty() { return; }
+                let group = this.quick_selected_group.clone();
+                let editing = this.quick_editing_comment.clone();
+                let saved = crate::quickcomment::update(|data| {
+                    if let Some(id) = editing.as_deref() {
+                        data.edit_comment(&group, id, &value)
+                    } else {
+                        data.add_comment(&group, &value)
+                    }
+                });
+                if saved {
+                    this.quick_editing_comment = None;
+                    st.update(cx, |input, cx| input.set_value("", window, cx));
+                    toast(cx, t("Quick comment saved"));
+                    cx.refresh_windows();
+                }
+            }
+        }));
+        let quick_group_title = cx.new(|cx| {
+            let mut input = InputState::new(window, cx).placeholder(t("Group name"));
+            input.set_value(quick_group_title_value, window, cx);
+            input
+        });
+        subs.push(cx.subscribe_in(&quick_group_title, window, |this: &mut Self, st, ev: &InputEvent, _, cx| {
+            if matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                let group = this.quick_selected_group.clone();
+                let title = st.read(cx).value().trim().to_string();
+                crate::quickcomment::update(|data| data.set_title(&group, &title));
+                cx.refresh_windows();
+            }
+        }));
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search settings")));
         subs.push(cx.subscribe_in(&search, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) {
@@ -126,6 +168,10 @@ impl SettingsPage {
             scroll: ScrollHandle::new(),
             inputs,
             keyword,
+            quick_comment,
+            quick_group_title,
+            quick_selected_group,
+            quick_editing_comment: None,
             ytdlp_version: None,
             ffmpeg_found: None,
             tools_gen: crate::downloads::tools_generation(),
@@ -1299,6 +1345,94 @@ impl SettingsPage {
                 switch("hbc", s.hide_button_on_cards, |s, v| s.hide_button_on_cards = v, cx),
                 cx,
             )))
+            .child({
+                let data = crate::quickcomment::load();
+                let selected = data.groups.iter().find(|g| g.id == self.quick_selected_group).unwrap_or(&data.groups[0]);
+                let selected_id = selected.id.clone();
+                let mut groups = div().flex().flex_wrap().gap_2().py_2();
+                for group in &data.groups {
+                    let id = group.id.clone();
+                    let label = crate::quickcomment::Data::label(group);
+                    let enabled = group.enabled;
+                    let selected_group = id == selected_id;
+                    let selector = pill(SharedString::from(format!("quick-group-{id}")), None, label, cx)
+                        .when(selected_group, |d| d.bg(p.hover))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.quick_selected_group = id.clone();
+                            this.quick_editing_comment = None;
+                            let title = crate::quickcomment::load().groups.iter().find(|g| g.id == id).map(|g| g.title.clone()).unwrap_or_default();
+                            this.quick_group_title.update(cx, |input, cx| input.set_value(title, window, cx));
+                            this.quick_comment.update(cx, |input, cx| input.set_value("", window, cx));
+                            cx.notify();
+                        }));
+                    let toggle_id = group.id.clone();
+                    let toggle = pill(SharedString::from(format!("quick-toggle-{toggle_id}")), Some(if enabled { "check" } else { "circle" }), if enabled { "On" } else { "Off" }, cx)
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            let result = crate::quickcomment::update(|data| data.set_enabled(&toggle_id, !enabled));
+                            if result.is_err() { toast(cx, t("At least one group must stay active")); }
+                            cx.refresh_windows();
+                        }));
+                    let mut group_row = div().flex().items_center().gap_1().child(selector).child(toggle);
+                    if data.groups.len() > 1 {
+                        let delete_id = group.id.clone();
+                        group_row = group_row.child(pill(SharedString::from(format!("quick-delete-group-{delete_id}")), Some("trash-2"), "Delete", cx)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                let result = crate::quickcomment::update(|data| data.delete_group(&delete_id));
+                                if result.is_ok() {
+                                    let next = crate::quickcomment::load().groups[0].clone();
+                                    this.quick_selected_group = next.id;
+                                    this.quick_editing_comment = None;
+                                    this.quick_group_title.update(cx, |input, cx| input.set_value(next.title, window, cx));
+                                    this.quick_comment.update(cx, |input, cx| input.set_value("", window, cx));
+                                    cx.refresh_windows();
+                                } else {
+                                    toast(cx, t("At least one active group must remain"));
+                                }
+                            })));
+                    }
+                    groups = groups.child(group_row);
+                }
+                groups = groups.child(pill("quick-add-group", Some("plus"), "New group", cx).on_click(cx.listener(|this, _, window, cx| {
+                    let id = crate::quickcomment::update(|data| data.add_group());
+                    this.quick_selected_group = id;
+                    this.quick_editing_comment = None;
+                    this.quick_group_title.update(cx, |input, cx| input.set_value("", window, cx));
+                    this.quick_comment.update(cx, |input, cx| input.set_value("", window, cx));
+                    cx.refresh_windows();
+                })));
+                let mut comments = div().flex().flex_col().gap_1().py_2();
+                if selected.comments.is_empty() {
+                    comments = comments.child(div().text_sm().text_color(p.text2).child(t("No comments in this group yet")));
+                }
+                for comment in &selected.comments {
+                    let comment_id = comment.id.clone();
+                    let group_id = selected_id.clone();
+                    let comment_text = comment.text.clone();
+                    comments = comments.child(
+                        div().flex().items_center().gap_2().py_1()
+                            .child(div().flex_1().min_w_0().text_sm().child(comment_text.clone()))
+                            .child(pill(SharedString::from(format!("quick-edit-{comment_id}")), Some("pencil"), "Edit", cx)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.quick_editing_comment = Some(comment_id.clone());
+                                    this.quick_comment.update(cx, |input, cx| input.set_value(comment_text.clone(), window, cx));
+                                    cx.notify();
+                                })))
+                            .child(pill(SharedString::from(format!("quick-remove-{comment_id}")), Some("trash-2"), "Delete", cx)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    crate::quickcomment::update(|data| data.delete_comment(&group_id, &comment_id));
+                                    if this.quick_editing_comment.as_deref() == Some(comment_id.as_str()) {
+                                        this.quick_editing_comment = None;
+                                    }
+                                    cx.refresh_windows();
+                                }))),
+                    );
+                }
+                card(cx)
+                    .child(row("Quick comments", "Reusable comments are stored locally. Press Enter to add or save one.", div().w(px(320.)).child(Input::new(&self.quick_comment).appearance(false)), cx))
+                    .child(row("Group name", "Choose a group above, then rename it here.", div().w(px(320.)).child(Input::new(&self.quick_group_title).appearance(false)), cx))
+                    .child(groups)
+                    .child(comments)
+            })
     }
 
     fn subscriptions(&self, cx: &mut Context<Self>) -> Div {
