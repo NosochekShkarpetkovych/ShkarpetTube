@@ -19,6 +19,7 @@ mod media_session;
 mod mpris;
 mod perf;
 mod player;
+mod quickcomment;
 mod recommend;
 mod store;
 mod stopru;
