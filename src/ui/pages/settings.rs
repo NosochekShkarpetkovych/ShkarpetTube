@@ -1384,6 +1384,7 @@ impl SettingsPage {
     fn comments(&self, cx: &mut Context<Self>) -> Div {
         let p = pal(cx);
         let data = crate::quickcomment::load();
+        let _ = matches_settings_search(&["Like + comment", "Show comment before sending", "Quick comments"]);
         let confirm_first = data.confirm_first;
         let mut group_cards = div().flex().flex_col().gap_3();
         for group in &data.groups {
@@ -1508,7 +1509,7 @@ impl SettingsPage {
                         crate::quickcomment::update(|data| data.confirm_first = !data.confirm_first);
                         cx.refresh_windows();
                     }), cx)))
-            .children(group_cards)
+            .child(group_cards)
             .child(div().child(add_group))
     }
 
@@ -1863,6 +1864,7 @@ impl Render for SettingsPage {
             Section::Tweaks => self.tweaks(cx),
             Section::SponsorBlock => self.sponsorblock(cx),
             Section::Content => self.content(cx),
+            Section::Comments => self.comments(cx),
             Section::Subscriptions => self.subscriptions(cx),
             Section::Privacy => self.privacy(cx),
             Section::Network => self.network(cx),
