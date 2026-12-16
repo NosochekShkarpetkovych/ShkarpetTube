@@ -1229,7 +1229,7 @@ impl WatchPage {
         Some(div().flex().flex_col().gap_2()
             .child(Input::new(&draft.input).disabled(draft.sending))
             .child(div().flex().justify_end().gap_2()
-                .child(pill("comment-quick", Some("message-square"), "Like + comment", cx).h_8().px_2().text_xs().when(!draft.sending, |button| {
+                .child(pill("comment-quick", Some("message-square"), "Комент", cx).h_9().px_3().text_sm().when(!draft.sending, |button| {
                     button.on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx)))
                 }))
                 .child(pill("comment-cancel", None, "Cancel", cx).when(!draft.sending, |button| {
