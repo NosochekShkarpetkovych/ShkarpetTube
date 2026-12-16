@@ -1159,27 +1159,24 @@ impl Render for ShortsPage {
         let mut quick_items = Vec::new();
         for group in crate::quickcomment::load().groups {
             let group_id = group.id.clone();
-            let label = if group.description.trim().is_empty() {
-                crate::quickcomment::Data::label(&group)
-            } else {
-                format!("{} — {}", crate::quickcomment::Data::label(&group), group.description)
-            };
+            let label = crate::quickcomment::Data::label(&group);
             let active = group.enabled;
             let toggle_id = group_id.clone();
-            quick_items.push(crate::ui::app::MenuItem::new(if active { "check-circle" } else { "circle" }, label.clone(), move |_, app| {
+            let mut item = crate::ui::app::MenuItem::new(if active { "check-circle" } else { "circle" }, label, move |_, app| {
                 let result = crate::quickcomment::update(|data| data.set_enabled(&toggle_id, !active));
-                if result.is_err() { toast(app, t("At least one group must stay active")); }
+                if result.is_err() { toast(app, translate("At least one group must stay active")); }
                 app.refresh_windows();
-            }).checked(active));
+            }).checked(active);
             if active && group.comments.iter().any(|c| c.enabled && !c.text.trim().is_empty()) {
                 let send_id = group_id.clone();
                 let page = quick_page.clone();
-                quick_items.push(crate::ui::app::MenuItem::new("send", format!("Send from {label}"), move |window, app| {
+                item = item.trailing_action("send", move |window, app| {
                     let _ = page.update(app, |this, cx| this.quick_comment_action(Some(send_id.clone()), window, cx));
-                }));
+                });
             }
+            quick_items.push(item);
         }
-        quick_items.push(crate::ui::app::MenuItem::new("settings", t("Comment settings…"), |window, app| {
+        quick_items.push(crate::ui::app::MenuItem::new("settings", translate("Comment settings…"), |window, app| {
             crate::quickcomment::request_settings();
             navigate(Route::Settings, window, app);
         }).divider(true));
@@ -1327,10 +1324,16 @@ impl Render for ShortsPage {
                     .when_some(dislike_btn, |d, btn| d.child(btn))
                     .child(
                         div().flex().flex_col().items_center().gap_1()
-                            .child(pill("sh-quick-comment", Some("message-square"), "Like + comment", cx).h_8().px_2().text_xs()
-                                .on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx))))
-                            .child(pill("sh-quick-comment-menu", Some("chevron-down"), "", cx).h_7().w_7().px_0().justify_center()
-                                .on_click(move |ev, window, cx| crate::ui::app::open_menu(ev.position(), quick_menu_items.clone(), window, cx))),
+                            .child(div().flex().items_center().h_9().rounded_full().bg(p.chip)
+                                .child(div().id("sh-quick-comment").flex().items_center().justify_center().h_full().px_3().rounded_l_full().cursor_pointer()
+                                    .hover(move |st| st.bg(p.hover))
+                                    .child(icon("message-square").size_4().text_color(p.text))
+                                    .on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx))))
+                                .child(div().w(px(1.)).h_6().bg(p.border))
+                                .child(div().id("sh-quick-comment-menu").flex().items_center().justify_center().h_full().px_2().rounded_r_full().cursor_pointer()
+                                    .hover(move |st| st.bg(p.hover))
+                                    .child(icon("chevron-down").size_4().text_color(p.text))
+                                    .on_click(move |ev, window, cx| crate::ui::app::open_menu(ev.position(), quick_menu_items.clone(), window, cx)))),
                     )
                     .child({
                         let n = self.meta.get(&v.id).and_then(|w| w.comment_count_text.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| t("Comments").into());
