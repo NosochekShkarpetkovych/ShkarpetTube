@@ -3653,8 +3653,11 @@ impl AppView {
                             .cursor_pointer()
                             .on_click(Self::open_route_click(Route::Home, cx))
                             .on_aux_click(Self::middle_click_new_tab(Route::Home, cx))
-                            .child(crate::ui::logo(px(28.)))
-                            .when(wide, |d| d.child(crate::ui::wordmark(cx))),
+                            .child(if wide || crate::store::settings_snapshot().logo == "none" {
+                                crate::ui::brand_logo(px(36.), cx)
+                            } else {
+                                crate::ui::logo(px(28.))
+                            }),
                     ),
             )
             // Native caption hit testing must leave the controls clickable.

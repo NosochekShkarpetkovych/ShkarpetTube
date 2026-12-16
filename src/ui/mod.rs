@@ -476,8 +476,8 @@ pub fn logo(size: Pixels) -> Img {
     img(SharedString::from(format!("brand/icon-{}.png", app_icon::chosen()))).size(size).flex_none()
 }
 
-/// The selected horizontal ShkarpetTube / RustTube wordmark, adapted to the current theme.
-pub fn wordmark(cx: &App) -> Div {
+/// The selected horizontal ShkarpetTube / RustTube logo, adapted to the current theme.
+pub fn brand_logo(height: Pixels, cx: &App) -> Img {
     let dark = pal(cx).dark;
     let asset = match crate::store::settings_snapshot().logo.as_str() {
         "old" => if dark { "brand/old-dark.png" } else { "brand/old-light.png" },
@@ -485,7 +485,15 @@ pub fn wordmark(cx: &App) -> Div {
         "none" => "brand/blank.png",
         _ => if dark { "brand/rusttube-dark.png" } else { "brand/rusttube-light.png" },
     };
-    div().flex().items_center().child(img(SharedString::from(asset)).h(px(32.)).flex_none())
+    img(SharedString::from(asset)).h(height).flex_none()
+}
+
+/// Text fallback used by compact layouts that display a separate app icon.
+pub fn wordmark(cx: &App) -> Div {
+    let p = pal(cx);
+    div().flex().items_baseline().gap(px(5.)).text_lg().font_weight(FontWeight::BOLD)
+        .child(div().text_color(p.text).child("Shkarpet"))
+        .child(div().text_color(p.accent).child("Tube"))
 }
 
 #[cfg(test)]
