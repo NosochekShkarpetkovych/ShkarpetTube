@@ -220,7 +220,7 @@ impl SettingsPage {
         };
         page.load_sb_stats(cx);
         page.check_tools(cx);
-        page.section = Section::General;
+        page.section = if crate::quickcomment::take_settings_request() { Section::Comments } else { Section::General };
         page
     }
 
@@ -1415,17 +1415,17 @@ impl SettingsPage {
                 .child(div().text_xs().text_color(p.text2).child(tf!("Comments: {0}", count)))
                 .child(div().text_xs().text_color(if enabled { p.text2 } else { p.text3 }).child(if enabled { t("Active") } else { t("Disabled") }));
             let toggle_id = group.id.clone();
-            header = header.child(switch(
-                "quick-group-enabled",
-                enabled,
-                // This switch uses the stable group id below; handled directly to avoid a Settings setter.
-                |_, _| {},
-                cx,
-            ).id(SharedString::from(format!("quick-enabled-{toggle_id}"))).on_click(cx.listener(move |_, _, _, cx| {
-                let result = crate::quickcomment::update(|data| data.set_enabled(&toggle_id, !enabled));
-                if result.is_err() { toast(cx, t("At least one group must stay active")); }
-                cx.refresh_windows();
-            })));
+            header = header.child(
+                div().id(SharedString::from(format!("quick-enabled-{toggle_id}")))
+                    .flex_none().relative().w(px(40.)).h(px(22.)).rounded_full().cursor_pointer()
+                    .bg(if enabled { p.accent } else { p.hover })
+                    .child(div().absolute().top(px(3.)).left(if enabled { px(21.) } else { px(3.) }).size(px(16.)).rounded_full().bg(white()))
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        let result = crate::quickcomment::update(|data| data.set_enabled(&toggle_id, !enabled));
+                        if result.is_err() { toast(cx, t("At least one group must stay active")); }
+                        cx.refresh_windows();
+                    }))
+            );
             if data.groups.len() > 1 {
                 let delete_id = group.id.clone();
                 header = header.child(pill(SharedString::from(format!("quick-delete-group-{delete_id}")), Some("trash-2"), "", cx)
@@ -1502,11 +1502,14 @@ impl SettingsPage {
         div().flex().flex_col().gap_4()
             .child(card(cx)
                 .child(row("Like + comment", "Likes the video and sends one comment from an active group. A 20-second pause prevents rapid repeats.", div(), cx))
-                .child(row("Show comment before sending", "When enabled, the text is placed in the comment box for review. When disabled, it is sent automatically.", switch("quick-confirm-first", confirm_first, |_, _| {}, cx).on_click(|_, window, cx| {
-                    crate::quickcomment::update(|data| data.confirm_first = !data.confirm_first);
-                    cx.refresh_windows();
-                    let _ = window;
-                }), cx)))
+                .child(row("Show comment before sending", "When enabled, the text is placed in the comment box for review. When disabled, it is sent automatically.", div()
+                    .id("quick-confirm-first").flex_none().relative().w(px(40.)).h(px(22.)).rounded_full().cursor_pointer()
+                    .bg(if confirm_first { p.accent } else { p.hover })
+                    .child(div().absolute().top(px(3.)).left(if confirm_first { px(21.) } else { px(3.) }).size(px(16.)).rounded_full().bg(white()))
+                    .on_click(|_, _, cx| {
+                        crate::quickcomment::update(|data| data.confirm_first = !data.confirm_first);
+                        cx.refresh_windows();
+                    }), cx)))
             .children(group_cards)
             .child(div().child(add_group))
     }
