@@ -1384,13 +1384,11 @@ impl SettingsPage {
     fn comments(&self, cx: &mut Context<Self>) -> Div {
         let p = pal(cx);
         let data = crate::quickcomment::load();
-        let selected = data.groups.iter().find(|g| g.id == self.quick_selected_group).unwrap_or(&data.groups[0]);
-        let selected_id = selected.id.clone();
         let confirm_first = data.confirm_first;
         let mut group_cards = div().flex().flex_col().gap_3();
         for group in &data.groups {
             let id = group.id.clone();
-            let is_selected = id == selected_id;
+            let is_selected = id == self.quick_selected_group;
             let enabled = group.enabled;
             let letter = group.letter.clone();
             let title = group.title.clone();
