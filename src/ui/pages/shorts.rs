@@ -1328,7 +1328,7 @@ impl Render for ShortsPage {
                                 .child(div().id("sh-quick-comment").flex().items_center().justify_center().h_full().px_3().rounded_l_full().cursor_pointer()
                                     .hover(move |st| st.bg(p.hover))
                                     .child(icon("message-square").size_4().text_color(p.text))
-                                    .child(div().text_sm().font_weight(FontWeight.MEDIUM).child("Комент"))
+                                    .child(div().text_sm().font_weight(FontWeight(500.)).child("Комент"))
                                     .on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx))))
                                 .child(div().w(px(1.)).h_6().bg(p.border))
                                 .child(div().id("sh-quick-comment-menu").flex().items_center().justify_center().h_full().px_2().rounded_r_full().cursor_pointer()
