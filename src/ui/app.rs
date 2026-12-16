@@ -5407,7 +5407,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                         .text_sm()
                         .text_color(p.text)
                         .hover(move |s| s.bg(p.hover))
-                        .child(icon(it.icon).size_5().text_color(p.text))
+                        .child(icon(it.icon).size_5().text_color(if checked == Some(true) { hsla(0.36, 0.72, 0.42, 1.) } else { p.text }))
                         .child(div().flex_1().child(it.label.clone()))
                         .when_some(checked, |d, on| d.child(menu_checkbox(on)))
                         .when_some(trailing, |d, (trailing_icon, trailing_action)| {
