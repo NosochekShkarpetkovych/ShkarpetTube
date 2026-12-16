@@ -31,7 +31,12 @@ pub const MIN_GAP: Duration = Duration::from_secs(20);
 pub struct Comment {
     pub id: String,
     pub text: String,
+    /// Disabled comments stay visible in the editor but are excluded from picks.
+    #[serde(default = "default_enabled")]
+    pub enabled: bool,
 }
+
+fn default_enabled() -> bool { true }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -39,6 +44,7 @@ pub struct Group {
     pub id: String,
     pub letter: String,
     pub title: String,
+    pub description: String,
     pub enabled: bool,
     pub comments: Vec<Comment>,
 }
@@ -68,7 +74,7 @@ impl Data {
     pub fn normalize(&mut self) {
         if self.groups.is_empty() {
             let id = self.fresh_id();
-            self.groups.push(Group { id, letter: LETTERS.chars().next().unwrap_or('A').to_string(), title: String::new(), enabled: true, comments: Vec::new() });
+            self.groups.push(Group { id, letter: LETTERS.chars().next().unwrap_or('А').to_string(), title: String::new(), description: String::new(), enabled: true, comments: Vec::new() });
         }
         if !self.groups.iter().any(|g| g.enabled) {
             self.groups[0].enabled = true;
@@ -102,7 +108,7 @@ impl Data {
     pub fn add_group(&mut self) -> String {
         let id = self.fresh_id();
         let letter = self.next_letter();
-        self.groups.push(Group { id: id.clone(), letter, title: String::new(), enabled: true, comments: Vec::new() });
+        self.groups.push(Group { id: id.clone(), letter, title: String::new(), description: String::new(), enabled: true, comments: Vec::new() });
         id
     }
 
@@ -147,6 +153,20 @@ impl Data {
         }
     }
 
+    pub fn set_description(&mut self, id: &str, description: &str) {
+        let description: String = description.trim().chars().take(240).collect();
+        if let Some(g) = self.group_mut(id) {
+            g.description = description;
+        }
+    }
+
+    pub fn set_comment_enabled(&mut self, group: &str, comment: &str, enabled: bool) -> bool {
+        match self.group_mut(group).and_then(|g| g.comments.iter_mut().find(|c| c.id == comment)) {
+            Some(c) => { c.enabled = enabled; true }
+            None => false,
+        }
+    }
+
     /// Adds a comment to a group; false when the text is empty.
     pub fn add_comment(&mut self, group: &str, text: &str) -> bool {
         let text = clean(text);
@@ -156,7 +176,7 @@ impl Data {
         let id = self.fresh_id();
         match self.group_mut(group) {
             Some(g) => {
-                g.comments.push(Comment { id, text });
+                g.comments.push(Comment { id, text, enabled: true });
                 true
             }
             None => false,
@@ -186,7 +206,7 @@ impl Data {
 
     /// Every comment of every active group.
     pub fn pool(&self) -> Vec<&str> {
-        self.groups.iter().filter(|g| g.enabled).flat_map(|g| g.comments.iter()).map(|c| c.text.as_str()).filter(|t| !t.trim().is_empty()).collect()
+        self.groups.iter().filter(|g| g.enabled).flat_map(|g| g.comments.iter()).filter(|c| c.enabled).map(|c| c.text.as_str()).filter(|t| !t.trim().is_empty()).collect()
     }
 
     /// A comment from the pool of all active groups. `r` is any random number;
@@ -199,7 +219,8 @@ impl Data {
     /// A comment from one particular group (active or not), for the "send from this
     /// group" button. None when the group is missing or has no comments.
     pub fn pick_from(&self, group: &str, r: usize) -> Option<String> {
-        let list: Vec<&str> = self.groups.iter().find(|g| g.id == group)?.comments.iter().map(|c| c.text.as_str()).filter(|t| !t.trim().is_empty()).collect();
+        let group = self.groups.iter().find(|g| g.id == group && g.enabled)?;
+        let list: Vec<&str> = group.comments.iter().filter(|c| c.enabled).map(|c| c.text.as_str()).filter(|t| !t.trim().is_empty()).collect();
         if list.is_empty() { None } else { Some(list[r % list.len()].to_string()) }
     }
 
@@ -404,7 +425,7 @@ mod tests {
         d.add_comment(&a, "from A");
         d.add_comment(&b, "from B");
         d.set_enabled(&b, false).unwrap();
-        assert_eq!(d.pick_from(&b, 3), Some("from B".to_string()));
+        assert_eq!(d.pick_from(&b, 3), None);
         assert_eq!(d.pick_from(&a, 0), Some("from A".to_string()));
         assert_eq!(d.pick_from("nope", 0), None);
         let c = d.add_group();
