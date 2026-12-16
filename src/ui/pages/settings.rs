@@ -44,9 +44,10 @@ pub struct SettingsPage {
     inputs: Vec<(&'static str, &'static str, Entity<InputState>)>,
     keyword: Entity<InputState>,
     quick_comment: Entity<InputState>,
+    quick_new_comment: Entity<InputState>,
     quick_group_title: Entity<InputState>,
     quick_group_letter: Entity<InputState>,
-    quick_group_description: Entity<InputState>,
+
     quick_selected_group: String,
     quick_expanded_groups: Vec<String>,
     quick_editing_comment: Option<String>,
@@ -129,68 +130,6 @@ impl SettingsPage {
         let quick_expanded_groups = vec![quick_selected_group.clone()];
         let quick_group_title_value = quick_data.groups.first().map(|g| g.title.clone()).unwrap_or_default();
         let quick_group_letter_value = quick_data.groups.first().map(|g| g.letter.clone()).unwrap_or_else(|| "А".to_string());
-        let quick_group_description_value = quick_data.groups.first().map(|g| g.description.clone()).unwrap_or_default();
-        let quick_comment = cx.new(|cx| InputState::new(window, cx).placeholder(t("Add a comment and press Enter")));
-        subs.push(cx.subscribe_in(&quick_comment, window, |this: &mut Self, st, ev: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { .. } = ev {
-                let value = st.read(cx).value().trim().to_string();
-                if value.is_empty() { return; }
-                let group = this.quick_selected_group.clone();
-                let editing = this.quick_editing_comment.clone();
-                let saved = crate::quickcomment::update(|data| {
-                    if let Some(id) = editing.as_deref() {
-                        data.edit_comment(&group, id, &value)
-                    } else {
-                        data.add_comment(&group, &value)
-                    }
-                });
-                if saved {
-                    this.quick_editing_comment = None;
-                    st.update(cx, |input, cx| input.set_value("", window, cx));
-                    toast(cx, t("Quick comment saved"));
-                    cx.refresh_windows();
-                }
-            }
-        }));
-        let quick_group_title = cx.new(|cx| {
-            let mut input = InputState::new(window, cx).placeholder(t("Group name"));
-            input.set_value(quick_group_title_value, window, cx);
-            input
-        });
-        subs.push(cx.subscribe_in(&quick_group_title, window, |this: &mut Self, st, ev: &InputEvent, _, cx| {
-            if matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. }) {
-                let group = this.quick_selected_group.clone();
-                let title = st.read(cx).value().trim().to_string();
-                crate::quickcomment::update(|data| data.set_title(&group, &title));
-                cx.refresh_windows();
-            }
-        }));
-        let quick_group_letter = cx.new(|cx| {
-            let mut input = InputState::new(window, cx).placeholder(t("А"));
-            input.set_value(quick_group_letter_value, window, cx);
-            input
-        });
-        subs.push(cx.subscribe_in(&quick_group_letter, window, |this: &mut Self, st, ev: &InputEvent, _, cx| {
-            if matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. }) {
-                let group = this.quick_selected_group.clone();
-                let letter = st.read(cx).value().trim().to_string();
-                crate::quickcomment::update(|data| data.set_letter(&group, &letter));
-                cx.refresh_windows();
-            }
-        }));
-        let quick_group_description = cx.new(|cx| {
-            let mut input = InputState::new(window, cx).placeholder(t("What this group is for"));
-            input.set_value(quick_group_description_value, window, cx);
-            input
-        });
-        subs.push(cx.subscribe_in(&quick_group_description, window, |this: &mut Self, st, ev: &InputEvent, _, cx| {
-            if matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. }) {
-                let group = this.quick_selected_group.clone();
-                let description = st.read(cx).value().trim().to_string();
-                crate::quickcomment::update(|data| data.set_description(&group, &description));
-                cx.refresh_windows();
-            }
-        }));
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search settings")));
         subs.push(cx.subscribe_in(&search, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) {
@@ -203,9 +142,9 @@ impl SettingsPage {
             inputs,
             keyword,
             quick_comment,
+            quick_new_comment,
             quick_group_title,
             quick_group_letter,
-            quick_group_description,
             quick_selected_group,
             quick_expanded_groups,
             quick_editing_comment: None,
@@ -1387,7 +1326,6 @@ impl SettingsPage {
     fn comments(&self, cx: &mut Context<Self>) -> Div {
         let p = pal(cx);
         let data = crate::quickcomment::load();
-        let _ = matches_settings_search(&["Like + comment", "Show comment before sending", "Quick comments"]);
         let confirm_first = data.confirm_first;
         let mut group_cards = div().flex().flex_col().gap_3();
         for group in &data.groups {
@@ -1413,15 +1351,24 @@ impl SettingsPage {
                             this.quick_selected_group = id.clone();
                             this.quick_group_title.update(cx, |i, cx| i.set_value(g.title, window, cx));
                             this.quick_group_letter.update(cx, |i, cx| i.set_value(g.letter, window, cx));
-                            this.quick_group_description.update(cx, |i, cx| i.set_value(g.description, window, cx));
                             this.quick_editing_comment = None;
                             cx.notify();
                         }
-                    })))
-                .child(div().w(px(54.)).text_sm().child(letter))
-                .child(div().flex_1().min_w_0().text_sm().font_weight(FontWeight::MEDIUM).child(if title.is_empty() { t("Unnamed group").to_string() } else { title }))
+                    })));
+            if is_expanded && is_selected {
+                header = header
+                    .child(div().w(px(64.)).child(Input::new(&self.quick_group_letter).appearance(false)))
+                    .child(div().flex_1().min_w_0().child(Input::new(&self.quick_group_title).appearance(false)));
+            } else {
+                header = header
+                    .child(div().w(px(64.)).text_sm().child(letter))
+                    .child(div().flex_1().min_w_0().text_sm().font_weight(FontWeight::MEDIUM)
+                        .child(if title.is_empty() { t("Unnamed group").to_string() } else { title }));
+            }
+            header = header
                 .child(div().text_xs().text_color(p.text2).child(tf!("Comments: {0}", count)))
-                .child(div().text_xs().text_color(if enabled { p.text2 } else { p.text3 }).child(if enabled { t("Active") } else { t("Disabled") }));
+                .child(div().w(px(22.)).flex().justify_center()
+                    .child(if enabled { icon("check-circle").size_4().text_color(p.accent) } else { icon("circle").size_4().text_color(p.text3) }));
             let toggle_id = group.id.clone();
             header = header.child(
                 div().id(SharedString::from(format!("quick-enabled-{toggle_id}")))
@@ -1447,21 +1394,13 @@ impl SettingsPage {
                             if !this.quick_expanded_groups.contains(&next.id) { this.quick_expanded_groups.push(next.id.clone()); }
                             this.quick_group_title.update(cx, |i, cx| i.set_value(next.title, window, cx));
                             this.quick_group_letter.update(cx, |i, cx| i.set_value(next.letter, window, cx));
-                            this.quick_group_description.update(cx, |i, cx| i.set_value(next.description, window, cx));
+                            this.quick_editing_comment = None;
                             cx.refresh_windows();
                         } else { toast(cx, t("At least one active group must remain")); }
                     })));
             }
             let mut group_card = card(cx).child(header);
             if is_expanded {
-                if is_selected {
-                    group_card = group_card
-                        .child(row("Group letter", "Short label shown in the quick menu", div().w(px(100.)).child(Input::new(&self.quick_group_letter).appearance(false)), cx))
-                        .child(row("Group name", "A short name that helps identify this group", div().w(px(360.)).child(Input::new(&self.quick_group_title).appearance(false)), cx))
-                        .child(row("Description", "A note explaining when to use these comments", div().w(px(480.)).child(Input::new(&self.quick_group_description).appearance(false)), cx));
-                } else if !group.description.trim().is_empty() {
-                    group_card = group_card.child(div().px_2().pb_2().text_xs().text_color(p.text2).child(group.description.clone()));
-                }
                 let mut comments = div().flex().flex_col().gap_2().py_2();
                 if group.comments.is_empty() {
                     comments = comments.child(div().text_sm().text_color(p.text2).child(t("No comments in this group yet")));
@@ -1476,37 +1415,67 @@ impl SettingsPage {
                     let delete_group_id = group.id.clone();
                     let text = comment.text.clone();
                     let active = comment.enabled;
-                    comments = comments.child(div().flex().items_center().gap_2().py_1()
-                        .child(div().flex_1().min_w_0().rounded_lg().bg(p.bg).px_3().py_2()
+                    let editing = self.quick_editing_comment.as_deref() == Some(comment.id.as_str()) && is_selected;
+                    let mut comment_row = div().flex().items_center().gap_2().py_1();
+                    if editing {
+                        comment_row = comment_row
+                            .child(div().flex_1().min_w_0().child(Input::new(&self.quick_comment).appearance(false)))
+                            .child(pill("quick-save-edit", Some("check"), "", cx).w_9().h_9().px_0().justify_center()
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    let value = this.quick_comment.read(cx).value().trim().to_string();
+                                    let group = this.quick_selected_group.clone();
+                                    let editing = this.quick_editing_comment.clone();
+                                    if let Some(id) = editing {
+                                        if crate::quickcomment::update(|data| data.edit_comment(&group, &id, &value)) {
+                                            this.quick_editing_comment = None;
+                                            this.quick_comment.update(cx, |i, cx| i.set_value("", window, cx));
+                                            toast(cx, t("Quick comment saved"));
+                                            cx.refresh_windows();
+                                        }
+                                    }
+                                })));
+                    } else {
+                        comment_row = comment_row.child(div().flex_1().min_w_0().rounded_lg().bg(p.bg).px_3().py_2()
                             .text_sm().text_color(if active { p.text } else { p.text3 })
-                            .when(!active, |d| d.opacity(0.55))
-                            .child(text.clone()))
-                        .child(pill(SharedString::from(format!("quick-edit-{edit_id}")), Some("pencil"), "", cx).w_8().px_0().justify_center()
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.quick_selected_group = edit_group_id.clone();
-                                if let Some(group) = crate::quickcomment::load().groups.into_iter().find(|g| g.id == edit_group_id) {
-                                    this.quick_group_title.update(cx, |i, cx| i.set_value(group.title, window, cx));
-                                    this.quick_group_letter.update(cx, |i, cx| i.set_value(group.letter, window, cx));
-                                    this.quick_group_description.update(cx, |i, cx| i.set_value(group.description, window, cx));
-                                }
-                                this.quick_editing_comment = Some(edit_id.clone());
-                                this.quick_comment.update(cx, |i, cx| i.set_value(text.clone(), window, cx));
-                                cx.notify();
-                            })))
-                        .child(pill(SharedString::from(format!("quick-toggle-comment-{toggle_id}")), Some(if active { "check-circle" } else { "circle" }), "", cx).w_8().px_0().justify_center()
+                            .when(!active, |d| d.opacity(0.55)).child(text.clone()))
+                            .child(pill(SharedString::from(format!("quick-edit-{edit_id}")), Some("pencil"), "", cx).w_9().h_9().px_0().justify_center()
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.quick_selected_group = edit_group_id.clone();
+                                    this.quick_editing_comment = Some(edit_id.clone());
+                                    this.quick_comment.update(cx, |i, cx| i.set_value(text.clone(), window, cx));
+                                    cx.notify();
+                                })));
+                    }
+                    comment_row = comment_row
+                        .child(pill(SharedString::from(format!("quick-toggle-comment-{toggle_id}")), Some(if active { "check-circle" } else { "circle" }), "", cx)
+                            .w_9().h_9().px_0().justify_center()
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 crate::quickcomment::update(|data| data.set_comment_enabled(&toggle_group_id, &toggle_id, !active));
                                 cx.refresh_windows();
                             })))
-                        .child(pill(SharedString::from(format!("quick-remove-{delete_id}")), Some("trash-2"), "", cx).w_8().px_0().justify_center()
+                        .child(pill(SharedString::from(format!("quick-remove-{delete_id}")), Some("trash-2"), "", cx).w_9().h_9().px_0().justify_center()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 crate::quickcomment::update(|data| data.delete_comment(&delete_group_id, &delete_id));
                                 if this.quick_editing_comment.as_deref() == Some(delete_id.as_str()) { this.quick_editing_comment = None; }
                                 cx.refresh_windows();
+                            })));
+                    comments = comments.child(comment_row);
+                }
+                group_card = group_card.child(comments);
+                if is_selected && self.quick_editing_comment.is_none() {
+                    group_card = group_card.child(div().flex().items_center().gap_2().pt_2()
+                        .child(div().flex_1().min_w_0().child(Input::new(&self.quick_new_comment).appearance(false)))
+                        .child(pill("quick-add-comment", Some("check"), "", cx).w_10().h_10().px_0().justify_center()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                let value = this.quick_new_comment.read(cx).value().trim().to_string();
+                                let group = this.quick_selected_group.clone();
+                                if crate::quickcomment::update(|data| data.add_comment(&group, &value)) {
+                                    this.quick_new_comment.update(cx, |i, cx| i.set_value("", window, cx));
+                                    toast(cx, t("Quick comment saved"));
+                                    cx.refresh_windows();
+                                }
                             }))));
                 }
-                group_card = group_card.child(comments)
-                    .child(row("Add or edit comment", "Press Enter to save the text", div().w(px(480.)).child(Input::new(&self.quick_comment).appearance(false)), cx));
             }
             group_cards = group_cards.child(group_card);
         }
@@ -1518,8 +1487,7 @@ impl SettingsPage {
             this.quick_editing_comment = None;
             this.quick_group_title.update(cx, |i, cx| i.set_value(group.title, window, cx));
             this.quick_group_letter.update(cx, |i, cx| i.set_value(group.letter, window, cx));
-            this.quick_group_description.update(cx, |i, cx| i.set_value(group.description, window, cx));
-            this.quick_comment.update(cx, |i, cx| i.set_value("", window, cx));
+            this.quick_new_comment.update(cx, |i, cx| i.set_value("", window, cx));
             cx.refresh_windows();
         }));
         div().flex().flex_col().gap_4()
