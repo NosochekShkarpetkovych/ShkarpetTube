@@ -490,6 +490,8 @@ pub struct MenuItem {
     pub action: Arc<dyn Fn(&mut Window, &mut App)>,
     /// an on/off item: the player menu shows a checkbox at the end of the row
     pub checked: Option<bool>,
+    /// an optional compact action button at the end of the same row
+    pub trailing_action: Option<(&'static str, Arc<dyn Fn(&mut Window, &mut App)>)>,
     /// a line above this item separates menu groups
     pub divider: bool,
     /// opens another menu: drawn with a chevron at the end
@@ -498,7 +500,7 @@ pub struct MenuItem {
 
 impl MenuItem {
     pub fn new(icon: &'static str, label: impl Into<SharedString>, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        Self { icon, label: label.into(), action: Arc::new(f), checked: None, divider: false, submenu: false }
+        Self { icon, label: label.into(), action: Arc::new(f), checked: None, trailing_action: None, divider: false, submenu: false }
     }
 
     pub fn submenu(mut self) -> Self {
@@ -508,6 +510,11 @@ impl MenuItem {
 
     pub fn checked(mut self, on: bool) -> Self {
         self.checked = Some(on);
+        self
+    }
+
+    pub fn trailing_action(mut self, icon: &'static str, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.trailing_action = Some((icon, Arc::new(f)));
         self
     }
 
@@ -5386,6 +5393,8 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                     elements.push(div().mx_2().my_1().h(px(1.)).bg(p.border).into_any_element());
                 }
                 let act = it.action.clone();
+                let trailing = it.trailing_action.clone();
+                let checked = it.checked;
                 elements.push(
                     div()
                         .id(SharedString::from(format!("mi-{i}")))
@@ -5400,6 +5409,19 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                         .hover(move |s| s.bg(p.hover))
                         .child(icon(it.icon).size_5().text_color(p.text))
                         .child(div().flex_1().child(it.label.clone()))
+                        .when_some(checked, |d, on| d.child(menu_checkbox(on)))
+                        .when_some(trailing, |d, (trailing_icon, trailing_action)| {
+                            d.child(div().id(SharedString::from(format!("mi-trailing-{i}")))
+                                .flex().items_center().justify_center().size(px(30.)).rounded_md()
+                                .hover(|s| s.bg(p.pressed()))
+                                .child(icon(trailing_icon).size_4().text_color(p.text))
+                                .on_click(move |_, window, cx| {
+                                    cx.stop_propagation();
+                                    cx.set_global(OpenMenu(None));
+                                    trailing_action(window, cx);
+                                    cx.refresh_windows();
+                                }))
+                        })
                         .when(it.submenu, |d| d.child(icon("chevron-right").size_4().text_color(p.text2)))
                         .on_click(move |_, window, cx| {
                             cx.set_global(OpenMenu(None));
