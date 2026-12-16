@@ -814,6 +814,31 @@ impl WatchPage {
         let share_id = w.id.clone();
         let channel = w.channel.clone();
         let ch_menu = w.channel.clone();
+        let quick_page = cx.entity().downgrade();
+        let mut quick_items = Vec::new();
+        for group in crate::quickcomment::load().groups {
+            let group_id = group.id.clone();
+            let label = crate::quickcomment::Data::label(&group);
+            let active = group.enabled;
+            let toggle_id = group_id.clone();
+            quick_items.push(crate::ui::app::MenuItem::new(if active { "check-circle" } else { "circle" }, label.clone(), move |_, app| {
+                let result = crate::quickcomment::update(|data| data.set_enabled(&toggle_id, !active));
+                if result.is_err() { toast(app, translate("At least one group must stay active")); }
+                app.refresh_windows();
+            }).checked(active));
+            if active && group.comments.iter().any(|c| c.enabled && !c.text.trim().is_empty()) {
+                let send_id = group_id.clone();
+                let page = quick_page.clone();
+                quick_items.push(crate::ui::app::MenuItem::new("send", format!("Send from {label}"), move |window, app| {
+                    let _ = page.update(app, |this, cx| this.quick_comment_action(Some(send_id.clone()), window, cx));
+                }));
+            }
+        }
+        quick_items.push(crate::ui::app::MenuItem::new("settings", translate("Comment settings…"), |window, app| {
+            crate::quickcomment::request_settings();
+            navigate(Route::Settings, window, app);
+        }).divider(true));
+        let quick_menu_items = quick_items.clone();
         div()
             .flex()
             .flex_col()
@@ -943,6 +968,13 @@ impl WatchPage {
                                     .when_some(ratio, |d, r| {
                                         d.child(div().mx_4().mt_1().h(px(2.)).rounded_full().bg(p.text3).child(div().h_full().w(relative(r)).bg(p.text)))
                                     }),
+                            )
+                            .child(
+                                div().flex().items_center().gap_1()
+                                    .child(pill("w-quick-comment", Some("message-square"), "Like + comment", cx).h_8().px_2()
+                                        .on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx))))
+                                    .child(pill("w-quick-comment-menu", Some("chevron-down"), "", cx).h_8().w_7().px_0().justify_center()
+                                        .on_click(move |ev, window, cx| open_menu(ev.position(), quick_menu_items.clone(), window, cx))),
                             )
                             .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |_, _, cx| {
                                 copy_to_clipboard(format!("https://youtu.be/{share_id}"), cx)
