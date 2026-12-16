@@ -1226,17 +1226,8 @@ impl WatchPage {
         Some(div().flex().flex_col().gap_2()
             .child(Input::new(&draft.input).disabled(draft.sending))
             .child(div().flex().justify_end().gap_2()
-                .child(pill("comment-quick", Some("shuffle"), "Quick comment", cx).when(!draft.sending, |button| {
-                    button.on_click(cx.listener(|this, _, window, cx| {
-                        let data = crate::quickcomment::load();
-                        if let Some(text) = data.pick(rand::rng().random_range(0..usize::MAX)) {
-                            if let Some(draft) = this.comment_draft.as_ref() {
-                                draft.input.update(cx, |input, cx| input.set_value(text, window, cx));
-                            }
-                        } else {
-                            toast(cx, translate("No active quick comments"));
-                        }
-                    }))
+                .child(pill("comment-quick", Some("message-square"), "Like + comment", cx).h_8().px_2().text_xs().when(!draft.sending, |button| {
+                    button.on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx)))
                 }))
                 .child(pill("comment-cancel", None, "Cancel", cx).when(!draft.sending, |button| {
                     button.on_click(cx.listener(|this, _, _, cx| { this.comment_draft = None; cx.notify(); }))
