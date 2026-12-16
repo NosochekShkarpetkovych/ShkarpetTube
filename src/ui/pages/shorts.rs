@@ -1160,6 +1160,31 @@ impl Render for ShortsPage {
                 cx.refresh_windows();
             }
         };
+        let quick_page = cx.entity().downgrade();
+        let mut quick_items = Vec::new();
+        for group in crate::quickcomment::load().groups {
+            let group_id = group.id.clone();
+            let label = crate::quickcomment::Data::label(&group);
+            let active = group.enabled;
+            let toggle_id = group_id.clone();
+            quick_items.push(crate::ui::app::MenuItem::new(if active { "check-circle" } else { "circle" }, label.clone(), move |_, app| {
+                let result = crate::quickcomment::update(|data| data.set_enabled(&toggle_id, !active));
+                if result.is_err() { toast(app, t("At least one group must stay active")); }
+                app.refresh_windows();
+            }).checked(active));
+            if active && group.comments.iter().any(|c| c.enabled && !c.text.trim().is_empty()) {
+                let send_id = group_id.clone();
+                let page = quick_page.clone();
+                quick_items.push(crate::ui::app::MenuItem::new("send", format!("Send from {label}"), move |window, app| {
+                    let _ = page.update(app, |this, cx| this.quick_comment_action(Some(send_id.clone()), window, cx));
+                }));
+            }
+        }
+        quick_items.push(crate::ui::app::MenuItem::new("settings", t("Comment settings…"), |window, app| {
+            crate::quickcomment::request_settings();
+            navigate(Route::Settings, window, app);
+        }).divider(true));
+        let quick_menu_items = quick_items.clone();
         let comments_panel = self.show_comments.then(|| self.render_comments(h, cx));
         // beside the video when it fits; on a narrow window the panel opens over the
         // page's right side instead (it pushed the video off the left edge and covered it)
@@ -1301,6 +1326,13 @@ impl Render for ShortsPage {
                         .on_click(rate(1)),
                     )
                     .when_some(dislike_btn, |d, btn| d.child(btn))
+                    .child(
+                        div().flex().flex_col().items_center().gap_1()
+                            .child(pill("sh-quick-comment", Some("message-square"), "Like + comment", cx).h_8().px_2()
+                                .on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx))))
+                            .child(pill("sh-quick-comment-menu", Some("chevron-down"), "", cx).h_7().w_7().px_0().justify_center()
+                                .on_click(move |ev, window, cx| crate::ui::app::open_menu(ev.position(), quick_menu_items.clone(), window, cx))),
+                    )
                     .child({
                         let n = self.meta.get(&v.id).and_then(|w| w.comment_count_text.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| t("Comments").into());
                         action("sh-comments", "message-square", n, cx).on_click(cx.listener(|t, _, _, cx| {
