@@ -48,6 +48,7 @@ pub struct SettingsPage {
     quick_group_letter: Entity<InputState>,
     quick_group_description: Entity<InputState>,
     quick_selected_group: String,
+    quick_expanded_groups: Vec<String>,
     quick_editing_comment: Option<String>,
     ytdlp_version: Option<String>,
     /// whether FFmpeg was found (None until checked)
@@ -125,6 +126,7 @@ impl SettingsPage {
         }));
         let quick_data = crate::quickcomment::load();
         let quick_selected_group = quick_data.groups.first().map(|g| g.id.clone()).unwrap_or_default();
+        let quick_expanded_groups = vec![quick_selected_group.clone()];
         let quick_group_title_value = quick_data.groups.first().map(|g| g.title.clone()).unwrap_or_default();
         let quick_group_letter_value = quick_data.groups.first().map(|g| g.letter.clone()).unwrap_or_else(|| "А".to_string());
         let quick_group_description_value = quick_data.groups.first().map(|g| g.description.clone()).unwrap_or_default();
@@ -205,6 +207,7 @@ impl SettingsPage {
             quick_group_letter,
             quick_group_description,
             quick_selected_group,
+            quick_expanded_groups,
             quick_editing_comment: None,
             ytdlp_version: None,
             ffmpeg_found: None,
@@ -1390,18 +1393,24 @@ impl SettingsPage {
         for group in &data.groups {
             let id = group.id.clone();
             let is_selected = id == self.quick_selected_group;
+            let is_expanded = self.quick_expanded_groups.contains(&id);
             let enabled = group.enabled;
             let letter = group.letter.clone();
             let title = group.title.clone();
             let count = group.comments.len();
             let mut header = div().flex().items_center().gap_2().py_2()
-                .child(pill(SharedString::from(format!("quick-expand-{id}")), Some(if is_selected { "chevron-down" } else { "chevron-right" }), "", cx)
+                .child(pill(SharedString::from(format!("quick-expand-{id}")), Some(if is_expanded { "chevron-down" } else { "chevron-right" }), "", cx)
                     .w_8().px_0().justify_center()
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let data = crate::quickcomment::load();
                         let g = data.groups.iter().find(|g| g.id == id).cloned();
                         if let Some(g) = g {
-                            this.quick_selected_group = if this.quick_selected_group == id { String::new() } else { id.clone() };
+                            if this.quick_expanded_groups.contains(&id) {
+                                this.quick_expanded_groups.retain(|group| group != &id);
+                            } else {
+                                this.quick_expanded_groups.push(id.clone());
+                            }
+                            this.quick_selected_group = id.clone();
                             this.quick_group_title.update(cx, |i, cx| i.set_value(g.title, window, cx));
                             this.quick_group_letter.update(cx, |i, cx| i.set_value(g.letter, window, cx));
                             this.quick_group_description.update(cx, |i, cx| i.set_value(g.description, window, cx));
@@ -1434,6 +1443,7 @@ impl SettingsPage {
                         if result.is_ok() {
                             let next = crate::quickcomment::load().groups[0].clone();
                             this.quick_selected_group = next.id.clone();
+                            this.quick_expanded_groups.retain(|group| group != &delete_id);
                             this.quick_group_title.update(cx, |i, cx| i.set_value(next.title, window, cx));
                             this.quick_group_letter.update(cx, |i, cx| i.set_value(next.letter, window, cx));
                             this.quick_group_description.update(cx, |i, cx| i.set_value(next.description, window, cx));
@@ -1442,7 +1452,7 @@ impl SettingsPage {
                     })));
             }
             let mut group_card = card(cx).child(header);
-            if is_selected {
+            if is_expanded {
                 group_card = group_card
                     .child(row("Group letter", "Short label shown in the quick menu", div().w(px(100.)).child(Input::new(&self.quick_group_letter).appearance(false)), cx))
                     .child(row("Group name", "A short name that helps identify this group", div().w(px(360.)).child(Input::new(&self.quick_group_title).appearance(false)), cx))
@@ -1490,7 +1500,8 @@ impl SettingsPage {
         let add_group = pill("quick-add-group", Some("plus"), "Add group", cx).on_click(cx.listener(|this, _, window, cx| {
             let id = crate::quickcomment::update(|data| data.add_group());
             let group = crate::quickcomment::load().groups.into_iter().find(|g| g.id == id).unwrap();
-            this.quick_selected_group = id;
+            this.quick_selected_group = id.clone();
+            this.quick_expanded_groups.push(id);
             this.quick_editing_comment = None;
             this.quick_group_title.update(cx, |i, cx| i.set_value(group.title, window, cx));
             this.quick_group_letter.update(cx, |i, cx| i.set_value(group.letter, window, cx));
