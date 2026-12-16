@@ -1158,11 +1158,11 @@ impl WatchPage {
                 if reply { innertube::post_reply(&account, &params, &text) } else { innertube::post_comment(&account, &params, &text) }
             })
             .await;
+            if let Some(id) = quick_video.as_deref() {
+                if result.is_ok() { crate::quickcomment::update(|data| data.mark_commented(id)); }
+                crate::quickcomment::finish(result.is_ok());
+            }
             let _ = this.update(cx, |this, cx| {
-                if let Some(id) = quick_video.as_deref() {
-                    if result.is_ok() { crate::quickcomment::update(|data| data.mark_commented(id)); }
-                    crate::quickcomment::finish(result.is_ok());
-                }
                 match result {
                     Ok(()) => {
                         this.comment_draft = None;
