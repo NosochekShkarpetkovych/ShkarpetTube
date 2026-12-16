@@ -457,7 +457,7 @@ impl ShortsPage {
         let hint = t(if parent.is_some() { "Write a reply" } else { "Write a comment" });
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         window.focus(&input.read(cx).focus_handle(cx), cx);
-        self.comment_draft = Some(CommentDraft { parent, params, account, input, sending: false });
+        self.comment_draft = Some(CommentDraft { parent, params, account, input, sending: false, quick_video: None });
         cx.notify();
     }
 
@@ -470,6 +470,20 @@ impl ShortsPage {
         if text.trim().is_empty() {
             return;
         }
+        let quick_video = draft.quick_video.clone();
+        if let Some(id) = quick_video.as_deref() {
+            if crate::quickcomment::load().already_commented(id) {
+                toast(cx, t("A Quick Comment was already posted on this video"));
+                return;
+            }
+            if let Err(wait) = crate::quickcomment::begin() {
+                toast(cx, match wait {
+                    crate::quickcomment::Wait::Busy => t("A Quick Comment is already being sent"),
+                    crate::quickcomment::Wait::Cooldown(seconds) => tf!("Please wait {0}s before the next Quick Comment", seconds),
+                });
+                return;
+            }
+        }
         let (account, parent, params) = (draft.account.clone(), draft.parent.clone(), draft.params.clone());
         draft.sending = true;
         cx.notify();
@@ -481,6 +495,10 @@ impl ShortsPage {
             })
             .await;
             let _ = this.update(cx, |this, cx| {
+                if let Some(id) = quick_video.as_deref() {
+                    if result.is_ok() { crate::quickcomment::update(|data| data.mark_commented(id)); }
+                    crate::quickcomment::finish(result.is_ok());
+                }
                 match result {
                     Ok(()) => {
                         this.comment_draft = None;
@@ -518,6 +536,32 @@ impl ShortsPage {
             });
         })
         .detach();
+    }
+
+    fn quick_comment_action(&mut self, group: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(video) = self.list.get(self.idx) else { return; };
+        let id = video.id.clone();
+        let Some(info) = self.meta.get(&id) else { self.fetch_meta(id, cx); toast(cx, t("Loading video information")); return; };
+        let Some(params) = info.create_params.clone() else { toast(cx, t("Comments are unavailable for this video")); return; };
+        if self.comments.is_none() { self.open_comments(cx); toast(cx, t("Loading comments — try again in a moment")); return; }
+        let Some(account) = self.comment_account() else { toast(cx, t("Sign in to post comments")); return; };
+        let data = crate::quickcomment::load();
+        if data.already_commented(&id) { toast(cx, t("A Quick Comment was already posted on this video")); return; }
+        let text = if let Some(group) = group.as_deref() {
+            data.pick_from(group, rand::rng().random_range(0..usize::MAX))
+        } else {
+            data.pick(rand::rng().random_range(0..usize::MAX))
+        };
+        let Some(text) = text else { toast(cx, t("No active comments in this group")); return; };
+        if store::rating(&id) != 1 { super::watch::set_rating(&id, 1, cx); }
+        self.compose_comment(None, params, window, cx);
+        if let Some(draft) = self.comment_draft.as_mut() {
+            draft.quick_video = Some(id);
+            draft.input.update(cx, |input, cx| input.set_value(text, window, cx));
+        }
+        if !data.confirm_first { self.submit_comment(cx); }
+        else { toast(cx, t("Comment ready — review and send it")); }
+        let _ = account;
     }
 
     /// The box for writing a comment (`parent` None) or a reply to `parent`, while one is open.
