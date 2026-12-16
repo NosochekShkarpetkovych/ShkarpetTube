@@ -10,6 +10,7 @@ use crate::ui::*;
 use crate::ui::pages::watch::{CommentDraft, reply_count_label, reply_parents, thread_branch};
 use crate::ui::widgets::{Load, comment_body, has_text_selection, selectable_text};
 use gpui_kit::component::input::{Input, InputState};
+use rand::Rng;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -539,7 +540,7 @@ impl ShortsPage {
                         .child(pill("sh-comment-quick", Some("shuffle"), "Quick comment", cx).when(!draft.sending, |button| {
                             button.on_click(cx.listener(|this, _, window, cx| {
                                 let data = crate::quickcomment::load();
-                                if let Some(text) = data.pick(rand::random()) {
+                                if let Some(text) = data.pick(rand::rng().random_range(0..usize::MAX)) {
                                     if let Some(draft) = this.comment_draft.as_ref() {
                                         draft.input.update(cx, |input, cx| input.set_value(text, window, cx));
                                     }
