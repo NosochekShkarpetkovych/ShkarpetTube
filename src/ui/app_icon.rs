@@ -6,7 +6,7 @@
 use gpui_kit::*;
 
 /// The icons the user can pick, in resource order (101, 102, 103, 104).
-/// "1" is the YouTube logo, the main (default) icon.
+/// "4" is the ShkarpetTube sock-and-play mark, the default icon.
 pub const ICONS: [&str; 4] = ["1", "2", "4", "3"];
 
 /// The picked icon (the first one if the setting is unknown).

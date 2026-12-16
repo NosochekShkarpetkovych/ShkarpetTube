@@ -232,7 +232,7 @@ impl Default for Settings {
             theme: "dark".into(),
             app_language: AppLanguage::default(),
             logo: "new".into(),
-            icon: "1".into(),
+            icon: "4".into(),
             accent: 0xff0033,
             start_page: "home".into(),
             minimize_to_tray: false,
