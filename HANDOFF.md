@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: `9bb5ff9dc06d49f8afe8b37a5cb45aaea4afc3e3` — `Keep playlist tail rows in virtualized window`.
+- HEAD: оновлюється після останнього коміту в цій гілці; перевіряти GitHub перед наступною роботою.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
@@ -46,4 +46,6 @@
 - Home cache implementation: `src/ui/pages/home.rs` (45 хв freshness, max age 3 дні, continuation, bypass explicit refresh).
 - Home explicit refresh: `src/ui/app.rs` (Home повторно та F5).
 - #165/#166/#167: Build succeeded, Test failed at `src/ui/pages/home.rs:540` with "recursion limit reached while expanding #[test]". This was a test-macro expansion limit, not a failing assertion or Home runtime issue.
-- `src/main.rs` commit `9bb5ff9dc06d49f8afe8b37a5cb45aaea4afc3e3`: raised crate `recursion_limit` to 256 per compiler diagnostic. Windows CI must verify this change; do not treat Home cache as complete until tests pass.
+- `src/main.rs` commit `9bb5ff9dc06d49f8afe8b37a5cb45aaea4afc3e3`: raised crate `recursion_limit` from 256 to 512 after Windows #168/#169 repeated the same macro expansion error and compiler explicitly recommended 512. Windows CI must verify this change; do not treat Home cache as complete until tests pass.
+
+- 17.12.2026: Windows #168/#169 still failed in `cargo test --release --locked` at `src/ui/pages/home.rs:540`; compiler recommended `recursion_limit = "512"`. Updated `src/main.rs` accordingly. Linux #78 succeeded; no Linux workflow files changed. Windows rerun pending.
