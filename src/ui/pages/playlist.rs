@@ -155,16 +155,7 @@ impl PlaylistPage {
         if self.loading_more || self.continuation.is_none() {
             return;
         }
-        if self.pages_loaded >= innertube::MAX_PLAYLIST_PAGES {
-            self.continuation = None;
-            return;
-        }
-        let Some(token) = self.continuation.clone() else { return };
-        if token.is_empty() || !self.seen_continuations.insert(token.clone()) {
-            self.continuation = None;
-            return;
-        }
-        self.pages_loaded += 1;
+        let Some(token) = self.take_continuation() else { return };
         let authed = self.authed;
         self.load_serial += 1;
         let serial = self.load_serial;
@@ -182,19 +173,12 @@ impl PlaylistPage {
                         if let Some(items) = this.videos.ready_mut() {
                             innertube::append_unique_videos(items, videos);
                         }
-                        this.continuation = next.filter(|next| {
-                            !next.is_empty() && !this.seen_continuations.contains(next)
-                        });
-                        if this.pages_loaded >= innertube::MAX_PLAYLIST_PAGES {
-                            this.continuation = None;
-                        }
+                        this.advance_continuation(next);
                         this.load_failed = false;
                     }
                     Err(_) => {
                         // Keep the current token retryable after a transient network error.
-                        this.seen_continuations.remove(&token);
-                        this.pages_loaded = this.pages_loaded.saturating_sub(1);
-                        this.continuation = Some(token);
+                        this.retry_continuation(token);
                         this.load_failed = true;
                     }
                 }
@@ -375,8 +359,7 @@ impl Render for PlaylistPage {
         }
         let p = pal(cx);
         let has_more = self.continuation.is_some();
-        if has_more && !self.loading_more && near_bottom(&self.scroll, 900.0) {
-            self.load_failed = false;
+        if has_more && !self.loading_more && !self.load_failed && near_bottom(&self.scroll, 900.0) {
             cx.defer_in_entity(|this, cx| this.start_loading_remaining(cx));
         }
         let videos = self.videos.ready().cloned().unwrap_or_default();
@@ -597,6 +580,11 @@ impl Render for PlaylistPage {
                 }
                 if self.loading_more {
                     col = col.child(spinner(cx));
+                } else if self.load_failed {
+                    col = col.child(
+                        pill("pl-retry", Some("refresh-cw"), "Retry", cx)
+                            .on_click(cx.listener(|this, _, _, cx| this.start_loading_remaining(cx))),
+                    );
                 }
                 col.into_any_element()
             }
@@ -610,19 +598,42 @@ mod lazy_playlist_paging_tests {
     use super::*;
 
     #[::core::prelude::v1::test]
-    fn continuation_is_not_requested_until_near_the_loaded_list_end() {
+    fn continuation_advances_one_page_at_a_time() {
         let mut page = PlaylistPage::base(Source::Remote("PL-test".into()));
         page.continuation = Some("page-2".into());
-        assert!(!page.loading_more);
-        assert_eq!(page.pages_loaded, 0);
-        assert_eq!(page.continuation.as_deref(), Some("page-2"));
+        assert_eq!(page.take_continuation().as_deref(), Some("page-2"));
+        assert_eq!(page.pages_loaded, 1);
+        page.advance_continuation(Some("page-3".into()));
+        assert_eq!(page.continuation.as_deref(), Some("page-3"));
     }
 
     #[::core::prelude::v1::test]
-    fn repeated_continuation_tokens_are_rejected() {
+    fn repeated_and_empty_continuations_are_rejected() {
         let mut page = PlaylistPage::base(Source::Remote("PL-test".into()));
-        page.seen_continuations.insert("page-2".into());
         page.continuation = Some("page-2".into());
-        assert!(page.seen_continuations.contains(page.continuation.as_ref().unwrap()));
+        assert_eq!(page.take_continuation().as_deref(), Some("page-2"));
+        page.advance_continuation(Some("page-2".into()));
+        assert_eq!(page.continuation, None);
+        page.continuation = Some(String::new());
+        assert_eq!(page.take_continuation(), None);
+    }
+
+    #[::core::prelude::v1::test]
+    fn failed_page_can_be_retried_without_consuming_the_page_limit() {
+        let mut page = PlaylistPage::base(Source::Remote("PL-test".into()));
+        page.continuation = Some("page-2".into());
+        let token = page.take_continuation().unwrap();
+        page.retry_continuation(token);
+        assert_eq!(page.pages_loaded, 0);
+        assert_eq!(page.take_continuation().as_deref(), Some("page-2"));
+    }
+
+    #[::core::prelude::v1::test]
+    fn continuation_stops_at_the_page_limit() {
+        let mut page = PlaylistPage::base(Source::Remote("PL-test".into()));
+        page.pages_loaded = innertube::MAX_PLAYLIST_PAGES;
+        page.continuation = Some("page-next".into());
+        assert_eq!(page.take_continuation(), None);
+        assert_eq!(page.continuation, None);
     }
 }
