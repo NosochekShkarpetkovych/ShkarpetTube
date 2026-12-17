@@ -7,6 +7,7 @@ use crate::ui::app::{Route, confirm, navigate, prompt_text};
 use crate::ui::cards::*;
 use crate::ui::widgets::*;
 use crate::ui::*;
+use gpui_kit::component::scroll::ScrollbarHandle;
 
 enum Source {
     Remote(String),
@@ -92,26 +93,22 @@ impl PlaylistPage {
         self.filter = Some(f);
     }
 
-    /// Videos after the search filter and sort, with their index in the playlist.
-    fn visible(&self, cx: &App) -> Vec<(usize, VideoItem)> {
+    /// Video indices after filtering and sorting. Keep the VideoItems in their
+    /// original vector: rendering a window must not clone every model in a large playlist.
+    fn visible(&self, cx: &App) -> Vec<usize> {
         let q = self.filter.as_ref().map(|f| f.read(cx).value().trim().to_lowercase()).unwrap_or_default();
-        let mut v: Vec<(usize, VideoItem)> = self
-            .videos
-            .ready()
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .enumerate()
-            .filter(|(_, v)| q.is_empty() || v.title.to_lowercase().contains(&q) || v.channel_name.to_lowercase().contains(&q))
+        let videos = self.videos.ready().map(|v| v.as_slice()).unwrap_or(&[]);
+        let mut indices: Vec<usize> = (0..videos.len())
+            .filter(|&i| q.is_empty() || videos[i].title.to_lowercase().contains(&q) || videos[i].channel_name.to_lowercase().contains(&q))
             .collect();
         match self.sort {
-            1 => v.sort_by(|a, b| a.1.title.to_lowercase().cmp(&b.1.title.to_lowercase())),
-            2 => v.sort_by(|a, b| b.1.duration_secs.unwrap_or(0).cmp(&a.1.duration_secs.unwrap_or(0))),
-            3 => v.sort_by(|a, b| a.1.duration_secs.unwrap_or(u64::MAX).cmp(&b.1.duration_secs.unwrap_or(u64::MAX))),
-            4 => v.sort_by(|a, b| a.1.channel_name.to_lowercase().cmp(&b.1.channel_name.to_lowercase())),
+            1 => indices.sort_by(|a, b| videos[*a].title.to_lowercase().cmp(&videos[*b].title.to_lowercase())),
+            2 => indices.sort_by(|a, b| videos[*b].duration_secs.unwrap_or(0).cmp(&videos[*a].duration_secs.unwrap_or(0))),
+            3 => indices.sort_by(|a, b| videos[*a].duration_secs.unwrap_or(u64::MAX).cmp(&videos[*b].duration_secs.unwrap_or(u64::MAX))),
+            4 => indices.sort_by(|a, b| videos[*a].channel_name.to_lowercase().cmp(&videos[*b].channel_name.to_lowercase())),
             _ => {}
         }
-        v
+        indices
     }
 
     fn base(source: Source) -> Self {
@@ -393,7 +390,7 @@ impl Render for PlaylistPage {
         if has_more && !self.loading_more && !self.load_failed && near_bottom(&self.scroll, 900.0) {
             cx.defer_in_entity(|this, cx| this.start_loading_remaining(cx));
         }
-        let videos = self.videos.ready().cloned().unwrap_or_default();
+        let videos = self.videos.ready().map(|v| v.as_slice()).unwrap_or(&[]);
         let thumb = videos.first().map(|v| v.thumbnail.clone());
         let radius = rems(0.75 * thumbnail_corner_scale());
         let local_id = if let Source::Local(id) = self.source { Some(id) } else { None };
@@ -541,18 +538,23 @@ impl Render for PlaylistPage {
                         cx.notify();
                     })));
                 }
-                let mut col = div().flex().flex_col().gap_1().flex_1().min_w_0().child(bar);
+                let mut col = div().flex().flex_col().flex_1().min_w_0().child(bar);
                 if shown.is_empty() {
                     col = col.child(div().py_8().text_sm().text_color(p.text2).child(t("No videos match")));
                 }
-                let vs = &shown;
-                // a list of the user's own: local, or an account playlist the account can edit
-                // (its Favorites can be public, so it may not have been loaded through the account)
+                // Keep the two-column page and its shared scroll handle, but construct
+                // only the visible rows plus a bounded window on both sides.
                 let account_favorites = matches!(&self.source, Source::Remote(id) if crate::ui::app::account_favorites_id(cx).as_ref() == Some(id));
                 let editable = local_id.is_some() || self.authed || account_favorites;
-                // saving to the list being shown makes no sense, so removing takes its place
                 let in_watch_later = self.is_watch_later();
-                for (i, v) in vs.iter().map(|(i, v)| (*i, v)) {
+                let scroll_top: f32 = (-self.scroll.offset().y).into();
+                let viewport_height: f32 = self.scroll.viewport_bounds().size.height.into();
+                let range = playlist_virtual_range(shown.len(), scroll_top, viewport_height);
+                if range.start > 0 {
+                    col = col.child(div().h(px(PLAYLIST_ROW_HEIGHT * range.start as f32)));
+                }
+                for i in shown.iter().copied().take(range.end).skip(range.start) {
+                    let v = &videos[i];
                     let extra = if editable {
                         let (page, rid) = (cx.entity().downgrade(), v.id.clone());
                         let label = if in_watch_later { "Remove from Watch later" } else { "Remove from playlist" };
@@ -607,7 +609,10 @@ impl Render for PlaylistPage {
                                 cx.notify();
                             })))
                         });
-                    col = col.child(row);
+                    col = col.child(div().w_full().h(px(PLAYLIST_ROW_HEIGHT)).flex().items_center().child(row));
+                }
+                if range.end < shown.len() {
+                    col = col.child(div().h(px(PLAYLIST_ROW_HEIGHT * (shown.len() - range.end) as f32)));
                 }
                 if self.loading_more {
                     col = col.child(spinner(cx));
@@ -621,6 +626,57 @@ impl Render for PlaylistPage {
             }
         };
         page_scroll("pl-scroll", &self.scroll).child(div().flex().items_start().gap_6().px_6().pt_6().pb_24().child(header).child(list))
+    }
+}
+
+// Compact playlist rows have a fixed 110px slot (94px thumbnail plus padding
+// and breathing room), which makes spacer-based virtualization stable.
+const PLAYLIST_ROW_HEIGHT: f32 = 110.0;
+const PLAYLIST_TOOLBAR_HEIGHT: f32 = 49.0;
+const PLAYLIST_OVERSCAN: usize = 18;
+
+/// Return the two-sided window of playlist rows that should be constructed.
+fn playlist_virtual_range(total: usize, scroll_top: f32, viewport_height: f32) -> std::ops::Range<usize> {
+    if total == 0 {
+        return 0..0;
+    }
+    let first_visible = ((scroll_top.max(0.0) - PLAYLIST_TOOLBAR_HEIGHT).max(0.0) / PLAYLIST_ROW_HEIGHT).floor() as usize;
+    let visible_count = (viewport_height.max(0.0) / PLAYLIST_ROW_HEIGHT).ceil() as usize + 1;
+    let start = first_visible.saturating_sub(PLAYLIST_OVERSCAN).min(total);
+    let end = first_visible.saturating_add(visible_count).saturating_add(PLAYLIST_OVERSCAN).min(total);
+    start..end.max(start)
+}
+
+#[cfg(test)]
+mod playlist_virtualization_tests {
+    use super::*;
+
+    #[::core::prelude::v1::test]
+    fn keeps_the_top_window_and_overscan() {
+        let range = playlist_virtual_range(500, 0.0, 880.0);
+        assert_eq!(range.start, 0);
+        assert!(range.end <= 28);
+        assert!(range.end >= 25);
+    }
+
+    #[::core::prelude::v1::test]
+    fn releases_rows_far_above_the_viewport() {
+        let range = playlist_virtual_range(500, 5_000.0, 880.0);
+        assert!(range.start > 20);
+        assert!(range.start < 30);
+        assert!(range.end < 100);
+    }
+
+    #[::core::prelude::v1::test]
+    fn clamps_the_window_at_the_playlist_end() {
+        let range = playlist_virtual_range(30, 100_000.0, 880.0);
+        assert!(range.start < 30);
+        assert_eq!(range.end, 30);
+    }
+
+    #[::core::prelude::v1::test]
+    fn short_playlists_render_all_rows() {
+        assert_eq!(playlist_virtual_range(8, 0.0, 880.0), 0..8);
     }
 }
 
