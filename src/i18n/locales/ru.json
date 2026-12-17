@@ -983,5 +983,14 @@
   "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Продолжать воспроизведение в мини-плеере после ухода со страницы видео или закрытия вкладки. Выкл.: остановить воспроизведение.",
   "No comments yet": "Комментариев пока нет",
   "Your browser session expired, so videos you watch don't reach your YouTube history": "Сеанс браузера истёк, поэтому просмотренные видео не попадают в историю YouTube",
-  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube больше не принимает этот сеанс браузера, поэтому просмотренные здесь видео не попадают в историю YouTube. Подключите его снова"
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube больше не принимает этот сеанс браузера, поэтому просмотренные здесь видео не попадают в историю YouTube. Подключите его снова",
+  "Edit": "Изменить",
+  "Edit comment": "Изменить комментарий",
+  "Save changes": "Сохранить изменения",
+  "Comment updated": "Комментарий обновлён",
+  "Couldn't update the comment": "Не удалось обновить комментарий",
+  "Delete comment?": "Удалить комментарий?",
+  "This comment will be permanently deleted.": "Этот комментарий будет удалён без возможности восстановления.",
+  "Comment deleted": "Комментарий удалён",
+  "Couldn't delete the comment": "Не удалось удалить комментарий"
 }

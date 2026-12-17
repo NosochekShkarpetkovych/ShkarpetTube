@@ -983,5 +983,14 @@
   "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Video sayfasından ayrıldıktan veya sekmesini kapattıktan sonra mini oynatıcıda oynatmaya devam et. Kapalı: oynatmayı durdur.",
   "No comments yet": "Henüz yorum yok",
   "Your browser session expired, so videos you watch don't reach your YouTube history": "Tarayıcı oturumunuzun süresi doldu, bu yüzden izlediğiniz videolar YouTube geçmişinize eklenmiyor",
-  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube bu tarayıcı oturumunu artık kabul etmiyor, bu yüzden burada izlediğiniz videolar YouTube geçmişinize eklenmiyor. Yeniden bağlayın"
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube bu tarayıcı oturumunu artık kabul etmiyor, bu yüzden burada izlediğiniz videolar YouTube geçmişinize eklenmiyor. Yeniden bağlayın",
+  "Edit": "Düzenle",
+  "Edit comment": "Yorumu düzenle",
+  "Save changes": "Değişiklikleri kaydet",
+  "Comment updated": "Yorum güncellendi",
+  "Couldn't update the comment": "Yorum güncellenemedi",
+  "Delete comment?": "Yorum silinsin mi?",
+  "This comment will be permanently deleted.": "Bu yorum kalıcı olarak silinecek.",
+  "Comment deleted": "Yorum silindi",
+  "Couldn't delete the comment": "Yorum silinemedi"
 }
