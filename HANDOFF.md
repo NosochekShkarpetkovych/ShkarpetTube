@@ -224,3 +224,10 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Виправлення: у `src/ui/pages/channel_cache.rs` усім полям `CachedChannel` надано `pub(super)`. Доступ відкритий тільки батьківському модулю `channel`, не всьому crate. Інші файли/поведінка кешу не змінювалися.
 - Кодове виправлення commit: `17a647c320d216108918ae8f66cc634422fcf948` (`fix(channel): expose cached snapshot to parent module`). HANDOFF оновлюється окремим наступним commit у тій самій робочій сесії.
 - Наступний крок: перевірити Windows PR workflow для нового HEAD; підтвердити Build і Test success до продовження Channel cache. Не заявляти ручне UI тестування.
+
+
+## Channel cache — follow-up syntax correction (18.12.2026)
+- Windows #204, run ID `50183481650`, checked PR merge SHA `e94e3464abf7c0de2d00d0ab63f5602e370d8138` (containing source commit `17a647c320d216108918ae8f66cc634422fcf948`). Build failed; Test skipped.
+- Actual log diagnosis: the previous automated replacement correctly added `pub(super)` to `CachedChannel` fields but incorrectly also added it to parameters of `save(...)`. Rust rejected these parameter declarations at `channel_cache.rs:50-56` with parser errors, followed by unresolved parameter names. This was a patching mistake, not a new cache design issue.
+- Corrected `src/ui/pages/channel_cache.rs`: retained `pub(super)` only on the `CachedChannel` struct fields; restored ordinary function parameters in `save`. Commit: `d29749f948509f82e735ec82875585f60c3c6683`.
+- Next: Windows Build/Test for this new source commit must finish successfully before proceeding. Do not change recursion_limit. No manual UI test has been performed.
