@@ -42,24 +42,31 @@ pub enum AppLanguage {
 }
 
 impl AppLanguage {
+    // Ordered by the Ukrainian names of the languages, not by their native-script labels.
     pub const OPTIONS: &[(Self, &str)] = &[
-        (Self::English, "English"),
         (Self::Azerbaijani, "Azərbaycanca"),
-        (Self::German, "Deutsch"),
-        (Self::SpanishLatinAmerica, "Español (Latinoamérica)"),
-        (Self::French, "Français"),
-        (Self::Turkish, "Türkçe"),
-        (Self::Vietnamese, "Tiếng Việt"),
-        (Self::Russian, "Русский"),
-        (Self::Ukrainian, "Українська"),
-        (Self::Kazakh, "Қазақша"),
+        (Self::English, "English"),
         (Self::Arabic, "العربية"),
-        (Self::Polish, "Polski"),
-        (Self::Japanese, "日本語"),
+        (Self::Vietnamese, "Tiếng Việt"),
+        (Self::SpanishLatinAmerica, "Español (Latinoamérica)"),
+        (Self::Kazakh, "Қазақша"),
         (Self::ChineseSimplified, "简体中文"),
         (Self::ChineseTraditional, "繁體中文"),
+        (Self::German, "Deutsch"),
+        (Self::Polish, "Polski"),
         (Self::PortugueseBrazil, "Português (Brasil)"),
+        (Self::Russian, "Р̶у̶с̶с̶к̶и̶й̶"),
+        (Self::Turkish, "Türkçe"),
+        (Self::Ukrainian, "Українська"),
+        (Self::French, "Français"),
+        (Self::Japanese, "日本語"),
     ];
+
+    /// Russian is retained in the catalog for compatibility with saved settings,
+    /// but is intentionally unavailable in the language picker.
+    pub fn is_selectable(self) -> bool {
+        self != Self::Russian
+    }
 
     pub fn code(self) -> &'static str {
         match self {
@@ -201,6 +208,17 @@ pub(crate) use tf;
 mod tests {
     use super::{AppLanguage, format_template};
     use crate::store::Settings;
+
+    #[test]
+    fn russian_is_not_selectable_and_options_follow_ukrainian_alphabet_order() {
+        assert!(!AppLanguage::Russian.is_selectable());
+        assert!(AppLanguage::Ukrainian.is_selectable());
+        let codes: Vec<_> = AppLanguage::OPTIONS.iter().map(|(language, _)| language.code()).collect();
+        assert_eq!(
+            codes,
+            ["az", "en", "ar", "vi", "es-419", "kk", "zh-CN", "zh-TW", "de", "pl", "pt", "ru", "tr", "uk", "fr", "ja"]
+        );
+    }
 
     #[test]
     fn old_settings_keep_the_interface_in_english() {
