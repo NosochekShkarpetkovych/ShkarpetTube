@@ -110,6 +110,19 @@ pub(crate) fn session_identity() -> Option<Arc<()>> {
         .map(|s| s.session.clone())
 }
 
+/// Stable, per-account namespace for private persistent caches.
+/// Unlike the session Arc, this key survives app restarts and is different per account.
+pub(crate) fn account_cache_key() -> Option<u64> {
+    if crate::incognito::active() {
+        return None;
+    }
+    state()
+        .lock()
+        .as_ref()
+        .filter(|s| !s.refresh_token.is_empty())
+        .and_then(|s| s.history_key)
+}
+
 pub(crate) fn is_current_session(session: &Arc<()>) -> bool {
     session_identity().is_some_and(|current| Arc::ptr_eq(&current, session))
 }

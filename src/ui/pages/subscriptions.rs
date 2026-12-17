@@ -17,8 +17,85 @@ struct FeedSnapshot {
 
 struct AccountFeed {
     session: Arc<()>,
+    account_key: u64,
+    region: String,
+    language: String,
     snapshot: FeedSnapshot,
     continuation: Option<String>,
+}
+
+const ACCOUNT_FEED_CACHE_VERSION: u8 = 1;
+const ACCOUNT_FEED_CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 3600;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct CachedAccountFeed {
+    version: u8,
+    account_key: u64,
+    region: String,
+    language: String,
+    updated_at: i64,
+    videos: Vec<VideoItem>,
+    continuation: Option<String>,
+}
+
+fn cached_account_feed_is_valid(
+    cache: &CachedAccountFeed,
+    account_key: u64,
+    region: &str,
+    language: &str,
+    now: i64,
+) -> bool {
+    let age = now.saturating_sub(cache.updated_at);
+    cache.version == ACCOUNT_FEED_CACHE_VERSION
+        && cache.account_key == account_key
+        && cache.region == region
+        && cache.language == language
+        && (0..=ACCOUNT_FEED_CACHE_MAX_AGE_SECS).contains(&age)
+        && (!cache.videos.is_empty() || cache.continuation.is_some())
+}
+
+fn load_account_feed(account_key: u64, session: Arc<()>) -> Option<AccountFeed> {
+    if crate::incognito::active() {
+        return None;
+    }
+    let settings = store::settings_snapshot();
+    let key = format!("subscriptions_account_feed_{account_key}");
+    let cache: CachedAccountFeed = serde_json::from_str(&store::kv_get(&key)?).ok()?;
+    if !cached_account_feed_is_valid(
+        &cache,
+        account_key,
+        &settings.region,
+        &settings.language,
+        crate::api::json::now(),
+    ) {
+        return None;
+    }
+    Some(AccountFeed {
+        session,
+        account_key,
+        region: cache.region,
+        language: cache.language,
+        snapshot: FeedSnapshot {
+            videos: cache.videos.into(),
+            updated_at: Some(cache.updated_at),
+        },
+        continuation: cache.continuation,
+    })
+}
+
+fn persist_account_feed(feed: &AccountFeed) {
+    let cache = CachedAccountFeed {
+        version: ACCOUNT_FEED_CACHE_VERSION,
+        account_key: feed.account_key,
+        region: feed.region.clone(),
+        language: feed.language.clone(),
+        updated_at: feed.snapshot.updated_at.unwrap_or_else(crate::api::json::now),
+        videos: feed.snapshot.videos.to_vec(),
+        continuation: feed.continuation.clone(),
+    };
+    if let Ok(value) = serde_json::to_string(&cache) {
+        store::kv_set(&format!("subscriptions_account_feed_{}", feed.account_key), &value);
+    }
 }
 
 #[derive(PartialEq)]
@@ -53,8 +130,13 @@ impl FeedPage {
             loading_older: false,
         };
         s.load_cached();
-        let stale = s.feed.updated_at.map(|t| crate::api::json::now() - t > 30 * 60).unwrap_or(true);
-        if !crate::incognito::active() && (crate::api::auth::signed_in() || (stale && !store::subscriptions().is_empty())) {
+        // Reuse a valid snapshot until the user explicitly refreshes it.
+        // A network request is automatic only when this source has no usable cache yet.
+        let needs_account_feed = crate::api::auth::signed_in() && s.account_feed.is_none();
+        let needs_local_feed = !crate::api::auth::signed_in()
+            && s.feed.updated_at.is_none()
+            && !store::subscriptions().is_empty();
+        if !crate::incognito::active() && (needs_account_feed || needs_local_feed) {
             s.refresh(cx);
         }
         s
@@ -66,9 +148,26 @@ impl FeedPage {
 
     fn load_cached(&mut self) {
         if self.profile.is_none() {
-            if let Some(account_feed) = &self.account_feed {
-                self.feed = account_feed.snapshot.clone();
-                return;
+            if let (Some(account_key), Some(session)) = (
+                crate::api::auth::account_cache_key(),
+                crate::api::auth::session_identity(),
+            ) {
+                let settings = store::settings_snapshot();
+                let needs_reload = self.account_feed.as_ref().is_none_or(|feed| {
+                    feed.account_key != account_key
+                        || !Arc::ptr_eq(&feed.session, &session)
+                        || feed.region != settings.region
+                        || feed.language != settings.language
+                });
+                if needs_reload {
+                    self.account_feed = load_account_feed(account_key, session);
+                }
+                if let Some(account_feed) = &self.account_feed {
+                    self.feed = account_feed.snapshot.clone();
+                    return;
+                }
+            } else {
+                self.account_feed = None;
             }
         }
         let f = self.filter();
@@ -77,13 +176,19 @@ impl FeedPage {
     }
 
     fn clear_stale_account_feed(&mut self) {
-        if let Some(feed) = &self.account_feed {
-            let current = crate::api::auth::session_identity();
-            if current.as_ref().is_none_or(|session| !Arc::ptr_eq(session, &feed.session)) {
-                self.account_feed = None;
-                if self.profile.is_none() {
-                    self.load_cached();
-                }
+        let settings = store::settings_snapshot();
+        let current = crate::api::auth::session_identity();
+        let current_key = crate::api::auth::account_cache_key();
+        let stale = self.account_feed.as_ref().is_some_and(|feed| {
+            current_key != Some(feed.account_key)
+                || current.as_ref().is_none_or(|session| !Arc::ptr_eq(session, &feed.session))
+                || feed.region != settings.region
+                || feed.language != settings.language
+        });
+        if stale {
+            self.account_feed = None;
+            if self.profile.is_none() {
+                self.load_cached();
             }
         }
     }
@@ -101,9 +206,25 @@ impl FeedPage {
         cx.notify();
     }
 
-    fn receive_feed(&mut self, profile: Option<i64>, snapshot: FeedSnapshot, session: Option<Arc<()>>, continuation: Option<String>) {
-        if let Some(session) = session {
-            self.account_feed = Some(AccountFeed { session, snapshot: snapshot.clone(), continuation });
+    fn receive_feed(
+        &mut self,
+        profile: Option<i64>,
+        snapshot: FeedSnapshot,
+        session: Option<Arc<()>>,
+        account_key: Option<u64>,
+        region: String,
+        language: String,
+        continuation: Option<String>,
+    ) {
+        if let (Some(session), Some(account_key)) = (session, account_key) {
+            self.account_feed = Some(AccountFeed {
+                session,
+                account_key,
+                region,
+                language,
+                snapshot: snapshot.clone(),
+                continuation,
+            });
         }
         if profile == self.profile {
             self.feed = match (&self.account_feed, profile) {
@@ -122,7 +243,11 @@ impl FeedPage {
         let profile = self.profile;
         let filter = self.filter();
         let session = if profile.is_none() { crate::api::auth::session_identity() } else { None };
-        let account = session.is_some();
+        let account_key = if profile.is_none() { crate::api::auth::account_cache_key() } else { None };
+        let account = session.is_some() && account_key.is_some();
+        let settings = store::settings_snapshot();
+        let region = settings.region;
+        let language = settings.language;
         self.progress.1.store(if account { 0 } else { store::subscriptions().len() }, Ordering::SeqCst);
         let prog = self.progress.clone();
         // UI ticker for progress
@@ -164,15 +289,34 @@ impl FeedPage {
             let _ = this.update(cx, |this, cx| {
                 this.refreshing = false;
                 this.clear_stale_account_feed();
+                let current_settings = store::settings_snapshot();
+                let config_matches = current_settings.region == region && current_settings.language == language;
                 let account_session = session.filter(|session| {
-                    crate::api::auth::session_identity().is_some_and(|current| Arc::ptr_eq(session, &current))
+                    config_matches
+                        && crate::api::auth::session_identity().is_some_and(|current| Arc::ptr_eq(session, &current))
                 });
-                if !from_account || account_session.is_some() {
+                let active_account_key = account_key.filter(|key| {
+                    config_matches && crate::api::auth::account_cache_key() == Some(*key)
+                });
+                if !from_account || (account_session.is_some() && active_account_key.is_some()) {
                     let snapshot = FeedSnapshot {
                         videos: videos.into(),
                         updated_at: Some(crate::api::json::now()),
                     };
-                    this.receive_feed(profile, snapshot, if from_account { account_session } else { None }, continuation);
+                    this.receive_feed(
+                        profile,
+                        snapshot,
+                        if from_account { account_session } else { None },
+                        if from_account { active_account_key } else { None },
+                        region.clone(),
+                        language.clone(),
+                        continuation,
+                    );
+                    if from_account {
+                        if let Some(feed) = &this.account_feed {
+                            persist_account_feed(feed);
+                        }
+                    }
                 }
                 if profile.is_some() && this.profile.is_none() && this.account_feed.is_none() && crate::api::auth::signed_in() {
                     this.refresh(cx);
@@ -217,6 +361,7 @@ impl FeedPage {
                         crate::feed::sort_feed(&mut videos);
                         feed.snapshot.videos = videos.into();
                         feed.continuation = page.continuation.filter(|next| next != &token);
+                        persist_account_feed(feed);
                         if this.profile.is_none() {
                             this.feed = feed.snapshot.clone();
                         }
@@ -451,7 +596,7 @@ mod feed_selection_tests {
             loading_older: false,
         };
 
-        page.receive_feed(None, feed("account"), Some(Arc::new(())), Some("cursor".into()));
+        page.receive_feed(None, feed("account"), Some(Arc::new(())), Some(7), "US".into(), "en".into(), Some("cursor".into()));
         assert_eq!(page.feed.videos[0].id, "filtered");
 
         page.profile = None;
@@ -462,6 +607,25 @@ mod feed_selection_tests {
         page.receive_feed(None, FeedSnapshot::default(), None, None);
         assert_eq!(page.feed.videos[0].id, "account");
         assert_eq!(page.account_feed.as_ref().unwrap().continuation.as_deref(), Some("cursor"));
+    }
+
+    #[::core::prelude::v1::test]
+    fn account_feed_cache_is_scoped_by_account_region_and_language() {
+        let cache = CachedAccountFeed {
+            version: ACCOUNT_FEED_CACHE_VERSION,
+            account_key: 7,
+            region: "US".into(),
+            language: "en".into(),
+            updated_at: 1_800_000_000,
+            videos: vec![VideoItem { id: "video".into(), ..Default::default() }],
+            continuation: Some("cursor".into()),
+        };
+        assert!(cached_account_feed_is_valid(&cache, 7, "US", "en", 1_800_000_001));
+        assert!(!cached_account_feed_is_valid(&cache, 8, "US", "en", 1_800_000_001));
+        assert!(!cached_account_feed_is_valid(&cache, 7, "GB", "en", 1_800_000_001));
+        assert!(!cached_account_feed_is_valid(&cache, 7, "US", "uk", 1_800_000_001));
+        assert!(!cached_account_feed_is_valid(&cache, 7, "US", "en", 1_800_000_000 + ACCOUNT_FEED_CACHE_MAX_AGE_SECS + 1));
+        assert!(!cached_account_feed_is_valid(&cache, 7, "US", "en", 1_799_999_999));
     }
 
     #[::core::prelude::v1::test]

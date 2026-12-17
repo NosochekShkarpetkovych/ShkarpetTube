@@ -164,3 +164,12 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Profile/channel filter має застосовуватися поверх snapshot, не створюючи витоку даних між профілями/акаунтами. Subscription mutations/sync та зміни feed settings мають інвалідовувати або змінювати fingerprint.
 - Реалізовувати тільки Subscriptions як першу сторінку; tests на cache key, freshness, config invalidation, account isolation, continuation і incognito. Потім Windows Build/Test. Інші сторінки не змінювати в тому самому етапі.
 - Поточний аудит — read-only; код не змінювався. Наступна дія: завершити дизайн Subscriptions і реалізувати його одним невеликим перевірюваним підетапом із HANDOFF у тому самому commit.
+
+
+## Subscriptions cache — перший implementation step (18.12.2026)
+- У `src/api/auth.rs` додано внутрішній `account_cache_key()`: стабільний random history_key акаунта, що переживає перезапуск і відрізняється для різних акаунтів; Incognito повертає None.
+- У `src/ui/pages/subscriptions.rs` додано persistent account-feed snapshot у kv з account key, region, language, timestamp, videos і continuation. Максимальний вік — 3 дні; кеш не читається в Incognito або для іншого акаунта/регіону/мови.
+- Після async refresh дані зберігаються лише якщо session, account key і region/language усе ще відповідають активному стану. Continuation оновлює той самий snapshot; account switch/session change відкидає in-memory snapshot і завантажує кеш відповідного акаунта.
+- Повторне відкриття Subscriptions більше не запускає refresh, якщо є придатний кеш. Автоматичне завантаження лишається для першого відкриття без кешу; явна кнопка Refresh зберігається. Для локальної стрічки наявна SQLite feed cache також повторно використовується без автоматичного refresh при кожному відкритті; перше завантаження без кешу лишається автоматичним.
+- Додано unit tests на account/region/language isolation, максимальний вік та майбутній timestamp. Ручне UI тестування не виконувалося.
+- Змінені файли: `src/api/auth.rs`, `src/ui/pages/subscriptions.rs`, `HANDOFF.md`. Перед commit перевірити актуальний HEAD; після commit перевірити Windows Build/Test.
