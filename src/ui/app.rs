@@ -5471,7 +5471,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                                 .flex().items_center().justify_center().size(px(30.)).rounded_md()
                                 .child(icon(trailing_icon).size_4().text_color(if trailing_disabled { p.text3 } else { p.text }));
                             let button = if trailing_disabled {
-                                button.opacity(0.4)
+                                button.opacity(0.4).on_click(|_, _, cx| cx.stop_propagation())
                             } else {
                                 button.hover(|s| s.bg(p.pressed()))
                                     .on_click(move |_, window, cx| {
