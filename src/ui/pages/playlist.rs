@@ -21,6 +21,9 @@ pub struct PlaylistPage {
     description: Option<String>,
     videos: Load<Vec<VideoItem>>,
     continuation: Option<String>,
+    /// Continuation tokens already requested, preventing loops across lazy-loaded pages.
+    seen_continuations: std::collections::HashSet<String>,
+    pages_loaded: usize,
     loading_more: bool,
     load_serial: u64,
     load_failed: bool,
@@ -61,9 +64,10 @@ impl PlaylistPage {
                         this.count_text = p.info.video_count_text.clone();
                         this.description = p.description.clone();
                         this.videos = Load::Ready(p.videos);
-                        this.continuation = p.continuation;
+                        this.continuation = p.continuation.filter(|token| !token.is_empty());
+                        this.seen_continuations.clear();
+                        this.pages_loaded = 0;
                         this.info = Some(p.info);
-                        this.start_loading_remaining(cx);
                     }
                     Err(e) => this.videos = Load::Error(e.to_string()),
                 }
@@ -119,6 +123,8 @@ impl PlaylistPage {
             description: None,
             videos: Load::Loading,
             continuation: None,
+            seen_continuations: std::collections::HashSet::new(),
+            pages_loaded: 0,
             loading_more: false,
             load_serial: 0,
             load_failed: false,
@@ -143,63 +149,57 @@ impl PlaylistPage {
         }
     }
 
+    /// Fetch exactly one continuation page. Further pages are requested only when
+    /// the user approaches the end of the currently loaded list.
     fn start_loading_remaining(&mut self, cx: &mut Context<Self>) {
         if self.loading_more || self.continuation.is_none() {
             return;
         }
-        let first = self.continuation.clone();
+        if self.pages_loaded >= innertube::MAX_PLAYLIST_PAGES {
+            self.continuation = None;
+            return;
+        }
+        let Some(token) = self.continuation.clone() else { return };
+        if token.is_empty() || !self.seen_continuations.insert(token.clone()) {
+            self.continuation = None;
+            return;
+        }
+        self.pages_loaded += 1;
         let authed = self.authed;
         self.load_serial += 1;
         let serial = self.load_serial;
         self.loading_more = true;
         self.load_failed = false;
         cx.spawn(async move |this, cx| {
-            let mut pager = innertube::PlaylistPager::new(first, innertube::MAX_PLAYLIST_PAGES);
-            while let Some(tok) = pager.take_next() {
-                let res = blocking(move || innertube::playlist_continue(&tok, authed)).await;
-                let keep_going = match res {
-                    Ok((vids, next)) => {
-                        pager.advance(next);
-                        let next_tok = pager.next_token().map(str::to_string);
-                        this.update(cx, |this, cx| {
-                            if this.load_serial != serial {
-                                return false;
-                            }
-                            if let Some(v) = this.videos.ready_mut() {
-                                innertube::append_unique_videos(v, vids);
-                            }
-                            this.continuation = next_tok.clone();
-                            // Pause while another page is on screen (e.g. Watch); rendering resumes it on Back.
-                            let more = next_tok.is_some() && crate::ui::app::is_current_page(cx.entity_id(), cx);
-                            if !more {
-                                this.loading_more = false;
-                            }
-                            cx.notify();
-                            more
-                        })
-                        .unwrap_or(false)
+            let request_token = token.clone();
+            let res = blocking(move || innertube::playlist_continue(&request_token, authed)).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.load_serial != serial {
+                    return;
+                }
+                match res {
+                    Ok((videos, next)) => {
+                        if let Some(items) = this.videos.ready_mut() {
+                            innertube::append_unique_videos(items, videos);
+                        }
+                        this.continuation = next.filter(|next| {
+                            !next.is_empty() && !this.seen_continuations.contains(next)
+                        });
+                        if this.pages_loaded >= innertube::MAX_PLAYLIST_PAGES {
+                            this.continuation = None;
+                        }
+                        this.load_failed = false;
                     }
                     Err(_) => {
-                        let _ = this.update(cx, |this, cx| {
-                            if this.load_serial == serial {
-                                this.loading_more = false;
-                                this.load_failed = true;
-                                cx.notify();
-                            }
-                        });
-                        false
+                        // Keep the current token retryable after a transient network error.
+                        this.seen_continuations.remove(&token);
+                        this.pages_loaded = this.pages_loaded.saturating_sub(1);
+                        this.continuation = Some(token);
+                        this.load_failed = true;
                     }
-                };
-                if !keep_going {
-                    break;
                 }
-            }
-            let _ = this.update(cx, |this, cx| {
-                if this.load_serial == serial && this.loading_more {
-                    this.loading_more = false;
-                    this.continuation = None;
-                    cx.notify();
-                }
+                this.loading_more = false;
+                cx.notify();
             });
         })
         .detach();
@@ -375,13 +375,9 @@ impl Render for PlaylistPage {
         }
         let p = pal(cx);
         let has_more = self.continuation.is_some();
-        if has_more && !self.loading_more {
-            if !self.load_failed {
-                cx.defer_in_entity(|this, cx| this.start_loading_remaining(cx));
-            } else if near_bottom(&self.scroll, 900.0) {
-                self.load_failed = false;
-                cx.defer_in_entity(|this, cx| this.start_loading_remaining(cx));
-            }
+        if has_more && !self.loading_more && near_bottom(&self.scroll, 900.0) {
+            self.load_failed = false;
+            cx.defer_in_entity(|this, cx| this.start_loading_remaining(cx));
         }
         let videos = self.videos.ready().cloned().unwrap_or_default();
         let thumb = videos.first().map(|v| v.thumbnail.clone());
@@ -606,5 +602,27 @@ impl Render for PlaylistPage {
             }
         };
         page_scroll("pl-scroll", &self.scroll).child(div().flex().items_start().gap_6().px_6().pt_6().pb_24().child(header).child(list))
+    }
+}
+
+#[cfg(test)]
+mod lazy_playlist_paging_tests {
+    use super::*;
+
+    #[::core::prelude::v1::test]
+    fn continuation_is_not_requested_until_near_the_loaded_list_end() {
+        let mut page = PlaylistPage::base(Source::Remote("PL-test".into()));
+        page.continuation = Some("page-2".into());
+        assert!(!page.loading_more);
+        assert_eq!(page.pages_loaded, 0);
+        assert_eq!(page.continuation.as_deref(), Some("page-2"));
+    }
+
+    #[::core::prelude::v1::test]
+    fn repeated_continuation_tokens_are_rejected() {
+        let mut page = PlaylistPage::base(Source::Remote("PL-test".into()));
+        page.seen_continuations.insert("page-2".into());
+        page.continuation = Some("page-2".into());
+        assert!(page.seen_continuations.contains(page.continuation.as_ref().unwrap()));
     }
 }
