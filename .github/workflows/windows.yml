@@ -45,8 +45,10 @@ jobs:
       - name: Build
         run: cargo build --release --locked
 
+      # Tests do not need release LTO; compiling the large GPUI app test harness
+      # with release LTO overflows rustc's Windows thread stack.
       - name: Test
-        run: cargo test --release --locked
+        run: cargo test --locked
 
       - name: Get libmpv
         if: inputs.package
