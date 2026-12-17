@@ -91,3 +91,13 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Наступний Windows PR run має підтвердити Cargo profile override та єдину перевірку. Не зменшувати набір тестів і не вимикати Test step заради швидкості.
 
 - 17.12.2026: Аналіз Windows #187: 17:33 загалом, Build 4:23, Test 12:27; cache full hit 665 MB. #186 був дублем push run для того самого SHA. Додано test-only opt-level=0 та прибрано duplicate Windows push trigger для ChatGPT-RustTube; release build і повний test suite залишені.
+
+
+## Player: незалежна видимість елементів (17.12.2026)
+- Windows #189 для CI-оптимізації на SHA `86e2bc7c3bc6504c4fb6607aeb9bd85d8c9f8e1c` завершився `success`: Build і Test успішні. Package та Upload artifact були skipped, тож перевірено саме Build/Test.
+- Наступний підетап Player: додано три незалежні persistent settings, усі з default `true`: `show_player_fill_window`, `show_player_autoplay`, `show_related_autoplay`.
+- Settings UI має окремі перемикачі для Fill Window у нижній панелі, Autoplay у нижній панелі та Autoplay над рекомендаціями.
+- Player toolbar умовно показує autoplay і Fill Window окремо; Theater лишається видимим за старими умовами. Related autoplay toggle керується тільки `show_related_autoplay`. Ці параметри змінюють видимість кнопок, а не значення `autoplay_next`.
+- Старі settings.json сумісні завдяки `#[serde(default)]` на Settings: відсутні нові поля отримають значення з `Settings::default()`.
+- Код змінено у `src/store.rs`, `src/ui/pages/settings.rs`, `src/player/view.rs`, `src/ui/pages/watch.rs`; цей HANDOFF має входити до того самого атомарного commit.
+- Після commit обов'язково перевірити Windows Build/Test; ручна перевірка UI залишається за користувачем.

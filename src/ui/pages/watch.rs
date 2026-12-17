@@ -2208,7 +2208,7 @@ impl WatchPage {
                 .justify_between()
                 .pb_1()
                 .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(translate("Up next")))
-                .child(
+                .when(s.show_related_autoplay, |d| d.child(
                     div()
                         .id("autoplay")
                         .flex()
@@ -2231,7 +2231,7 @@ impl WatchPage {
                             store::update_settings(|s| s.autoplay_next ^= true);
                             cx.refresh_windows();
                         }),
-                ),
+                )),
         );
         let mut shorts = Vec::new();
         for it in &w.related {

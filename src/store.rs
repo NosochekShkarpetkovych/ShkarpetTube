@@ -79,6 +79,12 @@ pub struct Settings {
     pub remember_speed: bool,
     pub last_speed: Option<f64>,
     pub autoplay_next: bool,
+    /// Show the Fill Window control in the player toolbar.
+    pub show_player_fill_window: bool,
+    /// Show the autoplay control in the player toolbar.
+    pub show_player_autoplay: bool,
+    /// Show the autoplay control above related videos.
+    pub show_related_autoplay: bool,
     pub resume_playback: bool,
     pub volume: f64,
     pub hwdec: bool,
@@ -262,6 +268,9 @@ impl Default for Settings {
             remember_speed: true,
             last_speed: None,
             autoplay_next: true,
+            show_player_fill_window: true,
+            show_player_autoplay: true,
+            show_related_autoplay: true,
             resume_playback: true,
             volume: 80.0,
             hwdec: true,
