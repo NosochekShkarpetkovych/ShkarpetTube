@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: `ccc74ff71c2f849bdc723ef7f2d8c9e6b22e0823` — `Keep playlist tail rows in virtualized window`.
+- HEAD: `e42f07b2ad8b2d52919fb24bbec822d913168424` — `Keep playlist tail rows in virtualized window`.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
@@ -43,7 +43,7 @@
 - StreamTube port не починати без прямого запиту.
 
 ## Журнал змін
-- Windows #152/#153/#154 — Success.
-- `src/ui/pages/home.rs` у коміті `02916fa3f1823a20d40338895585670cbcb3aa2e`: базова реалізація Home cache (45 хв freshness, 3 дні max age, continuation, reuse, no stale flash).
-- `src/ui/app.rs` у коміті `7528670ca6a7910beab8f10613909d4a5566e53f`: повторний Home та F5 обходять кеш.
-- `src/ui/pages/home.rs` у коміті `ccc74ff71c2f849bdc723ef7f2d8c9e6b22e0823`: винесено перевірку freshness в окрему функцію, додано граничні тести 45 хв/3 дні, прибрано невикористаний таймер. Windows CI очікується.
+- Home cache: `src/ui/pages/home.rs` коміти `02916fa3f1823a20d40338895585670cbcb3aa2e`, `ccc74ff71c2f`: 45 хв freshness, 3 дні max age, persistence continuation, повторне використання свіжого кешу, no stale flash.
+- Home refresh: `src/ui/app.rs` коміт `7528670ca6a7910beab8f10613909d4a5566e53f`: повторний Home та F5 обходять кеш.
+- Windows #156/#159/#162/#164: Build failure. #156 додатково показав застарілі виклики `HomePage::new` без bool у тодішньому стані файлу; актуальна версія `app.rs` вже використовує `build_page_with_home_refresh` і передає bool у Home/Explore. Спільна актуальна помилка #159/#162/#164: E0425 — залишився guard `Err(_) if from_cache` після видалення змінної `from_cache`.
+- `src/ui/pages/home.rs` коміт `e42f07b2ad8b2d52919fb24bbec822d913168424`: прибрано застарілий guard, мережеві помилки тепер обробляються звичайною гілкою `Err(e)`. Очікується Windows CI на актуальному HEAD.
