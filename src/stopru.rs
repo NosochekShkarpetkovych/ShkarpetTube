@@ -8,7 +8,7 @@ use crate::api::types::VideoItem;
 use crate::store::Settings;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
@@ -162,6 +162,12 @@ fn queue() -> &'static Mutex<VecDeque<Candidate>> {
     Q.get_or_init(|| Mutex::new(VecDeque::new()))
 }
 
+/// IDs already waiting in the queue or currently being processed.
+fn queued_ids() -> &'static Mutex<HashSet<String>> {
+    static IDS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    IDS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static DUMPED: AtomicBool = AtomicBool::new(false);
 static RUN_SENT: AtomicUsize = AtomicUsize::new(0);
@@ -247,8 +253,9 @@ pub fn offer(found: Vec<Candidate>) {
         return;
     }
     let mut q = queue().lock();
+    let mut ids = queued_ids().lock();
     for c in found.into_iter().filter(|c| c.russian) {
-        if q.len() < QUEUE_LIMIT {
+        if q.len() < QUEUE_LIMIT && ids.insert(c.id.clone()) {
             q.push_back(c);
         }
     }
@@ -263,9 +270,11 @@ fn worker() {
             let mut q = queue().lock();
             if RUN_SENT.load(Ordering::Relaxed) >= RUN_LIMIT {
                 q.clear();
+                queued_ids().lock().clear();
             }
             let job = q.pop_front();
             if job.is_none() {
+                queued_ids().lock().clear();
                 RUNNING.store(false, Ordering::SeqCst);
             }
             job
@@ -276,6 +285,7 @@ fn worker() {
             continue;
         }
         let sent = handle(&c, &s);
+        queued_ids().lock().remove(&c.id);
         RUN_SENT.fetch_add(sent, Ordering::Relaxed);
     }
 }
