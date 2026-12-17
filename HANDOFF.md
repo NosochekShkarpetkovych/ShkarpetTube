@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: `e42f07b2ad8b2d52919fb24bbec822d913168424` — `Keep playlist tail rows in virtualized window`.
+- HEAD: `9bb5ff9dc06d49f8afe8b37a5cb45aaea4afc3e3` — `Keep playlist tail rows in virtualized window`.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
@@ -43,7 +43,7 @@
 - StreamTube port не починати без прямого запиту.
 
 ## Журнал змін
-- Home cache: `src/ui/pages/home.rs` коміти `02916fa3f1823a20d40338895585670cbcb3aa2e`, `ccc74ff71c2f`: 45 хв freshness, 3 дні max age, persistence continuation, повторне використання свіжого кешу, no stale flash.
-- Home refresh: `src/ui/app.rs` коміт `7528670ca6a7910beab8f10613909d4a5566e53f`: повторний Home та F5 обходять кеш.
-- Windows #156/#159/#162/#164: Build failure. #156 додатково показав застарілі виклики `HomePage::new` без bool у тодішньому стані файлу; актуальна версія `app.rs` вже використовує `build_page_with_home_refresh` і передає bool у Home/Explore. Спільна актуальна помилка #159/#162/#164: E0425 — залишився guard `Err(_) if from_cache` після видалення змінної `from_cache`.
-- `src/ui/pages/home.rs` коміт `e42f07b2ad8b2d52919fb24bbec822d913168424`: прибрано застарілий guard, мережеві помилки тепер обробляються звичайною гілкою `Err(e)`. Очікується Windows CI на актуальному HEAD.
+- Home cache implementation: `src/ui/pages/home.rs` (45 хв freshness, max age 3 дні, continuation, bypass explicit refresh).
+- Home explicit refresh: `src/ui/app.rs` (Home повторно та F5).
+- #165/#166/#167: Build succeeded, Test failed at `src/ui/pages/home.rs:540` with "recursion limit reached while expanding #[test]". This was a test-macro expansion limit, not a failing assertion or Home runtime issue.
+- `src/main.rs` commit `9bb5ff9dc06d49f8afe8b37a5cb45aaea4afc3e3`: raised crate `recursion_limit` to 256 per compiler diagnostic. Windows CI must verify this change; do not treat Home cache as complete until tests pass.
