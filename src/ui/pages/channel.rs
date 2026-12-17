@@ -72,7 +72,7 @@ impl ChannelPage {
     fn load(&mut self, cx: &mut Context<Self>, force: bool) {
         let id = self.id.clone();
         let settings = store::settings_snapshot();
-        if !force && let Some(cached) = channel_cache::load(&id, Some(crate::feed::VIDEOS_TAB), &settings.region, &settings.language) {
+        if !force && let Some(cached) = channel_cache::load(&id, Some(crate::feed::VIDEOS_TAB), &settings.region, &settings.language, settings.hide_shorts) {
             self.tab = cached.tabs.iter().position(|t| t.kind == "videos").unwrap_or(0);
             self.tab_items = Load::Ready(cached.items);
             self.continuation = cached.continuation;
@@ -121,6 +121,17 @@ impl ChannelPage {
         let Some(t) = d.tabs.get(idx).cloned() else { return };
         self.tab = idx;
         self.searching = None;
+        let settings = store::settings_snapshot();
+        if let Some(cached) = channel_cache::load(
+            &self.id, t.params.as_deref(), &settings.region, &settings.language, settings.hide_shorts,
+        ) {
+            self.tab_items = Load::Ready(cached.items);
+            self.continuation = cached.continuation;
+            self.sort_chips = cached.sort_chips;
+            self.data = Load::Ready(ChannelPage0 { info: cached.info, banner: cached.banner, tabs: cached.tabs });
+            cx.notify();
+            return;
+        }
         self.tab_items = Load::Loading;
         self.sort_chips.clear();
         self.continuation = None;

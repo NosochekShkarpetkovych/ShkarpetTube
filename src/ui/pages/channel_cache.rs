@@ -17,8 +17,8 @@ pub(super) struct CachedChannel {
     sort_chips: Vec<SortChip>,
 }
 
-fn cache_key(channel_id: &str, tab_params: Option<&str>, region: &str, language: &str) -> String {
-    format!("channel_cache_v{CACHE_VERSION}:{channel_id}:{region}:{language}:{}", tab_params.unwrap_or("default"))
+fn cache_key(channel_id: &str, tab_params: Option<&str>, region: &str, language: &str, hide_shorts: bool) -> String {
+    format!("channel_cache_v{CACHE_VERSION}:{channel_id}:{region}:{language}:{}:hide_shorts={hide_shorts}", tab_params.unwrap_or("default"))
 }
 
 fn cache_age_is_valid(at: i64, now: i64) -> bool {
@@ -30,11 +30,11 @@ fn cache_is_fresh(at: i64, now: i64) -> bool {
     cache_age_is_valid(at, now) && now.saturating_sub(at) <= CACHE_FRESH_SECS
 }
 
-pub(super) fn load(channel_id: &str, tab_params: Option<&str>, region: &str, language: &str) -> Option<CachedChannel> {
+pub(super) fn load(channel_id: &str, tab_params: Option<&str>, region: &str, language: &str, hide_shorts: bool) -> Option<CachedChannel> {
     if crate::incognito::active() {
         return None;
     }
-    let key = cache_key(channel_id, tab_params, region, language);
+    let key = cache_key(channel_id, tab_params, region, language, hide_shorts);
     let cache: CachedChannel = serde_json::from_str(&store::kv_get(&key)?).ok()?;
     if cache.version != CACHE_VERSION
         || cache.info.id != channel_id
@@ -70,7 +70,7 @@ pub(super) fn save(
         sort_chips: sort_chips.to_vec(),
     };
     if let Ok(value) = serde_json::to_string(&cache) {
-        store::kv_set(&cache_key(&info.id, tab_params, &settings.region, &settings.language), &value);
+        store::kv_set(&cache_key(&info.id, tab_params, &settings.region, &settings.language, settings.hide_shorts), &value);
     }
 }
 

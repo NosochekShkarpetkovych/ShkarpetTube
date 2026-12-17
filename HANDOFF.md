@@ -212,3 +212,6 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - ChannelPage initial load now uses the cached Videos first page when valid and avoids a network request. Successful network load writes the snapshot. Selecting a regular tab writes its first-page snapshot using that tab's params. Added an explicit Refresh control in the channel header to bypass cache and fetch the latest Videos page.
 - Search results and sort-selected pages are not cached in this step. Continuation and sort chips are retained with each first-page snapshot; snapshots are served only for 45 minutes. Local filters remain applied during render and are not baked into cached items.
 - Added unit tests for 45-minute freshness, 3-day hard age bound, and future timestamps. Windows Build/Test must verify this implementation before extending caching. Manual UI verification remains with the user.
+
+
+- Follow-up before CI: tab selection now checks its own tab-params cache key before making a request (not merely writing snapshots); `hide_shorts` is included in the cache key because it changes the visible tab list saved in the snapshot. This avoids serving a tab layout created under a different Shorts-visibility setting.
