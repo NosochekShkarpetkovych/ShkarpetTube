@@ -438,7 +438,6 @@ impl HomePage {
                         this.items = Load::Ready(Arc::new(items));
                         this.continuation = cont;
                     }
-                    Err(_) if from_cache => {}
                     Err(e) => this.items = Load::Error(e.to_string()),
                 }
                 cx.notify();
