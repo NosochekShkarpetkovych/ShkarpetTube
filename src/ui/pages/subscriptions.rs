@@ -251,8 +251,8 @@ impl FeedPage {
         let account_key = if profile.is_none() { crate::api::auth::account_cache_key() } else { None };
         let account = session.is_some() && account_key.is_some();
         let settings = store::settings_snapshot();
-        let region = settings.region;
-        let language = settings.language;
+        let region = settings.region.clone();
+        let language = settings.language.clone();
         self.progress.1.store(if account { 0 } else { store::subscriptions().len() }, Ordering::SeqCst);
         let prog = self.progress.clone();
         // UI ticker for progress
