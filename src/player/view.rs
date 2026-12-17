@@ -288,9 +288,11 @@ mod speed_slider_tests {
     use super::{chip_label, frac_to_speed, speed_to_frac};
 
     #[::core::prelude::v1::test]
-    fn slider_ends_are_quarter_and_double_speed() {
-        assert_eq!(frac_to_speed(0.0), 0.25);
-        assert_eq!(frac_to_speed(1.0), 2.0);
+    fn slider_ends_are_tenth_and_triple_speed() {
+        assert_eq!(frac_to_speed(0.0), 0.1);
+        assert_eq!(frac_to_speed(1.0), 3.0);
+        assert_eq!(speed_to_frac(0.1), 0.0);
+        assert_eq!(speed_to_frac(3.0), 1.0);
     }
 
     #[::core::prelude::v1::test]
@@ -301,9 +303,9 @@ mod speed_slider_tests {
 
     #[::core::prelude::v1::test]
     fn dragging_snaps_to_steps_of_0_05() {
-        assert_eq!(frac_to_speed(0.6), 1.2);
-        assert_eq!(frac_to_speed(0.25), 0.65);
-        for s in [0.25, 0.65, 0.95, 1.25, 1.5, 2.0] {
+        assert_eq!(frac_to_speed(0.6), 1.4);
+        assert_eq!(frac_to_speed(0.25), 0.55);
+        for s in [0.1, 0.25, 0.55, 0.95, 1.0, 1.25, 1.5, 2.0, 3.0] {
             assert_eq!(frac_to_speed(speed_to_frac(s)), s);
         }
     }
@@ -381,6 +383,8 @@ pub struct PlayerView {
     /// pointer on the volume button/slider: in the narrow (Shorts) frame the slider
     /// only slides out then, like YouTube's
     vol_hover: bool,
+    /// pointer over the speed button or its expanding slider
+    speed_hover: bool,
     last_click: Option<Instant>,
     /// left button held on the video; after a moment it plays at 2x
     press: Option<Instant>,
@@ -427,6 +431,7 @@ impl PlayerView {
             drag_cap: None,
             drag_align: None,
             vol_hover: false,
+            speed_hover: false,
             last_click: None,
             press: None,
             press_boosted: false,
@@ -546,9 +551,46 @@ fn speed_label(s: f64) -> String {
 }
 
 /// The slider covers youtube.com's range; faster speeds come from the chips and keys.
-const SLIDER_MIN: f64 = 0.25;
-const SLIDER_MAX: f64 = 2.0;
-const SPEED_CHIPS: [f64; 6] = [1.0, 1.25, 1.5, 1.75, 2.0, 3.0];
+const SLIDER_MIN: f64 = 0.1;
+const SLIDER_MAX: f64 = 3.0;
+const SPEED_CHIPS: [f64; 7] = [0.1, 0.5, 1.0, 1.25, 1.5, 2.0, 3.0];
+
+thread_local! {
+    static SPEED_WHEEL_ACC: Cell<f32> = const { Cell::new(0.0) };
+}
+
+/// A deliberate wheel step: 0.1x per notch, with pixel deltas accumulated for touchpads.
+fn speed_wheel_step(delta: ScrollDelta) -> Option<f64> {
+    SPEED_WHEEL_ACC.with(|cell| {
+        let mut acc = cell.get();
+        let step = match delta {
+            ScrollDelta::Lines(point) => {
+                acc = 0.0;
+                if point.y > 0.0 { Some(0.1) }
+                else if point.y < 0.0 { Some(-0.1) }
+                else { None }
+            }
+            ScrollDelta::Pixels(point) => {
+                let y = f32::from(point.y);
+                if y == 0.0 {
+                    None
+                } else {
+                    if (acc > 0.0 && y < 0.0) || (acc < 0.0 && y > 0.0) { acc = 0.0; }
+                    acc += y;
+                    if acc.abs() >= 12.0 {
+                        let step = if acc > 0.0 { 0.1 } else { -0.1 };
+                        acc = 0.0;
+                        Some(step)
+                    } else {
+                        None
+                    }
+                }
+            }
+        };
+        cell.set(acc);
+        step
+    })
+}
 
 /// Normal speed sits in the middle: each half of the slider is linear.
 fn speed_to_frac(speed: f64) -> f32 {
@@ -2444,6 +2486,94 @@ impl PlayerView {
                         })),
                 )
             })
+            .when(!self.pip && !narrow && !ui.shorts, |d| {
+                let speed = self.player.read(cx).speed;
+                let speed_frac = speed_to_frac(speed);
+                let speed_bounds = self.speed_bounds.clone();
+                d.child(
+                    div()
+                        .id("c-speed-group")
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap_1()
+                        .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                            if this.speed_hover != *hovered {
+                                this.speed_hover = *hovered;
+                                cx.notify();
+                            }
+                        }))
+                        .on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
+                            let vertical = match ev.delta {
+                                ScrollDelta::Lines(point) => point.y != 0.0,
+                                ScrollDelta::Pixels(point) => f32::from(point.y) != 0.0,
+                            };
+                            if vertical { cx.stop_propagation(); }
+                            if let Some(step) = speed_wheel_step(ev.delta) {
+                                this.player.update(cx, |p, cx| {
+                                    p.set_speed((p.speed + step).clamp(SLIDER_MIN, SLIDER_MAX));
+                                    p.show_keyboard_feedback(KeyboardFeedback::Speed(p.speed), cx);
+                                    cx.notify();
+                                });
+                                this.poke(cx);
+                            }
+                        }))
+                        .when(self.menu.is_none() && (self.speed_hover || self.drag_speed), |d| {
+                            d.child(
+                                div()
+                                    .id("c-speed-slider")
+                                    .relative()
+                                    .w(px(if compact { 64. } else { 84. }))
+                                    .h(px(32.))
+                                    .flex()
+                                    .items_center()
+                                    .cursor_pointer()
+                                    .child(canvas(move |bounds, _, _| speed_bounds.set(bounds), |_, _, _, _| {}).absolute().size_full())
+                                    .child(
+                                        div()
+                                            .relative()
+                                            .w_full()
+                                            .h(px(4.))
+                                            .rounded_full()
+                                            .bg(hsla(0., 0., 1., 0.3))
+                                            .child(div().h_full().rounded_full().w(relative(speed_frac)).bg(white()))
+                                            .child(div().absolute().top(px(-3.)).left(relative(speed_frac)).ml(px(-5.)).size(px(10.)).rounded_full().bg(white())),
+                                    )
+                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        this.drag_speed = true;
+                                        let fraction = Self::frac_in(this.speed_bounds.get(), ev.position.x);
+                                        this.player.update(cx, |p, cx| {
+                                            p.set_speed_live(frac_to_speed(fraction));
+                                            cx.notify();
+                                        });
+                                        cx.notify();
+                                    })),
+                            )
+                        })
+                        .child(
+                            div()
+                                .id("c-speed")
+                                .size(if compact { px(32.) } else { px(40.) })
+                                .rounded_lg()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(|style| style.bg(hsla(0., 0., 1., 0.15)))
+                                .text_size(px(if compact { 10.5 } else { 12.5 }))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(white())
+                                .child(speed_text(speed))
+                                .tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Playback speed")).build(window, cx))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let just_closed = this.menu_closed_at.elapsed() < Duration::from_millis(400);
+                                    this.menu = if this.menu == Some(Menu::Speed) || just_closed { None } else { Some(Menu::Speed) };
+                                    cx.notify();
+                                })),
+                        ),
+                )
+            })
             .when(!has_captions, |d| {
                 // like youtube.com, the button stays, dimmed, when a video has no captions
                 d.child(
@@ -2587,7 +2717,10 @@ impl PlayerView {
             self.player.read(cx).save_volume();
         }
         if std::mem::take(&mut self.drag_speed) {
-            self.player.read(cx).save_speed();
+            self.player.update(cx, |p, cx| {
+                p.save_speed();
+                p.show_keyboard_feedback(KeyboardFeedback::Speed(p.speed), cx);
+            });
         }
         if let Some(key) = self.drag_align.take() {
             store::update_settings(|s| s.caption_align = key.to_string());
@@ -2901,9 +3034,19 @@ impl PlayerView {
                             .gap_4()
                             .px_4()
                             .py_4()
-                            .child(round_btn("s-dec", false).on_click(cx.listener(|t, _, _, cx| t.player.update(cx, |p, cx| { let s = p.speed; p.set_speed((s - 0.05).max(SLIDER_MIN)); cx.notify() }))))
+                            .child(round_btn("s-dec", false).on_click(cx.listener(|t, _, _, cx| t.player.update(cx, |p, cx| {
+                                let s = p.speed;
+                                p.set_speed((s - 0.05).max(SLIDER_MIN));
+                                p.show_keyboard_feedback(KeyboardFeedback::Speed(p.speed), cx);
+                                cx.notify();
+                            }))))
                             .child(slider)
-                            .child(round_btn("s-inc", true).on_click(cx.listener(|t, _, _, cx| t.player.update(cx, |p, cx| { let s = p.speed; p.set_speed(s + 0.05); cx.notify() })))),
+                            .child(round_btn("s-inc", true).on_click(cx.listener(|t, _, _, cx| t.player.update(cx, |p, cx| {
+                                let s = p.speed;
+                                p.set_speed((s + 0.05).min(SLIDER_MAX));
+                                p.show_keyboard_feedback(KeyboardFeedback::Speed(p.speed), cx);
+                                cx.notify();
+                            })))),
                     )
                     .child(chips);
             }
