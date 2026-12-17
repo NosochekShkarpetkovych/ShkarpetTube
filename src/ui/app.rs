@@ -2452,7 +2452,7 @@ impl AppView {
             // re-navigating to the same place refreshes it (like clicking Home again)
             if !matches!(route, Route::Watch { .. }) {
                 crate::ui::slot::clear_slot(cx);
-                self.page = build_page(&route, window, cx);
+                self.page = build_page_with_home_refresh(&route, true, window, cx);
                 cx.notify();
             }
             return;
@@ -3056,7 +3056,7 @@ impl AppView {
             let t = player(cx).read(cx).time;
             self.route = Route::Watch { id, playlist, start: Some(t) };
         }
-        self.page = build_page(&self.route, window, cx);
+        self.page = build_page_with_home_refresh(&self.route, true, window, cx);
         cx.notify();
     }
 
@@ -5310,9 +5310,13 @@ fn window_controls(maximized: bool, cx: &App) -> impl IntoElement {
 }
 
 fn build_page(route: &Route, window: &mut Window, cx: &mut App) -> AnyView {
+    build_page_with_home_refresh(route, false, window, cx)
+}
+
+fn build_page_with_home_refresh(route: &Route, force_home_refresh: bool, window: &mut Window, cx: &mut App) -> AnyView {
     match route {
-        Route::Home => cx.new(|cx| home::HomePage::new(0, window, cx)).into(),
-        Route::Explore(i) => cx.new(|cx| home::HomePage::new(i + 1, window, cx)).into(),
+        Route::Home => cx.new(|cx| home::HomePage::new(0, force_home_refresh, window, cx)).into(),
+        Route::Explore(i) => cx.new(|cx| home::HomePage::new(i + 1, false, window, cx)).into(),
         Route::Shorts(id) => cx.new(|cx| shorts::ShortsPage::new(id.clone(), window, cx)).into(),
         Route::Subscriptions => cx.new(|cx| subscriptions::FeedPage::new(window, cx)).into(),
         Route::Channels => cx.new(|cx| subscriptions::ChannelsPage::new(window, cx)).into(),
