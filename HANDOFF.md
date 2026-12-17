@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: ff92b1413c1f51fafc335a171a9a2141ace1ac4a; перевіряти GitHub перед наступною роботою.
+- HEAD: pending commit with Home cache module extraction; verify GitHub before next work.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
@@ -55,3 +55,5 @@
 - 17.12.2026: Windows #173 (push) і #174 (pull_request) повторили `recursion limit reached while expanding #[test]` у `src/ui/pages/home.rs:540`. Логи явно рекомендують `recursion_limit = "1024"`; попереднє збільшення до 512 недостатнє. Змінено `src/main.rs` на 1024. Збережено попередню зміну Windows workflow: `cargo test --locked` без release LTO; Build лишається release. Очікується перевірка наступними Windows runs.
 
 - 17.12.2026: Windows #175/#176 знову впали на macro expansion у `src/ui/pages/home.rs:540`. #175 з SHA до зміни 1024 рекомендував 1024; #176 на SHA з `recursion_limit=1024` рекомендував 2048. Build пройшов, Test упав; повільність ~20 хв спричинена компіляцією залежностей/тестового crate, а не зависанням. Після перевірки HEAD `3d378117652e12c75c74823862d6d41016bd4908` піднято `src/main.rs` до `recursion_limit=2048` (commit `ff92b1413c1f51fafc335a171a9a2141ace1ac4a`). Наступний крок — перевірити Windows CI; якщо помилка лишиться, не збільшувати ліміт без аналізу, а винести cache helper-и/тести в окремий модуль або integration test.
+
+- 17.12.2026: Паралельний експеримент для діагностики macro recursion. Windows #178 перевіряє варіант із `recursion_limit=2048`. Окремий варіант у наступному commit повертає ліміт до 1024 та переносить Home cache у `src/ui/pages/home_cache.rs`; тест використовує лише явні імпорти замість `use super::*`. Це порівнює підвищення ліміту з ізоляцією cache/test-модуля. Якщо новий варіант не допоможе, відкотити саме цей експеримент після аналізу CI; не збільшувати ліміт далі без доказів.
