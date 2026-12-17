@@ -9,7 +9,7 @@ use crate::store::Settings;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -50,12 +50,37 @@ impl Tokens {
 }
 
 /// One video of the account's feed, with what YouTube offers to do with it.
+#[derive(Clone)]
+enum FeedbackSession {
+    Tv(Arc<()>),
+    Web(Arc<()>),
+}
+
+impl FeedbackSession {
+    fn is_current(&self) -> bool {
+        match self {
+            Self::Tv(session) => crate::api::auth::is_current_session(session),
+            Self::Web(session) => crate::api::web::is_current_session(session),
+        }
+    }
+
+    fn send(&self, token: &str) -> Result<Value, String> {
+        let body = json!({ "feedbackTokens": [token] });
+        match self {
+            Self::Tv(session) => crate::api::auth::tv_call_for_session("feedback", body, Some(session)),
+            Self::Web(session) => crate::api::web::web_call_for_session(session, "feedback", body),
+        }
+        .map_err(|e| e.to_string())
+    }
+}
+
 pub struct Candidate {
     id: String,
     channel_id: Option<String>,
     channel_name: String,
     russian: bool,
     tokens: Tokens,
+    session: Option<FeedbackSession>,
     /// (icon, text, kind) of the feedback items in its menu, for the debug file
     menu: Vec<(String, String, Option<Kind>)>,
 }
@@ -128,6 +153,18 @@ fn menu_items(node: &Value) -> Vec<(String, String, String)> {
 
 impl Candidate {
     pub fn new(v: &VideoItem, node: &Value) -> Candidate {
+        Self::with_session(v, node, crate::api::auth::session_identity().map(FeedbackSession::Tv))
+    }
+
+    pub fn new_tv(v: &VideoItem, node: &Value, session: Arc<()>) -> Candidate {
+        Self::with_session(v, node, Some(FeedbackSession::Tv(session)))
+    }
+
+    pub fn new_web(v: &VideoItem, node: &Value, session: Arc<()>) -> Candidate {
+        Self::with_session(v, node, Some(FeedbackSession::Web(session)))
+    }
+
+    fn with_session(v: &VideoItem, node: &Value, session: Option<FeedbackSession>) -> Candidate {
         let mut tokens = Tokens::default();
         let mut menu = Vec::new();
         for (icon, text, token) in menu_items(node) {
@@ -147,6 +184,7 @@ impl Candidate {
             channel_name: v.channel_name.clone(),
             russian: is_russian(v),
             tokens,
+            session,
             menu,
         }
     }
@@ -186,15 +224,20 @@ pub fn token_for(id: &str, kind: Kind) -> Option<String> {
 
 /// Sends one feedback token to YouTube.
 pub fn send(token: &str) -> Result<(), String> {
-    let res = crate::api::auth::tv_call("feedback", json!({ "feedbackTokens": [token] }))
-        .map_err(|e| e.to_string())
-        .and_then(|r| {
-            if r.pointer("/feedbackResponses/0/isProcessed").and_then(Value::as_bool) == Some(false) {
-                Err("YouTube did not process it".to_string())
-            } else {
-                Ok(())
-            }
-        });
+    let session = crate::api::auth::session_identity()
+        .map(FeedbackSession::Tv)
+        .ok_or_else(|| "not signed in".to_string())?;
+    send_with_session(token, &session)
+}
+
+fn send_with_session(token: &str, session: &FeedbackSession) -> Result<(), String> {
+    let res = session.send(token).and_then(|r| {
+        if r.pointer("/feedbackResponses/0/isProcessed").and_then(Value::as_bool) == Some(false) {
+            Err("YouTube did not process it".to_string())
+        } else {
+            Ok(())
+        }
+    });
     if res.is_ok() {
         OK.fetch_add(1, Ordering::Relaxed);
     } else {
@@ -249,12 +292,12 @@ pub fn offer(found: Vec<Candidate>) {
         write_debug(&found);
     }
     let s = crate::store::settings_snapshot();
-    if !(s.stopru_not_interested || s.stopru_dont_recommend) || !crate::api::auth::signed_in() {
+    if !(s.stopru_not_interested || s.stopru_dont_recommend) {
         return;
     }
     let mut q = queue().lock();
     let mut ids = queued_ids().lock();
-    for c in found.into_iter().filter(|c| c.russian) {
+    for c in found.into_iter().filter(|c| c.russian && c.session.as_ref().is_some_and(FeedbackSession::is_current)) {
         if q.len() < QUEUE_LIMIT && ids.insert(c.id.clone()) {
             q.push_back(c);
         }
@@ -281,7 +324,7 @@ fn worker() {
         };
         let Some(c) = job else { return };
         let s = crate::store::settings_snapshot();
-        if !crate::api::auth::signed_in() {
+        if !c.session.as_ref().is_some_and(FeedbackSession::is_current) {
             queued_ids().lock().remove(&c.id);
             continue;
         }
@@ -319,7 +362,7 @@ fn handle(c: &Candidate, s: &Settings) -> usize {
                     crate::store::kv_set(&count_key, &count.to_string());
                 }
                 if count >= 2 || has_ru_letters(&c.channel_name) {
-                    if send(token).is_ok() {
+                    if c.session.as_ref().is_some_and(|session| send_with_session(token, session).is_ok()) {
                         mark(&channel_key);
                         channel_blocked = true;
                     }
@@ -332,7 +375,7 @@ fn handle(c: &Candidate, s: &Settings) -> usize {
     if s.stopru_not_interested && !channel_blocked {
         let key = format!("stopru_ni:{}", c.id);
         if let (false, Some(token)) = (done(&key), &c.tokens.not_interested) {
-            if send(token).is_ok() {
+            if c.session.as_ref().is_some_and(|session| send_with_session(token, session).is_ok()) {
                 mark(&key);
             }
             sent += 1;

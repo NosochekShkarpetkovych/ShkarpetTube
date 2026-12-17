@@ -356,7 +356,7 @@ pub fn tv_call(endpoint: &str, body: Value) -> Result<Value> {
     tv_call_for_session(endpoint, body, None)
 }
 
-fn tv_call_for_session(endpoint: &str, body: Value, session: Option<&Arc<()>>) -> Result<Value> {
+pub(crate) fn tv_call_for_session(endpoint: &str, body: Value, session: Option<&Arc<()>>) -> Result<Value> {
     anyhow::ensure!(session.is_none_or(is_current_session), "YouTube account changed");
     let token = access_token().ok_or_else(|| anyhow!("not signed in"))?;
     anyhow::ensure!(session.is_none_or(is_current_session), "YouTube account changed");
@@ -551,10 +551,11 @@ fn videos_only(page: Page) -> Page {
 
 /// The signed-in user's personal home feed (YouTube's own recommendations).
 pub fn home() -> Result<Page> {
-    let r = tv_call("browse", json!({ "browseId": "FEwhat_to_watch" }))?;
+    let session = session_identity().ok_or_else(|| anyhow!("not signed in"))?;
+    let r = tv_call_for_session("browse", json!({ "browseId": "FEwhat_to_watch" }), Some(&session))?;
     let mut found = Vec::new();
     let page = super::innertube::collect_items_with_video_nodes(&r, |v, node| {
-        found.push(crate::stopru::Candidate::new(v, node));
+        found.push(crate::stopru::Candidate::new_tv(v, node, session.clone()));
     });
     crate::stopru::offer(found);
     Ok(videos(page))
@@ -621,8 +622,14 @@ fn as_mixes(mut page: Page) -> Page {
 }
 
 pub fn browse_continue(token: &str) -> Result<Page> {
-    let r = tv_call("browse", json!({ "continuation": token }))?;
-    Ok(videos(collect_items(&r)))
+    let session = session_identity().ok_or_else(|| anyhow!("not signed in"))?;
+    let r = tv_call_for_session("browse", json!({ "continuation": token }), Some(&session))?;
+    let mut found = Vec::new();
+    let page = super::innertube::collect_items_with_video_nodes(&r, |v, node| {
+        found.push(crate::stopru::Candidate::new_tv(v, node, session.clone()));
+    });
+    crate::stopru::offer(found);
+    Ok(videos(page))
 }
 
 /// Pulls a "UC…" channel id out of base64 protobuf browse params.

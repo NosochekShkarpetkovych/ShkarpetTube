@@ -329,14 +329,26 @@ fn long_videos(p: crate::api::types::Page) -> crate::api::types::Page {
 
 /// The account's own home feed, the same one youtube.com shows.
 pub fn home() -> Result<crate::api::types::Page> {
-    let r = web_call("browse", json!({ "browseId": "FEwhat_to_watch" }))?;
-    Ok(long_videos(crate::api::innertube::collect_items(&r)))
+    let session = session_identity().ok_or_else(|| anyhow!("browser sign-in not connected"))?;
+    let r = web_call_for_session(&session, "browse", json!({ "browseId": "FEwhat_to_watch" }))?;
+    let mut found = Vec::new();
+    let page = crate::api::innertube::collect_items_with_video_nodes(&r, |v, node| {
+        found.push(crate::stopru::Candidate::new_web(v, node, session.clone()));
+    });
+    crate::stopru::offer(found);
+    Ok(long_videos(page))
 }
 
 /// Next page of a feed loaded with the browser session.
 pub fn browse_continue(token: &str) -> Result<crate::api::types::Page> {
-    let r = web_call("browse", json!({ "continuation": token }))?;
-    Ok(long_videos(crate::api::innertube::collect_items(&r)))
+    let session = session_identity().ok_or_else(|| anyhow!("browser sign-in not connected"))?;
+    let r = web_call_for_session(&session, "browse", json!({ "continuation": token }))?;
+    let mut found = Vec::new();
+    let page = crate::api::innertube::collect_items_with_video_nodes(&r, |v, node| {
+        found.push(crate::stopru::Candidate::new_web(v, node, session.clone()));
+    });
+    crate::stopru::offer(found);
+    Ok(long_videos(page))
 }
 
 // ───────────── sign-in through a browser ─────────────
