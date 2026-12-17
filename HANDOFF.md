@@ -215,3 +215,6 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 
 
 - Follow-up before CI: tab selection now checks its own tab-params cache key before making a request (not merely writing snapshots); `hide_shorts` is included in the cache key because it changes the visible tab list saved in the snapshot. This avoids serving a tab layout created under a different Shorts-visibility setting.
+
+
+- Safety follow-up before Windows verification: Channel cache writes now use the region/language/Shorts-visibility snapshot captured before each request and are discarded if those settings changed before the response arrives. This prevents an in-flight request made under old settings from being written under a new settings key.

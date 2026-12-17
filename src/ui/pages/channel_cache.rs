@@ -54,11 +54,13 @@ pub(super) fn save(
     items: &[Item],
     continuation: Option<&str>,
     sort_chips: &[SortChip],
+    region: &str,
+    language: &str,
+    hide_shorts: bool,
 ) {
     if crate::incognito::active() || items.is_empty() {
         return;
     }
-    let settings = store::settings_snapshot();
     let cache = CachedChannel {
         version: CACHE_VERSION,
         at: crate::api::json::now(),
@@ -70,7 +72,7 @@ pub(super) fn save(
         sort_chips: sort_chips.to_vec(),
     };
     if let Ok(value) = serde_json::to_string(&cache) {
-        store::kv_set(&cache_key(&info.id, tab_params, &settings.region, &settings.language, settings.hide_shorts), &value);
+        store::kv_set(&cache_key(&info.id, tab_params, region, language, hide_shorts), &value);
     }
 }
 

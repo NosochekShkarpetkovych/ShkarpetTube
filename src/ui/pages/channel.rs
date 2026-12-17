@@ -72,7 +72,10 @@ impl ChannelPage {
     fn load(&mut self, cx: &mut Context<Self>, force: bool) {
         let id = self.id.clone();
         let settings = store::settings_snapshot();
-        if !force && let Some(cached) = channel_cache::load(&id, Some(crate::feed::VIDEOS_TAB), &settings.region, &settings.language, settings.hide_shorts) {
+        let region = settings.region.clone();
+        let language = settings.language.clone();
+        let hide_shorts = settings.hide_shorts;
+        if !force && let Some(cached) = channel_cache::load(&id, Some(crate::feed::VIDEOS_TAB), &region, &language, hide_shorts) {
             self.tab = cached.tabs.iter().position(|t| t.kind == "videos").unwrap_or(0);
             self.tab_items = Load::Ready(cached.items);
             self.continuation = cached.continuation;
@@ -98,10 +101,14 @@ impl ChannelPage {
                         this.tab_items = Load::Ready(cp.page.items.clone());
                         this.continuation = cp.page.continuation.clone();
                         this.sort_chips = cp.sort_chips.clone();
-                        channel_cache::save(
-                            &cp.info, cp.banner.as_deref(), &tabs, Some(crate::feed::VIDEOS_TAB),
-                            &cp.page.items, cp.page.continuation.as_deref(), &cp.sort_chips,
-                        );
+                        let current = store::settings_snapshot();
+                        if current.region == region && current.language == language && current.hide_shorts == hide_shorts {
+                            channel_cache::save(
+                                &cp.info, cp.banner.as_deref(), &tabs, Some(crate::feed::VIDEOS_TAB),
+                                &cp.page.items, cp.page.continuation.as_deref(), &cp.sort_chips,
+                                &region, &language, hide_shorts,
+                            );
+                        }
                         crate::ui::app::remember_title(&cp.info.id, &cp.info.name);
                         if !crate::incognito::active() && store::is_subscribed(&cp.info.id) {
                             store::subscribe(&cp.info.id, &cp.info.name, cp.info.avatar.as_deref());
@@ -138,6 +145,9 @@ impl ChannelPage {
         self.serial += 1;
         let serial = self.serial;
         let id = self.id.clone();
+        let region = settings.region.clone();
+        let language = settings.language.clone();
+        let hide_shorts = settings.hide_shorts;
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::channel(&id, t.params.as_deref())).await;
             let _ = this.update(cx, |this, cx| {
@@ -149,12 +159,16 @@ impl ChannelPage {
                         this.tab_items = Load::Ready(cp.page.items.clone());
                         this.continuation = cp.page.continuation.clone();
                         this.sort_chips = cp.sort_chips.clone();
-                        if let Some(data) = this.data.ready() {
-                            channel_cache::save(
-                                &data.info, data.banner.as_deref(), &data.tabs,
-                                data.tabs.get(this.tab).and_then(|tab| tab.params.as_deref()),
-                                &cp.page.items, cp.page.continuation.as_deref(), &cp.sort_chips,
-                            );
+                        let current = store::settings_snapshot();
+                        if current.region == region && current.language == language && current.hide_shorts == hide_shorts {
+                            if let Some(data) = this.data.ready() {
+                                channel_cache::save(
+                                    &data.info, data.banner.as_deref(), &data.tabs,
+                                    data.tabs.get(this.tab).and_then(|tab| tab.params.as_deref()),
+                                    &cp.page.items, cp.page.continuation.as_deref(), &cp.sort_chips,
+                                    &region, &language, hide_shorts,
+                                );
+                            }
                         }
                     }
                     Err(e) => this.tab_items = Load::Error(e.to_string()),
