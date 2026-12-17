@@ -983,5 +983,14 @@
   "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Video səhifəsindən çıxdıqdan və ya onun vərəqini bağladıqdan sonra mini pleyerdə oxutmağa davam et. Söndürülüb: oxutmanı dayandır.",
   "No comments yet": "Hələ şərh yoxdur",
   "Your browser session expired, so videos you watch don't reach your YouTube history": "Brauzer sessiyasının vaxtı bitdi, ona görə izlədiyiniz videolar YouTube tarixçənizə düşmür",
-  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube bu brauzer sessiyasını artıq qəbul etmir, ona görə burada izlədiyiniz videolar YouTube tarixçənizə düşmür. Yenidən qoşun"
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube bu brauzer sessiyasını artıq qəbul etmir, ona görə burada izlədiyiniz videolar YouTube tarixçənizə düşmür. Yenidən qoşun",
+  "Edit": "Redaktə et",
+  "Edit comment": "Şərhi redaktə et",
+  "Save changes": "Dəyişiklikləri saxla",
+  "Comment updated": "Şərh yeniləndi",
+  "Couldn't update the comment": "Şərhi yeniləmək mümkün olmadı",
+  "Delete comment?": "Şərh silinsin?",
+  "This comment will be permanently deleted.": "Bu şərh həmişəlik silinəcək.",
+  "Comment deleted": "Şərh silindi",
+  "Couldn't delete the comment": "Şərhi silmək mümkün olmadı"
 }
