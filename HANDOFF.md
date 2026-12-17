@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: `2b12a65d2bbd5654e86d40704ecf08154539f4ba` — `Keep playlist tail rows in virtualized window`.
+- HEAD: `0b3f926bebb5c7ef6b8cb057c5d89a1294fdad38` — `Keep playlist tail rows in virtualized window`.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
@@ -43,7 +43,6 @@
 - StreamTube port не починати без прямого запиту.
 
 ## Журнал змін
-- Handoff створено в репозиторії; правило оновлення після кожної зміни файлів зафіксовано.
-- `src/i18n.rs`: список мов інтерфейсу впорядковано за українськими назвами; російський пункт візуально перекреслено; додано `AppLanguage::is_selectable()` та тест порядку/доступності. Коміт: `ace472adba4f7d2b33f1ac7d2db4cddf0953d250`.
-- `src/ui/pages/settings.rs`: російський пункт став приглушеним і disabled, відображає замок; обробник і `set_app_language` відхиляють вибір; додано тест. Коміт: `2b12a65d2bbd5654e86d40704ecf08154539f4ba`.
-- Windows Build/Test для нових змін ще очікуються.
+- `src/i18n.rs`: список мов упорядковано за українськими назвами, російську назву перекреслено, додано `is_selectable()` і тест. Коміт `ace472adba4f7d2b33f1ac7d2db4cddf0953d250`.
+- `src/ui/pages/settings.rs`: російська мова приглушена, disabled, із замочком; handler і setter блокують її вибір. Коміт `2b12a65`.
+- `src/ui/pages/settings.rs` у коміті `0b3f926bebb5c7ef6b8cb057c5d89a1294fdad38`: виправлено обидва інші виклики загального dropdown після додавання поля disabled (додано `false` для звичайних пунктів у choice та SponsorBlock). Причина #147/#148: невідповідність арності tuple у двох місцях (E0308, E0277). Windows CI для виправлення ще очікується.
