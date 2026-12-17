@@ -17,7 +17,7 @@
 ## Поточний стан репозиторію
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- HEAD перед цим HANDOFF-only commit: `1d6a082111bbd972d1265194b1227f0820e3a70b`.
+- HEAD перед цим HANDOFF-only commit: `d08f88ecbd4dc7ee8a0a182463f2272ffc296fc1`.
 - Останній кодовий commit: `f28c9a29326f3e8fa2212a9d01b77c3e8d2d565a`.
 - `src/main.rs`: `recursion_limit = "1024"`.
 - `src/ui/pages/home.rs` підключає `home_cache.rs`; кеш винесений у `src/ui/pages/home_cache.rs`.
@@ -52,14 +52,17 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 1. **Playlist virtualization — pending-user-test:** великий плейлист; прокрутка в обидва боки; відсутність стрибків/порожніх зон; дві колонки; позиція; вибір; сортування; пошук; pagination. Висота рядка/toolbar offset/overscan — виправляти лише за фактичним фідбеком.
 2. **Home cache — pending-user-test:** reuse між сторінками й перезапусками при віці <45 хв; Home/logo повторно на Home та F5 примусово оновлюють; свіжий кеш одразу, прострочений не миготить; persistence, timestamp, continuation, мережеві помилки, incognito, джерела стрічки; max persisted age 3 дні. Автоматичні Windows Build/Test пройшли.
 3. **Список мов — implementation verified:** на HEAD `1d6a082111bbd972d1265194b1227f0820e3a70b` перевірено `src/i18n.rs` і `src/ui/pages/settings.rs`: Russian не selectable, назва в каталозі перекреслена, елемент dropdown disabled/сірий/із lock і має guard у click handler; `set_app_language` відхиляє Russian; порядок опцій за українським алфавітом, є unit tests на порядок і блокування. Ці файли входили в Windows #182 Build+Test success. Не переписувати повторно без виявленого дефекту. UI вручну не перевірено.
-4. **Quick Comments UX (наступна активна задача):** порожнє/напівпрозоре неактивне коло, зелене активне з білою галочкою й анімацією; саме коло перемикає; негайне оновлення; окрема disabled-кнопка надсилання для порожніх груп; меню не закривається при перемиканні; компактніші перемикачі.
-5. **Player:** квадратна кнопка швидкості, hover-slider, wheel 0.1x–3x, центральний overlay; єдине значення для кнопки/slider/Settings; налаштування Fill Window/Auto Play; перевірити швидкість, субтитри, seeking, next video.
+4. **Quick Comments UX — implementation verified:** у `src/ui/pages/watch.rs` меню груп має активні/неактивні стани, окремий send/disabled trailing action для кожної групи, keep_open при перемиканні; arrow trigger використовує `toggle_quick_comments_menu`. У `src/ui/app.rs` індикатор групи — компактне 19px коло, прозоре без галочки в off state, зелене з білою галочкою в on state та 180ms animation. Клік по рядку перемикає групу і оновлює вікна. Реалізація вже відповідає записаному UX; ці файли були включені в Windows #182 Build+Test success. Ручна перевірка UI pending; не переписувати без дефекту.
+5. **Player (наступна активна задача):** квадратна кнопка швидкості, hover-slider, wheel 0.1x–3x, центральний overlay; єдине значення для кнопки/slider/Settings; налаштування Fill Window/Auto Play; перевірити швидкість, субтитри, seeking, next video.
 6. **Top bar/sidebar:** незалежна видимість back/forward/refresh/plus/logo/search/YouTube URL/download/Settings; плавне компонування без порожніх слотів; persistence; Settings під Downloads.
 7. **Українська локалізація:** аудит Settings, описів, player, Quick Comments, панелей; перекласти залишкові англійські рядки; виправити Hide Shorts → «Приховати Shorts»; нові ключі додавати в усі локалі.
 8. **Packaging/branding:** перевірити Windows icons/logos у реальному installer, Package/Upload artifact із package=true, build version у «Про застосунок», статистику за потреби.
 
 ## Журнал handoff
 - 17.12.2026: звірено language selector у `src/i18n.rs` та `src/ui/pages/settings.rs`; вимоги щодо заблокованої російської мови, lock/disabled/сірого вигляду, перекресленого написання, setter guard і українського сортування вже реалізовані й мають unit tests. Позначено як implementation verified; ручний UI test pending. Наступна активна задача — Quick Comments UX.
+
+## Журнал handoff
+- 17.12.2026: перевірено Quick Comments UI в `src/ui/pages/watch.rs` та `src/ui/app.rs`: компактне анімоване коло, immediate refresh, окрема send/disabled дія, меню залишається відкритим при перемиканні, arrow trigger toggles popup. Позначено implementation verified; ручний UI test pending. Наступна активна задача — Player speed controls/settings.
 
 ## Примітки для подальшої роботи
 - Не вигадувати механізм feedbackToken/feed_page.
