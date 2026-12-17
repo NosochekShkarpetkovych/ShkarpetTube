@@ -2119,6 +2119,25 @@ mod tile_tests {
         assert_eq!(v.playlist_id.as_deref(), Some("OLa8Qyc44XfVYUHLvQqGvlBHDYTk1cx-n6Q"));
     }
 
+    /// A channel name beginning with a digit must never be mistaken for its view count.
+    #[test]
+    fn numeric_channel_name_is_not_a_view_count() {
+        let line = |t: &str| json!({ "lineRenderer": { "items": [{ "lineItemRenderer": { "text": { "simpleText": t } } }] } });
+        let tile = json!({
+            "contentType": "TILE_CONTENT_TYPE_VIDEO",
+            "contentId": "numeric-channel-video",
+            "onSelectCommand": { "watchEndpoint": { "videoId": "numeric-channel-video" } },
+            "metadata": { "tileMetadataRenderer": {
+                "title": { "simpleText": "A video" },
+                "lines": [line("2xMon"), line("108 тис. переглядів"), line("2 days ago")]
+            } }
+        });
+        let v = super::parse_tile(&tile).unwrap();
+        assert_eq!(v.channel_name, "2xMon");
+        assert_eq!(v.views_text.as_deref(), Some("108 тис. переглядів"));
+        assert_eq!(v.published_text.as_deref(), Some("2 days ago"));
+    }
+
     /// An ordinary tile keeps its own title, channel, views and date.
     #[test]
     fn a_video_tile_is_unchanged() {
