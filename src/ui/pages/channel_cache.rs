@@ -7,14 +7,14 @@ const CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 3600;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct CachedChannel {
-    version: u8,
-    at: i64,
-    info: ChannelItem,
-    banner: Option<String>,
-    tabs: Vec<ChannelTab>,
-    items: Vec<Item>,
-    continuation: Option<String>,
-    sort_chips: Vec<SortChip>,
+    pub(super) version: u8,
+    pub(super) at: i64,
+    pub(super) info: ChannelItem,
+    pub(super) banner: Option<String>,
+    pub(super) tabs: Vec<ChannelTab>,
+    pub(super) items: Vec<Item>,
+    pub(super) continuation: Option<String>,
+    pub(super) sort_chips: Vec<SortChip>,
 }
 
 fn cache_key(channel_id: &str, tab_params: Option<&str>, region: &str, language: &str, hide_shorts: bool) -> String {
@@ -47,13 +47,13 @@ pub(super) fn load(channel_id: &str, tab_params: Option<&str>, region: &str, lan
 }
 
 pub(super) fn save(
-    info: &ChannelItem,
-    banner: Option<&str>,
-    tabs: &[ChannelTab],
+    pub(super) info: &ChannelItem,
+    pub(super) banner: Option<&str>,
+    pub(super) tabs: &[ChannelTab],
     tab_params: Option<&str>,
-    items: &[Item],
-    continuation: Option<&str>,
-    sort_chips: &[SortChip],
+    pub(super) items: &[Item],
+    pub(super) continuation: Option<&str>,
+    pub(super) sort_chips: &[SortChip],
     region: &str,
     language: &str,
     hide_shorts: bool,
