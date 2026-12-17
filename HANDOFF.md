@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: c3c8629a0f290203d26a2cf8646d8f99b11e8a17; перевіряти GitHub перед наступною роботою.
+- HEAD: ff92b1413c1f51fafc335a171a9a2141ace1ac4a; перевіряти GitHub перед наступною роботою.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
@@ -53,3 +53,5 @@
 - 17.12.2026: Windows #171 (push, 4f030e511b0f) і #172 (pull_request, 17629d3e723c) — Build success, Test failed: rustc thread stack overflow / Windows STATUS_STACK_OVERFLOW під час компіляції test harness з `-C opt-level=3 -C lto=thin`. Зміна тільки Windows workflow: `cargo test --locked` запускає тести без release LTO; окремий `cargo build --release --locked` залишається для release Build. `recursion_limit = 512` збережено, бо 256 раніше давав macro expansion limit. Очікується Windows CI перевірка цього підходу; тестування UI не виконувалось.
 
 - 17.12.2026: Windows #173 (push) і #174 (pull_request) повторили `recursion limit reached while expanding #[test]` у `src/ui/pages/home.rs:540`. Логи явно рекомендують `recursion_limit = "1024"`; попереднє збільшення до 512 недостатнє. Змінено `src/main.rs` на 1024. Збережено попередню зміну Windows workflow: `cargo test --locked` без release LTO; Build лишається release. Очікується перевірка наступними Windows runs.
+
+- 17.12.2026: Windows #175/#176 знову впали на macro expansion у `src/ui/pages/home.rs:540`. #175 з SHA до зміни 1024 рекомендував 1024; #176 на SHA з `recursion_limit=1024` рекомендував 2048. Build пройшов, Test упав; повільність ~20 хв спричинена компіляцією залежностей/тестового crate, а не зависанням. Після перевірки HEAD `3d378117652e12c75c74823862d6d41016bd4908` піднято `src/main.rs` до `recursion_limit=2048` (commit `ff92b1413c1f51fafc335a171a9a2141ace1ac4a`). Наступний крок — перевірити Windows CI; якщо помилка лишиться, не збільшувати ліміт без аналізу, а винести cache helper-и/тести в окремий модуль або integration test.
