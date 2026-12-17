@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: оновлюється після останнього коміту в цій гілці; перевіряти GitHub перед наступною роботою.
+- HEAD: c3c8629a0f290203d26a2cf8646d8f99b11e8a17; перевіряти GitHub перед наступною роботою.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
@@ -49,3 +49,5 @@
 - `src/main.rs` commit `9bb5ff9dc06d49f8afe8b37a5cb45aaea4afc3e3`: raised crate `recursion_limit` from 256 to 512 after Windows #168/#169 repeated the same macro expansion error and compiler explicitly recommended 512. Windows CI must verify this change; do not treat Home cache as complete until tests pass.
 
 - 17.12.2026: Windows #168/#169 still failed in `cargo test --release --locked` at `src/ui/pages/home.rs:540`; compiler recommended `recursion_limit = "512"`. Updated `src/main.rs` accordingly. Linux #78 succeeded; no Linux workflow files changed. Windows rerun pending.
+
+- 17.12.2026: Windows #171 (push, 4f030e511b0f) і #172 (pull_request, 17629d3e723c) — Build success, Test failed: rustc thread stack overflow / Windows STATUS_STACK_OVERFLOW під час компіляції test harness з `-C opt-level=3 -C lto=thin`. Зміна тільки Windows workflow: `cargo test --locked` запускає тести без release LTO; окремий `cargo build --release --locked` залишається для release Build. `recursion_limit = 512` збережено, бо 256 раніше давав macro expansion limit. Очікується Windows CI перевірка цього підходу; тестування UI не виконувалось.
