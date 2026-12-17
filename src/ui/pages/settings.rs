@@ -616,13 +616,13 @@ impl SettingsPage {
                 AppLanguage::PortugueseBrazil => "reginaldosevero",
                 _ => "",
             };
-            (name.to_string(), credit.to_string(), selected, language)
+            (name.to_string(), credit.to_string(), selected, language, !language.is_selectable())
         }).collect();
         self.select("app-language", label, 280., items, set_app_language, cx)
     }
 
-    /// A dropdown button: `items` are (label, detail, active, value).
-    fn select<T: Clone + 'static>(&self, id: &'static str, label: String, width: f32, items: Vec<(String, String, bool, T)>, set: fn(&mut Settings, T), cx: &mut Context<Self>) -> AnyElement {
+    /// A dropdown button: `items` are (label, detail, active, value, disabled).
+    fn select<T: Clone + 'static>(&self, id: &'static str, label: String, width: f32, items: Vec<(String, String, bool, T, bool)>, set: fn(&mut Settings, T), cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
         let open = self.open_dd == Some(id);
         let mut el = div().relative().flex_none().w(px(width)).child(
@@ -668,7 +668,7 @@ impl SettingsPage {
                     this.dd_closed_at = std::time::Instant::now();
                     cx.notify();
                 }));
-            for (i, (name, detail, active, v)) in items.into_iter().enumerate() {
+            for (i, (name, detail, active, v, disabled)) in items.into_iter().enumerate() {
                 list = list.child(
                     div()
                         .id(SharedString::from(format!("{id}-opt{i}")))
@@ -677,15 +677,18 @@ impl SettingsPage {
                         .gap_3()
                         .px_3()
                         .py_1p5()
-                        .cursor_pointer()
+                        .when(!disabled, |d| d.cursor_pointer().hover(move |s| s.bg(p.hover)))
                         .text_sm()
-                        .text_color(p.text)
+                        .text_color(if disabled { p.text2 } else { p.text })
                         .when(active, |d| d.bg(p.hover).font_weight(FontWeight::MEDIUM))
-                        .hover(move |s| s.bg(p.hover))
                         .child(div().w_4().child(if active { icon("check").size_4().text_color(p.accent).into_any_element() } else { div().into_any_element() }))
                         .child(div().flex_1().child(name))
                         .when(!detail.is_empty(), |d| d.child(div().text_xs().text_color(p.text2).child(detail)))
+                        .when(disabled, |d| d.child(icon("lock").size_3().text_color(p.text2)))
                         .on_click(cx.listener(move |this, _, window, cx| {
+                            if disabled {
+                                return;
+                            }
                             let v = v.clone();
                             store::update_settings(|s| set(s, v));
                             this.open_dd = None;
@@ -715,7 +718,7 @@ impl SettingsPage {
     /// A dropdown listing `list` (code, name); picks are written with `set`.
     fn dropdown(&self, id: &'static str, list: &'static [(&'static str, &'static str)], cur: String, set: fn(&mut Settings, String), cx: &mut Context<Self>) -> AnyElement {
         let label = format!("{} ({cur})", t(crate::locale::name(list, &cur)));
-        let items = list.iter().map(|(code, name)| (t(name).to_string(), code.to_string(), code.eq_ignore_ascii_case(&cur), code.to_string())).collect();
+        let items = list.iter().map(|(code, name)| (t(name).to_string(), code.to_string(), code.eq_ignore_ascii_case(&cur), code.to_string(), false)).collect();
         self.select(id, label, 280., items, set, cx)
     }
 
@@ -1980,6 +1983,9 @@ fn set_smooth_scrolling(s: &mut Settings, on: bool) {
 /// Changes the app language. The YouTube and caption languages follow it while
 /// they still match the previous app language, so a separate choice is kept (#122).
 fn set_app_language(s: &mut Settings, language: AppLanguage) {
+    if !language.is_selectable() {
+        return;
+    }
     let old = s.app_language.code();
     if s.language.eq_ignore_ascii_case(old) {
         s.language = language.code().to_string();
@@ -1993,6 +1999,13 @@ fn set_app_language(s: &mut Settings, language: AppLanguage) {
 #[cfg(test)]
 mod app_language_tests {
     use super::{AppLanguage, Settings, set_app_language};
+
+    #[test]
+    fn russian_interface_language_cannot_be_selected() {
+        let mut s = Settings::default();
+        set_app_language(&mut s, AppLanguage::Russian);
+        assert_ne!(s.app_language, AppLanguage::Russian);
+    }
 
     #[test]
     fn youtube_and_caption_languages_follow_unless_chosen_separately() {
