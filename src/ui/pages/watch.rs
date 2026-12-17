@@ -5,7 +5,7 @@ use crate::api::services::{self, Votes};
 use crate::api::types::*;
 use crate::player::controller::{Player, PlayerEvent, player};
 use crate::store;
-use crate::ui::app::{Route, UiState, navigate, open_in_new_tab, open_menu};
+use crate::ui::app::{Route, UiState, navigate, open_in_new_tab, open_menu, toggle_menu};
 use crate::ui::cards::*;
 use crate::ui::widgets::*;
 use crate::ui::*;
