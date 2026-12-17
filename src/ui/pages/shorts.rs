@@ -479,7 +479,8 @@ impl ShortsPage {
         let video_id = self.comments_for.clone();
         let token = self.meta.get(&video_id).and_then(|meta| meta.comments_token.clone());
         cx.spawn(async move |this, cx| {
-            let result = blocking(move || innertube::delete_comment(&account, &comment_id, &video_id)).await;
+            let request_video_id = video_id.clone();
+            let result = blocking(move || innertube::delete_comment(&account, &comment_id, &request_video_id)).await;
             let _ = this.update(cx, |this, cx| {
                 if result.is_ok() && this.comments_for == video_id {
                     this.replies.clear();

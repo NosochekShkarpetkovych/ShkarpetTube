@@ -88,6 +88,7 @@ pub fn scroll_viewport<H: PageScrollHandle + Clone + 'static, E: IntoElement>(
         .relative()
         .size_full()
         .overflow_hidden()
+        .on_scroll(|_, _, cx| crate::ui::app::refresh_quick_comments_menu(cx))
         // Update the scroll position before the content reads it for this frame.
         .when(smooth, {
             let shared = shared.clone();
@@ -379,7 +380,7 @@ fn smooth_scroll(id: &'static str, handle: Rc<dyn PageScrollHandle>) -> impl Int
     const WHEEL_BOOST: f32 = 1.4;
     let wheel_handle = handle.clone();
     canvas(
-        move |_, window, _| {
+        move |_, window, cx| {
             let now = std::time::Instant::now();
             let actual: f32 = handle.offset().y.into();
             let max: f32 = scroll_limit(handle.as_ref()).into();
@@ -414,6 +415,7 @@ fn smooth_scroll(id: &'static str, handle: Rc<dyn PageScrollHandle>) -> impl Int
                     handle.set_offset(point(handle.offset().x, px(st.shown)));
                 }
             });
+            crate::ui::app::sync_quick_comments_menu(cx);
         },
         move |_, _, window, _| {
             let wheel_handle = wheel_handle.clone();

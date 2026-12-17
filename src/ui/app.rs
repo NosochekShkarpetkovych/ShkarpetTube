@@ -553,6 +553,7 @@ pub enum MenuContent {
         items: Vec<MenuItem>,
         scroll: Option<ScrollHandle>,
         initial_scroll: Pixels,
+        last_scroll: Pixels,
     },
     /// the video's right-click menu, drawn like youtube.com's player menu
     Player(Vec<MenuItem>),
@@ -605,9 +606,41 @@ pub fn toggle_quick_comments_menu(
     } else {
         let initial_scroll = scroll.as_ref().map(|handle| handle.offset().y).unwrap_or(px(0.));
         cx.set_global(MenuWindow(Some(window.window_handle())));
-        cx.set_global(OpenMenu(Some((pos, MenuContent::QuickComments { items, scroll, initial_scroll }))));
+        cx.set_global(OpenMenu(Some((pos, MenuContent::QuickComments { items, scroll, initial_scroll, last_scroll: initial_scroll }))));
     }
     cx.refresh_windows();
+}
+
+/// Refreshes the menu after a page scroll event, without affecting other menus.
+pub fn refresh_quick_comments_menu(cx: &mut App) {
+    let open = cx.try_global::<OpenMenu>()
+        .and_then(|menu| menu.0.as_ref().map(|(_, content)| matches!(content, MenuContent::QuickComments { .. })))
+        .unwrap_or(false);
+    if open {
+        cx.refresh_windows();
+    }
+}
+
+/// Called while the smooth-scroll canvas is animating; redraw only when the
+/// attached page's actual offset changes.
+pub fn sync_quick_comments_menu(cx: &mut App) {
+    let Some((pos, mut content)) = cx.try_global::<OpenMenu>().and_then(|menu| menu.0.clone()) else { return };
+    let changed = match &mut content {
+        MenuContent::QuickComments { scroll: Some(scroll), last_scroll, .. } => {
+            let current = scroll.offset().y;
+            if current != *last_scroll {
+                *last_scroll = current;
+                true
+            } else {
+                false
+            }
+        }
+        _ => false,
+    };
+    if changed {
+        cx.set_global(OpenMenu(Some((pos, content))));
+        cx.refresh_windows();
+    }
 }
 
 /// Opens the video's right-click menu, styled like youtube.com's player menu.
@@ -5443,7 +5476,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
     let max_h = (window.viewport_size().height - px(16.)).max(px(80.));
     let (mut pos, content) = cx.global::<OpenMenu>().0.clone()?;
     let content = match content {
-        MenuContent::QuickComments { items, scroll, initial_scroll } => {
+        MenuContent::QuickComments { items, scroll, initial_scroll, .. } => {
             if let Some(scroll) = scroll {
                 // ScrollHandle offsets are negative as content moves up the viewport.
                 pos.y += scroll.offset().y - initial_scroll;
