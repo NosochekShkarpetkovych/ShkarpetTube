@@ -17,7 +17,7 @@
 ## Поточний стан репозиторію
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- HEAD перед цим HANDOFF-only commit: `d08f88ecbd4dc7ee8a0a182463f2272ffc296fc1`.
+- HEAD перед оптимізацією CI: `66a80c2110fa461ae8d977edaaa5c7a1d74594a0`.
 - Останній кодовий commit: `f28c9a29326f3e8fa2212a9d01b77c3e8d2d565a`.
 - `src/main.rs`: `recursion_limit = "1024"`.
 - `src/ui/pages/home.rs` підключає `home_cache.rs`; кеш винесений у `src/ui/pages/home_cache.rs`.
@@ -53,7 +53,7 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 2. **Home cache — pending-user-test:** reuse між сторінками й перезапусками при віці <45 хв; Home/logo повторно на Home та F5 примусово оновлюють; свіжий кеш одразу, прострочений не миготить; persistence, timestamp, continuation, мережеві помилки, incognito, джерела стрічки; max persisted age 3 дні. Автоматичні Windows Build/Test пройшли.
 3. **Список мов — implementation verified:** на HEAD `1d6a082111bbd972d1265194b1227f0820e3a70b` перевірено `src/i18n.rs` і `src/ui/pages/settings.rs`: Russian не selectable, назва в каталозі перекреслена, елемент dropdown disabled/сірий/із lock і має guard у click handler; `set_app_language` відхиляє Russian; порядок опцій за українським алфавітом, є unit tests на порядок і блокування. Ці файли входили в Windows #182 Build+Test success. Не переписувати повторно без виявленого дефекту. UI вручну не перевірено.
 4. **Quick Comments UX — implementation verified:** у `src/ui/pages/watch.rs` меню груп має активні/неактивні стани, окремий send/disabled trailing action для кожної групи, keep_open при перемиканні; arrow trigger використовує `toggle_quick_comments_menu`. У `src/ui/app.rs` індикатор групи — компактне 19px коло, прозоре без галочки в off state, зелене з білою галочкою в on state та 180ms animation. Клік по рядку перемикає групу і оновлює вікна. Реалізація вже відповідає записаному UX; ці файли були включені в Windows #182 Build+Test success. Ручна перевірка UI pending; не переписувати без дефекту.
-5. **Player — активна задача:** speed controls: квадратна кнопка з поточним значенням, hover-slider, wheel 0.1x–3x, центральний feedback overlay; спільний playback speed state для кнопки/slider/меню; розширені значення Default speed у Settings. Поточний commit реалізує цей підетап; очікується Windows Build/Test. Далі — налаштування видимості Fill Window/Auto Play у нижній панелі та Auto Play над рекомендаціями; потім ручна перевірка швидкості, субтитрів, seeking і next video.
+5. **Player — активна задача:** speed controls реалізовані в `src/player/view.rs` і `src/ui/pages/settings.rs` (кнопка, hover-slider, wheel 0.1x–3x, feedback overlay, спільне значення, Default speed 0.1x–3x); Windows #186/#187 Build+Test success. Наступний підетап — налаштування видимості Fill Window/Auto Play у нижній панелі та Auto Play над рекомендаціями; потім ручна перевірка швидкості, субтитрів, seeking і next video.
 6. **Top bar/sidebar:** незалежна видимість back/forward/refresh/plus/logo/search/YouTube URL/download/Settings; плавне компонування без порожніх слотів; persistence; Settings під Downloads.
 7. **Українська локалізація:** аудит Settings, описів, player, Quick Comments, панелей; перекласти залишкові англійські рядки; виправити Hide Shorts → «Приховати Shorts»; нові ключі додавати в усі локалі.
 8. **Packaging/branding:** перевірити Windows icons/logos у реальному installer, Package/Upload artifact із package=true, build version у «Про застосунок», статистику за потреби.
@@ -81,3 +81,13 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Windows #171/#172: спершу помилково інтерпретовано як stack overflow через release LTO; Windows workflow налаштовано запускати `cargo test --locked` без release LTO, окремий release Build збережено. Пізніші логи показали окрему проблему macro recursion.
 - Кодове рішення: commit `f28c9a29326f3e8fa2212a9d01b77c3e8d2d565a`: повернув recursion 1024; переніс cache/helpers/test із `home.rs` у `home_cache.rs`; явні імпорти замість `use super::*`.
 - HANDOFF перед цим оновленням помилково відставав: вказував HEAD `f28c9a...`, хоча актуальний HEAD уже був `b30c065...`. Цей commit виправляє це й додає обов’язкове правило: вважати HANDOFF єдиним джерелом інструкцій та самостійно продовжувати наступну незаблоковану задачу.
+
+
+## Windows CI: прискорення збірок (17.12.2026)
+- Windows #187 (pull_request) і #186 (push) перевірили один і той самий SHA `66a80c2110fa461ae8d977edaaa5c7a1d74594a0`; обидва успішні. Це дубльовані Windows runs для кожного push у гілку з відкритим PR.
+- #187 тривав приблизно 17 хв 33 с: Release Build ~4 хв 23 с; Test ~12 хв 27 с. Rust cache мав full hit (~665 MB), отже довгий Test не пояснюється холодним кешем.
+- Причина зайвої оптимізації test-залежностей: `[profile.dev.package."*"] opt-level=2` успадковувався тестовим профілем. У `Cargo.toml` явно задано `[profile.test] opt-level=0` і `[profile.test.package."*"] opt-level=0`. Це змінює тільки профіль тестів; release build лишається оптимізованим. Після першого нового CI заміряти час і підтвердити всі тести.
+- У `.github/workflows/windows.yml` push-trigger залишено тільки для `main`; робоча `ChatGPT-RustTube` перевіряється через pull_request. Це прибирає дубльований Windows run (#186/#187) для одного SHA. Linux workflow не змінювався.
+- Наступний Windows PR run має підтвердити Cargo profile override та єдину перевірку. Не зменшувати набір тестів і не вимикати Test step заради швидкості.
+
+- 17.12.2026: Аналіз Windows #187: 17:33 загалом, Build 4:23, Test 12:27; cache full hit 665 MB. #186 був дублем push run для того самого SHA. Додано test-only opt-level=0 та прибрано duplicate Windows push trigger для ChatGPT-RustTube; release build і повний test suite залишені.

@@ -79,3 +79,10 @@ gpui-pre = { path = "vendor/gpui-pre" }
 # Cyrillic, which made typing in some Linux input methods crash the app (#248).
 # See vendor/xim-ctext/Cargo.toml.
 xim-ctext = { path = "vendor/xim-ctext" }
+
+# Keep the test profile quick to compile. Production builds retain release optimization.
+[profile.test]
+opt-level = 0
+
+[profile.test.package."*"]
+opt-level = 0

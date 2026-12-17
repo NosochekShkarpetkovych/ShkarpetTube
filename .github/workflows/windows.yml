@@ -1,8 +1,10 @@
 name: Windows build
 
 on:
+  # The working branch is also covered by pull_request; avoid running the same
+  # Windows build twice for every commit while its PR is open.
   push:
-    branches: [main, ChatGPT-RustTube]
+    branches: [main]
     paths: ["src/**", "Cargo.toml", "Cargo.lock", "build.rs", "assets/**", "installer/**", ".github/workflows/windows.yml"]
   pull_request:
   workflow_dispatch:
