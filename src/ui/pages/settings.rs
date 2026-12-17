@@ -526,7 +526,7 @@ impl SettingsPage {
         if options.len() <= 3 {
             return segmented(id, options, cur, set, cx).into_any_element();
         }
-        let items: Vec<(String, String, bool, T)> = options.iter().map(|(v, l)| (t(l).to_string(), String::new(), *v == cur, v.clone())).collect();
+        let items: Vec<(String, String, bool, T, bool)> = options.iter().map(|(v, l)| (t(l).to_string(), String::new(), *v == cur, v.clone(), false)).collect();
         let label = items.iter().find(|i| i.2).map(|i| i.0.clone()).unwrap_or_default();
         self.select(id, label, 200., items, set, cx)
     }
@@ -1139,7 +1139,7 @@ impl SettingsPage {
                 .filter(|(v, _)| !(*cat == "poi_highlight" && (*v == "skip" || *v == "ask")))
                 .map(|(v, l)| (v.to_string(), l))
                 .collect();
-            let items = opts.iter().map(|(v, l)| (t(l).to_string(), String::new(), *v == cur, (cat.to_string(), v.clone()))).collect();
+            let items = opts.iter().map(|(v, l)| (t(l).to_string(), String::new(), *v == cur, (cat.to_string(), v.clone()), false)).collect();
             let label = opts.iter().find(|(v, _)| *v == cur).map(|(_, l)| t(l).to_string()).unwrap_or_default();
             let id: &'static str = Box::leak(format!("sbcat-{cat}").into_boxed_str());
             let ctl = self.select(id, label, 180., items, |s, (c, v): (String, String)| {
