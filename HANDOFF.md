@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: `0b3f926bebb5c7ef6b8cb057c5d89a1294fdad38` — `Keep playlist tail rows in virtualized window`.
+- HEAD: `d3b55d3a6fe61231048841ef640a1ebbc3ccb440` — `Keep playlist tail rows in virtualized window`.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
@@ -43,6 +43,6 @@
 - StreamTube port не починати без прямого запиту.
 
 ## Журнал змін
-- `src/i18n.rs`: список мов упорядковано за українськими назвами, російську назву перекреслено, додано `is_selectable()` і тест. Коміт `ace472adba4f7d2b33f1ac7d2db4cddf0953d250`.
-- `src/ui/pages/settings.rs`: російська мова приглушена, disabled, із замочком; handler і setter блокують її вибір. Коміт `2b12a65`.
-- `src/ui/pages/settings.rs` у коміті `0b3f926bebb5c7ef6b8cb057c5d89a1294fdad38`: виправлено обидва інші виклики загального dropdown після додавання поля disabled (додано `false` для звичайних пунктів у choice та SponsorBlock). Причина #147/#148: невідповідність арності tuple у двох місцях (E0308, E0277). Windows CI для виправлення ще очікується.
+- `src/i18n.rs`: список мов інтерфейсу; російська позначена як недоступна; додано `is_selectable()`. Коміт `ace472adba4f7d2b33f1ac7d2db4cddf0953d250`.
+- `src/ui/pages/settings.rs`: disabled/замок для російської; блокування в handler/setter; виправлені tuple-типи dropdown. Коміти `2b12a65`, `0b3f926`.
+- `src/ui/pages/settings.rs` у коміті `d3b55d3a6fe61231048841ef640a1ebbc3ccb440`: оновлено застарілий тест синхронізації мов YouTube/субтитрів. Тепер тест перевіряє, що заблокована російська не змінює мову інтерфейсу та мовні налаштування, а вибір доступної німецької оновлює залежні налаштування, якщо вони не були задані окремо. Причина #149/#150/#151: єдиний падаючий тест очікував стару поведінку вибору російської. Build проходив, Test падав на цьому assertion. Новий Windows CI очікується.
