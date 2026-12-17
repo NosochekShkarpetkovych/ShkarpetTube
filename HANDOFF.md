@@ -173,3 +173,6 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Повторне відкриття Subscriptions більше не запускає refresh, якщо є придатний кеш. Автоматичне завантаження лишається для першого відкриття без кешу; явна кнопка Refresh зберігається. Для локальної стрічки наявна SQLite feed cache також повторно використовується без автоматичного refresh при кожному відкритті; перше завантаження без кешу лишається автоматичним.
 - Додано unit tests на account/region/language isolation, максимальний вік та майбутній timestamp. Ручне UI тестування не виконувалося.
 - Змінені файли: `src/api/auth.rs`, `src/ui/pages/subscriptions.rs`, `HANDOFF.md`. Перед commit перевірити актуальний HEAD; після commit перевірити Windows Build/Test.
+
+
+- 18.12.2026: Follow-up у Subscriptions cache: додано явний Incognito bypass у `load_cached` (не читає ані account, ані local feed cache) та виправлено всі unit-test call sites після розширення `receive_feed`. Windows #195 для попереднього SHA `76b3a868` ще виконується; його результат не приписувати цьому follow-up. Новий commit повторно перевірити окремим Windows workflow.

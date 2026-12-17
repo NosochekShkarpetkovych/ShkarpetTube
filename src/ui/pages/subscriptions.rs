@@ -147,6 +147,11 @@ impl FeedPage {
     }
 
     fn load_cached(&mut self) {
+        if crate::incognito::active() {
+            self.account_feed = None;
+            self.feed = FeedSnapshot::default();
+            return;
+        }
         if self.profile.is_none() {
             if let (Some(account_key), Some(session)) = (
                 crate::api::auth::account_cache_key(),
@@ -603,8 +608,8 @@ mod feed_selection_tests {
         page.load_cached();
         assert_eq!(page.feed.videos[0].id, "account");
 
-        page.receive_feed(Some(1), feed("late-filtered"), None, None);
-        page.receive_feed(None, FeedSnapshot::default(), None, None);
+        page.receive_feed(Some(1), feed("late-filtered"), None, None, "US".into(), "en".into(), None);
+        page.receive_feed(None, FeedSnapshot::default(), None, None, "US".into(), "en".into(), None);
         assert_eq!(page.feed.videos[0].id, "account");
         assert_eq!(page.account_feed.as_ref().unwrap().continuation.as_deref(), Some("cursor"));
     }
