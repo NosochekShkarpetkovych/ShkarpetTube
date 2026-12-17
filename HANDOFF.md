@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: `7528670ca6a7910beab8f10613909d4a5566e53f` — `Keep playlist tail rows in virtualized window`.
+- HEAD: `ccc74ff71c2f849bdc723ef7f2d8c9e6b22e0823` — `Keep playlist tail rows in virtualized window`.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
@@ -43,6 +43,7 @@
 - StreamTube port не починати без прямого запиту.
 
 ## Журнал змін
-- Windows #152/#153/#154 — Success: виправлення блокування російської та оновлення handoff.
-- `src/ui/pages/home.rs` у коміті `02916fa3f1823a20d40338895585670cbcb3aa2e`: Home cache із freshness 45 хв, max age 3 дні, continuation persistence, no stale flash, повторне використання свіжого кешу при навігації/перезапуску; додано тест віку.
-- `src/ui/app.rs` у коміті `7528670ca6a7910beab8f10613909d4a5566e53f`: HomePage отримує прапорець force refresh; повторний перехід на Home, коли він уже відкритий, і F5 обходять свіжий кеш та запускають мережеве оновлення. Звичайна навігація на Home використовує свіжий кеш. Windows CI очікується.
+- Windows #152/#153/#154 — Success.
+- `src/ui/pages/home.rs` у коміті `02916fa3f1823a20d40338895585670cbcb3aa2e`: базова реалізація Home cache (45 хв freshness, 3 дні max age, continuation, reuse, no stale flash).
+- `src/ui/app.rs` у коміті `7528670ca6a7910beab8f10613909d4a5566e53f`: повторний Home та F5 обходять кеш.
+- `src/ui/pages/home.rs` у коміті `ccc74ff71c2f849bdc723ef7f2d8c9e6b22e0823`: винесено перевірку freshness в окрему функцію, додано граничні тести 45 хв/3 дні, прибрано невикористаний таймер. Windows CI очікується.
