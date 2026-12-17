@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: pending commit with Home cache module extraction; verify GitHub before next work.
+- HEAD: f28c9a29326f3e8fa2212a9d01b77c3e8d2d565a; перевіряти GitHub перед наступною роботою.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
