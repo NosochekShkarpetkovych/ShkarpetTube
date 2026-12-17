@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: `71b57f2294e4a3093fdd1480fdcda4e0558a8698` — `Keep playlist tail rows in virtualized window`.
+- HEAD: `ff18f05706dfeee490f95d6ff49b089ce7ed694e` — `Keep playlist tail rows in virtualized window`.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
