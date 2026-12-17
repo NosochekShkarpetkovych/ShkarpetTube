@@ -47,13 +47,13 @@ pub(super) fn load(channel_id: &str, tab_params: Option<&str>, region: &str, lan
 }
 
 pub(super) fn save(
-    pub(super) info: &ChannelItem,
-    pub(super) banner: Option<&str>,
-    pub(super) tabs: &[ChannelTab],
+    info: &ChannelItem,
+    banner: Option<&str>,
+    tabs: &[ChannelTab],
     tab_params: Option<&str>,
-    pub(super) items: &[Item],
-    pub(super) continuation: Option<&str>,
-    pub(super) sort_chips: &[SortChip],
+    items: &[Item],
+    continuation: Option<&str>,
+    sort_chips: &[SortChip],
     region: &str,
     language: &str,
     hide_shorts: bool,
