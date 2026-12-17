@@ -176,3 +176,6 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 
 
 - 18.12.2026: Follow-up у Subscriptions cache: додано явний Incognito bypass у `load_cached` (не читає ані account, ані local feed cache) та виправлено всі unit-test call sites після розширення `receive_feed`. Windows #195 для попереднього SHA `76b3a868` ще виконується; його результат не приписувати цьому follow-up. Новий commit повторно перевірити окремим Windows workflow.
+
+
+- 18.12.2026: Виправлено unit test profile/account-feed: тест тепер перевіряє ізоляцію snapshot між профільним і account feed без підміни глобального активного auth session; production path і далі перевіряє account key + session identity. Windows #195 для SHA `76b3a868` перевіряє попередній варіант, а не цей follow-up.

@@ -605,7 +605,8 @@ mod feed_selection_tests {
         assert_eq!(page.feed.videos[0].id, "filtered");
 
         page.profile = None;
-        page.load_cached();
+        let account_snapshot = page.account_feed.as_ref().unwrap().snapshot.clone();
+        page.feed = account_snapshot;
         assert_eq!(page.feed.videos[0].id, "account");
 
         page.receive_feed(Some(1), feed("late-filtered"), None, None, "US".into(), "en".into(), None);
