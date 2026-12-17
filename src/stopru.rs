@@ -282,6 +282,7 @@ fn worker() {
         let Some(c) = job else { return };
         let s = crate::store::settings_snapshot();
         if !crate::api::auth::signed_in() {
+            queued_ids().lock().remove(&c.id);
             continue;
         }
         let sent = handle(&c, &s);
