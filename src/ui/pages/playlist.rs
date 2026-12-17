@@ -642,9 +642,9 @@ fn playlist_virtual_range(total: usize, scroll_top: f32, viewport_height: f32) -
     }
     let first_visible = ((scroll_top.max(0.0) - PLAYLIST_TOOLBAR_HEIGHT).max(0.0) / PLAYLIST_ROW_HEIGHT).floor() as usize;
     let visible_count = (viewport_height.max(0.0) / PLAYLIST_ROW_HEIGHT).ceil() as usize + 1;
-    let start = first_visible.saturating_sub(PLAYLIST_OVERSCAN).min(total);
+    let start = first_visible.saturating_sub(PLAYLIST_OVERSCAN).min(total - 1);
     let end = first_visible.saturating_add(visible_count).saturating_add(PLAYLIST_OVERSCAN).min(total);
-    start..end.max(start)
+    start..end.max(start + 1)
 }
 
 #[cfg(test)]
