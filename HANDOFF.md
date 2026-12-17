@@ -17,7 +17,7 @@
 ## Поточний стан репозиторію
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- Останній перевірений HEAD перед цим handoff-only commit: `b30c065d4428bbc50d4215c77b351a39cfcb8c77`.
+- HEAD перед цим HANDOFF-only commit: `1d6a082111bbd972d1265194b1227f0820e3a70b`.
 - Останній кодовий commit: `f28c9a29326f3e8fa2212a9d01b77c3e8d2d565a`.
 - `src/main.rs`: `recursion_limit = "1024"`.
 - `src/ui/pages/home.rs` підключає `home_cache.rs`; кеш винесений у `src/ui/pages/home_cache.rs`.
@@ -51,12 +51,15 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 Після закриття кожного автоматично перевірюваного етапу переходь до наступної задачі. Якщо пункт потребує лише ручної перевірки користувача — познач його як pending-user-test і продовжуй із наступним пунктом.
 1. **Playlist virtualization — pending-user-test:** великий плейлист; прокрутка в обидва боки; відсутність стрибків/порожніх зон; дві колонки; позиція; вибір; сортування; пошук; pagination. Висота рядка/toolbar offset/overscan — виправляти лише за фактичним фідбеком.
 2. **Home cache — pending-user-test:** reuse між сторінками й перезапусками при віці <45 хв; Home/logo повторно на Home та F5 примусово оновлюють; свіжий кеш одразу, прострочений не миготить; persistence, timestamp, continuation, мережеві помилки, incognito, джерела стрічки; max persisted age 3 дні. Автоматичні Windows Build/Test пройшли.
-3. **Список мов (наступна активна задача):** російську мову показувати сірою, перекресленою, із замочком і disabled; не можна обрати мишею або клавіатурою. Інші мови доступні. Сортувати назви за українським алфавітом/правилами української локалі, а не англійським чи російським порядком. Спершу знайти актуальне місце побудови language selector і всі пов’язані тести/локалізації; не вгадувати структуру. Після змін — HANDOFF у тому самому commit та Windows Build/Test.
-4. **Quick Comments UX:** порожнє/напівпрозоре неактивне коло, зелене активне з білою галочкою й анімацією; саме коло перемикає; негайне оновлення; окрема disabled-кнопка надсилання для порожніх груп; меню не закривається при перемиканні; компактніші перемикачі.
+3. **Список мов — implementation verified:** на HEAD `1d6a082111bbd972d1265194b1227f0820e3a70b` перевірено `src/i18n.rs` і `src/ui/pages/settings.rs`: Russian не selectable, назва в каталозі перекреслена, елемент dropdown disabled/сірий/із lock і має guard у click handler; `set_app_language` відхиляє Russian; порядок опцій за українським алфавітом, є unit tests на порядок і блокування. Ці файли входили в Windows #182 Build+Test success. Не переписувати повторно без виявленого дефекту. UI вручну не перевірено.
+4. **Quick Comments UX (наступна активна задача):** порожнє/напівпрозоре неактивне коло, зелене активне з білою галочкою й анімацією; саме коло перемикає; негайне оновлення; окрема disabled-кнопка надсилання для порожніх груп; меню не закривається при перемиканні; компактніші перемикачі.
 5. **Player:** квадратна кнопка швидкості, hover-slider, wheel 0.1x–3x, центральний overlay; єдине значення для кнопки/slider/Settings; налаштування Fill Window/Auto Play; перевірити швидкість, субтитри, seeking, next video.
 6. **Top bar/sidebar:** незалежна видимість back/forward/refresh/plus/logo/search/YouTube URL/download/Settings; плавне компонування без порожніх слотів; persistence; Settings під Downloads.
 7. **Українська локалізація:** аудит Settings, описів, player, Quick Comments, панелей; перекласти залишкові англійські рядки; виправити Hide Shorts → «Приховати Shorts»; нові ключі додавати в усі локалі.
 8. **Packaging/branding:** перевірити Windows icons/logos у реальному installer, Package/Upload artifact із package=true, build version у «Про застосунок», статистику за потреби.
+
+## Журнал handoff
+- 17.12.2026: звірено language selector у `src/i18n.rs` та `src/ui/pages/settings.rs`; вимоги щодо заблокованої російської мови, lock/disabled/сірого вигляду, перекресленого написання, setter guard і українського сортування вже реалізовані й мають unit tests. Позначено як implementation verified; ручний UI test pending. Наступна активна задача — Quick Comments UX.
 
 ## Примітки для подальшої роботи
 - Не вигадувати механізм feedbackToken/feed_page.
