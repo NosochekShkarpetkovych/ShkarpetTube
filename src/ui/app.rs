@@ -548,6 +548,12 @@ impl MenuItem {
 #[derive(Clone)]
 pub enum MenuContent {
     Items(Vec<MenuItem>),
+    /// Quick Comments stays attached to its trigger as the page scrolls.
+    QuickComments {
+        items: Vec<MenuItem>,
+        scroll: Option<ScrollHandle>,
+        initial_scroll: Pixels,
+    },
     /// the video's right-click menu, drawn like youtube.com's player menu
     Player(Vec<MenuItem>),
     View(AnyView),
@@ -580,6 +586,28 @@ pub fn toggle_menu(pos: Point<Pixels>, items: Vec<MenuItem>, window: &mut Window
     } else {
         open_menu(pos, items, window, cx);
     }
+}
+
+/// Opens or closes Quick Comments by trigger identity, not pointer coordinates.
+/// The optional scroll handle keeps the popup at the trigger's viewport position.
+pub fn toggle_quick_comments_menu(
+    pos: Point<Pixels>,
+    items: Vec<MenuItem>,
+    scroll: Option<ScrollHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let already_open = cx.try_global::<OpenMenu>()
+        .and_then(|menu| menu.0.as_ref().map(|(_, content)| matches!(content, MenuContent::QuickComments { .. })))
+        .unwrap_or(false);
+    if already_open {
+        cx.set_global(OpenMenu(None));
+    } else {
+        let initial_scroll = scroll.as_ref().map(|handle| handle.offset().y).unwrap_or(px(0.));
+        cx.set_global(MenuWindow(Some(window.window_handle())));
+        cx.set_global(OpenMenu(Some((pos, MenuContent::QuickComments { items, scroll, initial_scroll }))));
+    }
+    cx.refresh_windows();
 }
 
 /// Opens the video's right-click menu, styled like youtube.com's player menu.
@@ -5413,7 +5441,17 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
     }
     let p = pal(cx);
     let max_h = (window.viewport_size().height - px(16.)).max(px(80.));
-    let (pos, content) = cx.global::<OpenMenu>().0.clone()?;
+    let (mut pos, content) = cx.global::<OpenMenu>().0.clone()?;
+    let content = match content {
+        MenuContent::QuickComments { items, scroll, initial_scroll } => {
+            if let Some(scroll) = scroll {
+                // ScrollHandle offsets are negative as content moves up the viewport.
+                pos.y += scroll.offset().y - initial_scroll;
+            }
+            MenuContent::Items(items)
+        }
+        other => other,
+    };
     if let MenuContent::Player(items) = content {
         return Some(player_menu(pos, items, max_h));
     }

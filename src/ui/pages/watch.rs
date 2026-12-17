@@ -5,7 +5,7 @@ use crate::api::services::{self, Votes};
 use crate::api::types::*;
 use crate::player::controller::{Player, PlayerEvent, player};
 use crate::store;
-use crate::ui::app::{Route, UiState, navigate, open_in_new_tab, open_menu, toggle_menu};
+use crate::ui::app::{Route, UiState, navigate, open_in_new_tab, open_menu, toggle_quick_comments_menu};
 use crate::ui::cards::*;
 use crate::ui::widgets::*;
 use crate::ui::*;
@@ -843,6 +843,7 @@ impl WatchPage {
             navigate(Route::Settings, window, app);
         }).divider(true));
         let quick_menu_items = quick_items.clone();
+        let quick_menu_scroll = self.scroll.clone();
         div()
             .flex()
             .flex_col()
@@ -984,7 +985,7 @@ impl WatchPage {
                                     .child(div().id("w-quick-comment-menu").flex().items_center().justify_center().h_full().px_3().rounded_r_full().cursor_pointer()
                                         .hover(move |st| st.bg(p.hover))
                                         .child(icon("chevron-down").size_4().text_color(p.text))
-                                        .on_click(move |ev, window, cx| toggle_menu(ev.position(), quick_menu_items.clone(), window, cx))),
+                                        .on_click(move |ev, window, cx| toggle_quick_comments_menu(ev.position(), quick_menu_items.clone(), Some(quick_menu_scroll.clone()), window, cx))),
                             )
                             .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |_, _, cx| {
                                 copy_to_clipboard(format!("https://youtu.be/{share_id}"), cx)

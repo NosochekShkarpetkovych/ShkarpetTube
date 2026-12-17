@@ -1337,7 +1337,7 @@ impl Render for ShortsPage {
                                 .child(div().id("sh-quick-comment-menu").flex().items_center().justify_center().h_full().px_2().rounded_r_full().cursor_pointer()
                                     .hover(move |st| st.bg(p.hover))
                                     .child(icon("chevron-down").size_4().text_color(p.text))
-                                    .on_click(move |ev, window, cx| crate::ui::app::toggle_menu(ev.position(), quick_menu_items.clone(), window, cx)))),
+                                    .on_click(move |ev, window, cx| crate::ui::app::toggle_quick_comments_menu(ev.position(), quick_menu_items.clone(), None, window, cx)))),
                     )
                     .child({
                         let n = self.meta.get(&v.id).and_then(|w| w.comment_count_text.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| t("Comments").into());
