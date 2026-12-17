@@ -149,6 +149,37 @@ impl PlaylistPage {
         }
     }
 
+    /// Take ownership of the next continuation token, rejecting loops and page-limit overflow.
+    fn take_continuation(&mut self) -> Option<String> {
+        if self.pages_loaded >= innertube::MAX_PLAYLIST_PAGES {
+            self.continuation = None;
+            return None;
+        }
+        let token = self.continuation.clone()?;
+        if token.is_empty() || !self.seen_continuations.insert(token.clone()) {
+            self.continuation = None;
+            return None;
+        }
+        self.pages_loaded += 1;
+        Some(token)
+    }
+
+    /// Store a valid next token, unless it would create a continuation loop.
+    fn advance_continuation(&mut self, next: Option<String>) {
+        self.continuation = if self.pages_loaded >= innertube::MAX_PLAYLIST_PAGES {
+            None
+        } else {
+            next.filter(|token| !token.is_empty() && !self.seen_continuations.contains(token))
+        };
+    }
+
+    /// Make a failed request retryable without consuming the page budget.
+    fn retry_continuation(&mut self, token: String) {
+        self.seen_continuations.remove(&token);
+        self.pages_loaded = self.pages_loaded.saturating_sub(1);
+        self.continuation = Some(token);
+    }
+
     /// Fetch exactly one continuation page. Further pages are requested only when
     /// the user approaches the end of the currently loaded list.
     fn start_loading_remaining(&mut self, cx: &mut Context<Self>) {
