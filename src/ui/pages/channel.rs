@@ -8,6 +8,9 @@ use crate::ui::widgets::*;
 use crate::ui::*;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 
+#[path = "channel_cache.rs"]
+mod channel_cache;
+
 pub struct ChannelPage {
     id: String,
     data: Load<ChannelPage0>,
@@ -62,12 +65,23 @@ impl ChannelPage {
             about_open: false,
             _sub: sub,
         };
-        s.load(cx);
+        s.load(cx, false);
         s
     }
 
-    fn load(&mut self, cx: &mut Context<Self>) {
+    fn load(&mut self, cx: &mut Context<Self>, force: bool) {
         let id = self.id.clone();
+        let settings = store::settings_snapshot();
+        if !force && let Some(cached) = channel_cache::load(&id, Some(crate::feed::VIDEOS_TAB), &settings.region, &settings.language) {
+            self.tab = cached.tabs.iter().position(|t| t.kind == "videos").unwrap_or(0);
+            self.tab_items = Load::Ready(cached.items);
+            self.continuation = cached.continuation;
+            self.sort_chips = cached.sort_chips;
+            crate::ui::app::remember_title(&cached.info.id, &cached.info.name);
+            self.data = Load::Ready(ChannelPage0 { info: cached.info, banner: cached.banner, tabs: cached.tabs });
+            cx.notify();
+            return;
+        }
         cx.spawn(async move |this, cx| {
             // Videos tab first (most useful), header comes with it
             let res = blocking(move || innertube::channel(&id, Some(crate::feed::VIDEOS_TAB))).await;
@@ -81,9 +95,13 @@ impl ChannelPage {
                             .filter(|t| !(store::settings_snapshot().hide_shorts && t.kind == "shorts"))
                             .collect();
                         this.tab = tabs.iter().position(|t| t.kind == "videos").unwrap_or(0);
-                        this.tab_items = Load::Ready(cp.page.items);
-                        this.continuation = cp.page.continuation;
-                        this.sort_chips = cp.sort_chips;
+                        this.tab_items = Load::Ready(cp.page.items.clone());
+                        this.continuation = cp.page.continuation.clone();
+                        this.sort_chips = cp.sort_chips.clone();
+                        channel_cache::save(
+                            &cp.info, cp.banner.as_deref(), &tabs, Some(crate::feed::VIDEOS_TAB),
+                            &cp.page.items, cp.page.continuation.as_deref(), &cp.sort_chips,
+                        );
                         crate::ui::app::remember_title(&cp.info.id, &cp.info.name);
                         if !crate::incognito::active() && store::is_subscribed(&cp.info.id) {
                             store::subscribe(&cp.info.id, &cp.info.name, cp.info.avatar.as_deref());
@@ -117,9 +135,16 @@ impl ChannelPage {
                 }
                 match res {
                     Ok(cp) => {
-                        this.tab_items = Load::Ready(cp.page.items);
-                        this.continuation = cp.page.continuation;
-                        this.sort_chips = cp.sort_chips;
+                        this.tab_items = Load::Ready(cp.page.items.clone());
+                        this.continuation = cp.page.continuation.clone();
+                        this.sort_chips = cp.sort_chips.clone();
+                        if let Some(data) = this.data.ready() {
+                            channel_cache::save(
+                                &data.info, data.banner.as_deref(), &data.tabs,
+                                data.tabs.get(this.tab).and_then(|tab| tab.params.as_deref()),
+                                &cp.page.items, cp.page.continuation.as_deref(), &cp.sort_chips,
+                            );
+                        }
                     }
                     Err(e) => this.tab_items = Load::Error(e.to_string()),
                 }
@@ -325,6 +350,15 @@ impl Render for ChannelPage {
                                     .gap_2()
                                     .pt_2()
                                     .child(subscribe_button("ch-sub".into(), &d.info, subscribed, cx))
+                                    .child(pill("ch-refresh", Some("refresh-cw"), t("Refresh"), cx).on_click(cx.listener(|this, _, _, cx| {
+                                        this.tab_items = Load::Loading;
+                                        this.data = Load::Loading;
+                                        this.continuation = None;
+                                        this.sort_chips.clear();
+                                        this.searching = None;
+                                        this.serial += 1;
+                                        this.load(cx, true);
+                                    })))
                                     .when_some(speed, |el, sp| el.child(pill("ch-speed", Some("gauge"), tf!("{0}x speed", sp), cx)))
                                     .child(pill("ch-more", Some("ellipsis"), "", cx).w_9().px_0().justify_center().on_click(move |ev, window, cx| {
                                         // the channel's menu, as on its cards, plus what only its page knows

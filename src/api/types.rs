@@ -166,7 +166,7 @@ pub struct CommentPage {
     pub(crate) account: Option<std::sync::Arc<()>>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ChannelTab {
     pub title: String,
     /// what the tab is, whatever language its title is in: the last part of its
@@ -189,7 +189,7 @@ pub struct ChannelPage {
     pub sort_chips: Vec<SortChip>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SortChip {
     pub title: String,
     pub token: String,
