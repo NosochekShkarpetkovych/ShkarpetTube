@@ -983,5 +983,14 @@
   "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Seguir reproduciendo en el minirreproductor después de salir de un video o cerrar su pestaña. Desactivado: detener la reproducción.",
   "No comments yet": "Aún no hay comentarios",
   "Your browser session expired, so videos you watch don't reach your YouTube history": "Tu sesión del navegador caducó, así que los videos que mires no llegan a tu historial de YouTube",
-  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube ya no acepta esta sesión del navegador, así que los videos que mires aquí no llegan a tu historial de YouTube. Vuelve a conectarla"
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube ya no acepta esta sesión del navegador, así que los videos que mires aquí no llegan a tu historial de YouTube. Vuelve a conectarla",
+  "Edit": "Editar",
+  "Edit comment": "Editar comentario",
+  "Save changes": "Guardar cambios",
+  "Comment updated": "Comentario actualizado",
+  "Couldn't update the comment": "No se pudo actualizar el comentario",
+  "Delete comment?": "¿Eliminar comentario?",
+  "This comment will be permanently deleted.": "Este comentario se eliminará permanentemente.",
+  "Comment deleted": "Comentario eliminado",
+  "Couldn't delete the comment": "No se pudo eliminar el comentario"
 }

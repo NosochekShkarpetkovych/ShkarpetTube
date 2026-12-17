@@ -983,5 +983,14 @@
   "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "動画ページを離れたりタブを閉じた後もミニプレーヤーで再生を続けます。オフ：再生を停止します。",
   "No comments yet": "まだコメントはありません",
   "Your browser session expired, so videos you watch don't reach your YouTube history": "ブラウザのセッションの有効期限が切れたため、視聴した動画が YouTube の履歴に記録されません",
-  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube がこのブラウザのセッションを受け付けなくなったため、ここで視聴した動画が YouTube の履歴に記録されません。もう一度接続してください"
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube がこのブラウザのセッションを受け付けなくなったため、ここで視聴した動画が YouTube の履歴に記録されません。もう一度接続してください",
+  "Edit": "編集",
+  "Edit comment": "コメントを編集",
+  "Save changes": "変更を保存",
+  "Comment updated": "コメントを更新しました",
+  "Couldn't update the comment": "コメントを更新できませんでした",
+  "Delete comment?": "コメントを削除しますか？",
+  "This comment will be permanently deleted.": "このコメントは完全に削除されます。",
+  "Comment deleted": "コメントを削除しました",
+  "Couldn't delete the comment": "コメントを削除できませんでした"
 }
