@@ -5458,6 +5458,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
     let body = match content {
         MenuContent::View(view) => view.into_any_element(),
         MenuContent::Player(_) => unreachable!(),
+        MenuContent::QuickComments { .. } => unreachable!(),
         MenuContent::Items(items) => div()
             .children(items.into_iter().enumerate().flat_map(|(i, it)| {
                 let mut elements = Vec::new();
