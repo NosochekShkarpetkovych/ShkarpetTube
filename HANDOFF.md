@@ -12,7 +12,7 @@
 
 ## Поточний стан
 - Гілка: `ChatGPT-RustTube`
-- HEAD: `ace472adba4f7d2b33f1ac7d2db4cddf0953d250` — `Keep playlist tail rows in virtualized window`.
+- HEAD: `2b12a65d2bbd5654e86d40704ecf08154539f4ba` — `Keep playlist tail rows in virtualized window`.
 - Windows workflow #140 (push) і #141 (pull_request): Success на цьому SHA.
 - Раніше #135/#136 підтвердили успішний Windows Build/Test для playlist paging.
 
@@ -43,5 +43,7 @@
 - StreamTube port не починати без прямого запиту.
 
 ## Журнал змін
-- Handoff додано до репозиторію; обов’язкове правило оновлення після кожної зміни файлів.
-- `src/i18n.rs` у коміті `ace472adba4f7d2b33f1ac7d2db4cddf0953d250`: список мов інтерфейсу впорядковано за українськими назвами; російську назву візуально перекреслено; додано `AppLanguage::is_selectable()` і тест на блокування/порядок. Windows CI для цього коміту ще очікується.
+- Handoff створено в репозиторії; правило оновлення після кожної зміни файлів зафіксовано.
+- `src/i18n.rs`: список мов інтерфейсу впорядковано за українськими назвами; російський пункт візуально перекреслено; додано `AppLanguage::is_selectable()` та тест порядку/доступності. Коміт: `ace472adba4f7d2b33f1ac7d2db4cddf0953d250`.
+- `src/ui/pages/settings.rs`: російський пункт став приглушеним і disabled, відображає замок; обробник і `set_app_language` відхиляють вибір; додано тест. Коміт: `2b12a65d2bbd5654e86d40704ecf08154539f4ba`.
+- Windows Build/Test для нових змін ще очікуються.
