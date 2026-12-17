@@ -449,6 +449,50 @@ impl ShortsPage {
         self.comments.as_ref()?.ready()?.account.as_ref().filter(|account| crate::api::web::is_current_session(account)).cloned()
     }
 
+    fn can_manage_comment(&self, comment: &Comment) -> bool {
+        let Some(account_name) = crate::api::web::account_name() else { return false };
+        self.comment_account().is_some() && comment.author == account_name
+    }
+
+    fn begin_edit_comment(&mut self, comment: &Comment, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_manage_comment(comment) { return; }
+        let Some(account) = self.comment_account() else { return };
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Edit comment")));
+        input.update(cx, |input, cx| input.set_value(comment.text.clone(), window, cx));
+        window.focus(&input.read(cx).focus_handle(cx), cx);
+        self.comment_draft = Some(CommentDraft {
+            parent: None,
+            params: String::new(),
+            account,
+            input,
+            sending: false,
+            quick_video: None,
+            edit_comment: Some(comment.id.clone()),
+        });
+        cx.notify();
+    }
+
+    fn delete_comment(&mut self, comment: Comment, cx: &mut Context<Self>) {
+        if !self.can_manage_comment(&comment) { return; }
+        let Some(account) = self.comment_account() else { return };
+        let comment_id = comment.id.clone();
+        let video_id = self.comments_for.clone();
+        let token = self.meta.get(&video_id).and_then(|meta| meta.comments_token.clone());
+        cx.spawn(async move |this, cx| {
+            let result = blocking(move || innertube::delete_comment(&account, &comment_id, &video_id)).await;
+            let _ = this.update(cx, |this, cx| {
+                if result.is_ok() && this.comments_for == video_id {
+                    this.replies.clear();
+                    if let Some(token) = token { this.load_comment_page(token, false, cx); }
+                    toast(cx, t("Comment deleted"));
+                } else if result.is_err() {
+                    toast(cx, t("Couldn't delete the comment"));
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
     fn compose_comment(&mut self, parent: Option<String>, params: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(account) = self.comment_account() else { return };
         if self.comment_draft.as_ref().is_some_and(|draft| draft.sending) {
@@ -457,7 +501,7 @@ impl ShortsPage {
         let hint = t(if parent.is_some() { "Write a reply" } else { "Write a comment" });
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         window.focus(&input.read(cx).focus_handle(cx), cx);
-        self.comment_draft = Some(CommentDraft { parent, params, account, input, sending: false, quick_video: None });
+        self.comment_draft = Some(CommentDraft { parent, params, account, input, sending: false, quick_video: None, edit_comment: None });
         cx.notify();
     }
 
@@ -471,6 +515,9 @@ impl ShortsPage {
             return;
         }
         let quick_video = draft.quick_video.clone();
+        let edit_id = draft.edit_comment.clone();
+        let editing = edit_id.is_some();
+        let video_id = self.comments_for.clone();
         if let Some(id) = quick_video.as_deref() {
             if crate::quickcomment::load().already_commented(id) {
                 toast(cx, t("A Quick Comment was already posted on this video"));
@@ -491,7 +538,13 @@ impl ShortsPage {
         cx.spawn(async move |this, cx| {
             let reply = parent.is_some();
             let result = blocking(move || {
-                if reply { innertube::post_reply(&account, &params, &text) } else { innertube::post_comment(&account, &params, &text) }
+                if let Some(comment_id) = edit_id {
+                    innertube::edit_comment(&account, &comment_id, &video_id, &text)
+                } else if reply {
+                    innertube::post_reply(&account, &params, &text)
+                } else {
+                    innertube::post_comment(&account, &params, &text)
+                }
             })
             .await;
             if let Some(id) = quick_video.as_deref() {
@@ -523,13 +576,13 @@ impl ShortsPage {
                                 }
                             }
                         }
-                        toast(cx, t(if parent.is_some() { "Reply posted" } else { "Comment posted" }));
+                        toast(cx, t(if editing { "Comment updated" } else if parent.is_some() { "Reply posted" } else { "Comment posted" }));
                     }
                     Err(_) => {
                         if let Some(draft) = this.comment_draft.as_mut() {
                             draft.sending = false;
                         }
-                        toast(cx, t("Couldn't post the comment"));
+                        toast(cx, t(if editing { "Couldn't update the comment" } else { "Couldn't post the comment" }));
                     }
                 }
                 cx.notify();
@@ -570,7 +623,9 @@ impl ShortsPage {
 
     /// The box for writing a comment (`parent` None) or a reply to `parent`, while one is open.
     fn comment_editor(&self, parent: Option<&str>, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let draft = self.comment_draft.as_ref().filter(|draft| draft.parent.as_deref() == parent)?;
+        let draft = self.comment_draft.as_ref().filter(|draft| {
+            draft.edit_comment.as_deref().map(|id| parent == Some(id)).unwrap_or(draft.parent.as_deref() == parent)
+        })?;
         if !crate::api::web::is_current_session(&draft.account) {
             return None;
         }
@@ -585,9 +640,9 @@ impl ShortsPage {
                         .flex()
                         .justify_end()
                         .gap_2()
-                        .child(pill("sh-comment-quick", Some("message-square"), "Комент", cx).h_9().px_3().text_sm().when(!draft.sending, |button| {
+                        .when(draft.edit_comment.is_none(), |d| d.child(pill("sh-comment-quick", Some("message-square"), "Комент", cx).h_9().px_3().text_sm().when(!draft.sending, |button| {
                             button.on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx)))
-                        }))
+                        })))
                         .child(pill("sh-comment-cancel", None, "Cancel", cx).when(!draft.sending, |button| {
                             button.on_click(cx.listener(|this, _, _, cx| {
                                 this.comment_draft = None;
@@ -595,7 +650,7 @@ impl ShortsPage {
                             }))
                         }))
                         .child(
-                            pill("sh-comment-submit", Some("send"), if draft.sending { "Sending…" } else if parent.is_some() { "Reply" } else { "Post comment" }, cx)
+                            pill("sh-comment-submit", Some("send"), if draft.sending { "Sending…" } else if draft.edit_comment.is_some() { "Save changes" } else if parent.is_some() { "Reply" } else { "Post comment" }, cx)
                                 .when(!draft.sending, |button| button.on_click(cx.listener(|this, _, _, cx| this.submit_comment(cx)))),
                         ),
                 )
@@ -704,7 +759,32 @@ impl ShortsPage {
                             .gap_2()
                             .text_xs()
                             .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(c.author.clone()))
-                            .child(div().text_color(p.text2).child(c.published.clone())),
+                            .child(div().text_color(p.text2).child(c.published.clone()))
+                            .when(self.can_manage_comment(c), |d| {
+                                let edit_page = cx.entity().downgrade();
+                                let delete_page = edit_page.clone();
+                                let edit = c.clone();
+                                let delete = c.clone();
+                                let items = vec![
+                                    crate::ui::app::MenuItem::new("pencil", t("Edit"), move |window, app| {
+                                        let _ = edit_page.update(app, |this, cx| this.begin_edit_comment(&edit, window, cx));
+                                    }),
+                                    crate::ui::app::MenuItem::new("trash-2", t("Delete"), move |window, app| {
+                                        let page = delete_page.clone();
+                                        crate::ui::app::confirm("Delete comment?", "This comment will be permanently deleted.", "Delete", window, app, move |_, app| {
+                                            let _ = page.update(app, |this, cx| this.delete_comment(delete.clone(), cx));
+                                        });
+                                    }),
+                                ];
+                                d.child(div()
+                                    .id(SharedString::from(format!("sh-comment-actions-{}", c.id)))
+                                    .size(px(28.))
+                                    .flex().items_center().justify_center()
+                                    .rounded_full().cursor_pointer()
+                                    .hover(move |s| s.bg(p.hover))
+                                    .child(icon("ellipsis").size_4().text_color(p.text2))
+                                    .on_click(move |ev, window, app| crate::ui::app::open_menu(ev.position(), items.clone(), window, app)))
+                            }),
                     )
                     .child(div().text_sm().text_color(p.text).child(comment_body(format!("sct-{}", c.id), c, cx)))
                     .child(

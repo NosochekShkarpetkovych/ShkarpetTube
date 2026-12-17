@@ -1543,6 +1543,63 @@ pub(crate) fn react_to_comment(account: &std::sync::Arc<()>, actions: &[String])
     Ok(())
 }
 
+fn comment_pb_varint(out: &mut Vec<u8>, mut value: u64) {
+    while value >= 0x80 {
+        out.push((value as u8) | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8);
+}
+
+fn comment_pb_string(out: &mut Vec<u8>, field: u8, value: &str) {
+    comment_pb_varint(out, ((field as u64) << 3) | 2);
+    comment_pb_varint(out, value.len() as u64);
+    out.extend_from_slice(value.as_bytes());
+}
+
+fn update_comment_params(comment_id: &str, video_id: &str) -> String {
+    use base64::Engine;
+    let mut bytes = Vec::new();
+    comment_pb_string(&mut bytes, 1, comment_id);
+    comment_pb_string(&mut bytes, 4, video_id);
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+fn delete_comment_action(comment_id: &str, video_id: &str) -> String {
+    use base64::Engine;
+    let mut bytes = Vec::new();
+    comment_pb_varint(&mut bytes, 1 << 3);
+    comment_pb_varint(&mut bytes, 6);
+    comment_pb_varint(&mut bytes, 2 << 3);
+    comment_pb_varint(&mut bytes, 2);
+    comment_pb_string(&mut bytes, 3, comment_id);
+    comment_pb_string(&mut bytes, 5, video_id);
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+pub(crate) fn edit_comment(account: &std::sync::Arc<()>, comment_id: &str, video_id: &str, text: &str) -> Result<()> {
+    let text = text.trim();
+    anyhow::ensure!(!text.is_empty(), "Enter a comment first");
+    let response = super::web::web_call_for_session(
+        account,
+        "comment/update_comment",
+        json!({ "updateCommentParams": update_comment_params(comment_id, video_id), "commentText": text }),
+    )?;
+    anyhow::ensure!(response.get("error").is_none(), "YouTube refused to update the comment");
+    Ok(())
+}
+
+pub(crate) fn delete_comment(account: &std::sync::Arc<()>, comment_id: &str, video_id: &str) -> Result<()> {
+    let action = delete_comment_action(comment_id, video_id);
+    let response = super::web::web_call_for_session(
+        account,
+        "comment/perform_comment_action",
+        json!({ "actions": [action] }),
+    )?;
+    anyhow::ensure!(response.get("error").is_none(), "YouTube refused to delete the comment");
+    Ok(())
+}
+
 /// What a comment's reply box posts with: the reply button's `createReplyParams` (the
 /// Reply button never showed while only `createCommentParams` was looked for).
 fn reply_params(node: &Value) -> Option<String> {
