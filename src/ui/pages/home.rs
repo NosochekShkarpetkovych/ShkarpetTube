@@ -67,6 +67,10 @@ fn cache_age_is_valid(at: i64, now: i64) -> bool {
     (0..=HOME_CACHE_MAX_AGE_SECS).contains(&age)
 }
 
+fn cache_is_fresh(at: i64, now: i64) -> bool {
+    cache_age_is_valid(at, now) && now.saturating_sub(at) <= HOME_CACHE_FRESH_SECS
+}
+
 /// Only a fresh feed is displayed. Expired data is never flashed while a refresh runs.
 fn cached_home() -> Option<CachedHome> {
     if crate::incognito::active() {
@@ -76,8 +80,7 @@ fn cached_home() -> Option<CachedHome> {
     let now = crate::api::json::now();
     if cache.version != CACHE_VERSION
         || cache.source != feed_source()
-        || !cache_age_is_valid(cache.at, now)
-        || now - cache.at > HOME_CACHE_FRESH_SECS
+        || !cache_is_fresh(cache.at, now)
         || cache.items.is_empty()
     {
         return None;
@@ -314,7 +317,6 @@ impl HomePage {
                 return;
             }
         }
-        let shown_at = std::time::Instant::now();
         cx.spawn(async move |this, cx| {
             let res = blocking(move || -> anyhow::Result<(Vec<Item>, Option<String>)> {
                 if chip == 0 && crate::api::web::connected() {
@@ -540,8 +542,9 @@ mod home_cache_tests {
     fn home_cache_freshness_is_45_minutes_and_max_age_is_three_days() {
         let now = 1_800_000_000;
         assert!(cache_age_is_valid(now, now));
-        assert!(cache_age_is_valid(now - HOME_CACHE_FRESH_SECS, now));
-        assert!(!cache_age_is_valid(now - HOME_CACHE_FRESH_SECS - 1, now));
+        assert!(cache_is_fresh(now, now));
+        assert!(cache_is_fresh(now - HOME_CACHE_FRESH_SECS, now));
+        assert!(!cache_is_fresh(now - HOME_CACHE_FRESH_SECS - 1, now));
         assert!(cache_age_is_valid(now - HOME_CACHE_MAX_AGE_SECS, now));
         assert!(!cache_age_is_valid(now - HOME_CACHE_MAX_AGE_SECS - 1, now));
         assert!(!cache_age_is_valid(now + 1, now));
