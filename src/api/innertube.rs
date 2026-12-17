@@ -2353,5 +2353,24 @@ mod channel_tab_tests {
             assert!(kinds.iter().any(|(_, kind)| kind == k), "no {k} tab in {kinds:?}");
         }
     }
+    
+    #[test]
+    fn update_comment_params_encode_comment_and_video_ids() {
+        use base64::Engine;
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(super::update_comment_params("c1", "v1"))
+            .unwrap();
+        assert_eq!(decoded, vec![0x0a, 2, b'c', b'1', 0x22, 2, b'v', b'1']);
+    }
+
+    #[test]
+    fn delete_comment_action_encodes_action_and_ids() {
+        use base64::Engine;
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(super::delete_comment_action("c1", "v1"))
+            .unwrap();
+        assert_eq!(decoded, vec![0x08, 6, 0x10, 2, 0x1a, 2, b'c', b'1', 0x2a, 2, b'v', b'1']);
+    }
+
 }
 

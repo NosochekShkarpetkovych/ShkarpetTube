@@ -451,7 +451,7 @@ impl ShortsPage {
 
     fn can_manage_comment(&self, comment: &Comment) -> bool {
         let Some(account_name) = crate::api::web::account_name() else { return false };
-        self.comment_account().is_some() && comment.author == account_name
+        self.comment_account().is_some() && comment.author.trim().eq_ignore_ascii_case(account_name.trim())
     }
 
     fn begin_edit_comment(&mut self, comment: &Comment, window: &mut Window, cx: &mut Context<Self>) {
@@ -772,6 +772,7 @@ impl ShortsPage {
                                     }),
                                     crate::ui::app::MenuItem::new("trash-2", t("Delete"), move |window, app| {
                                         let page = delete_page.clone();
+                                        let delete = delete.clone();
                                         crate::ui::app::confirm("Delete comment?", "This comment will be permanently deleted.", "Delete", window, app, move |_, app| {
                                             let _ = page.update(app, |this, cx| this.delete_comment(delete.clone(), cx));
                                         });
