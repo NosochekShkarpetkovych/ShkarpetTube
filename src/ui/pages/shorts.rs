@@ -1160,20 +1160,23 @@ impl Render for ShortsPage {
         for group in crate::quickcomment::load().groups {
             let group_id = group.id.clone();
             let label = crate::quickcomment::Data::label(&group);
-            let active = group.enabled;
+            let has_comments = group.enabled && group.comments.iter().any(|c| c.enabled && !c.text.trim().is_empty());
             let toggle_id = group_id.clone();
-            let mut item = crate::ui::app::MenuItem::new(if active { "check-circle" } else { "circle" }, label, move |_, app| {
-                let result = crate::quickcomment::update(|data| data.set_enabled(&toggle_id, !active));
+            let mut item = crate::ui::app::MenuItem::new("circle", label, move |_, app| {
+                let result = crate::quickcomment::update(|data| {
+                    let active = data.groups.iter().find(|g| g.id == toggle_id).is_some_and(|g| g.enabled);
+                    data.set_enabled(&toggle_id, !active)
+                });
                 if result.is_err() { toast(app, t("At least one group must stay active")); }
                 app.refresh_windows();
-            }).checked(active).keep_open(true);
-            if active && group.comments.iter().any(|c| c.enabled && !c.text.trim().is_empty()) {
-                let send_id = group_id.clone();
-                let page = quick_page.clone();
-                item = item.trailing_action("send", move |window, app| {
+            }).quick_group(group_id.clone()).keep_open(true);
+            let send_id = group_id;
+            let page = quick_page.clone();
+            item = item.trailing_action(if has_comments { "send" } else { "ban" }, move |window, app| {
+                if has_comments {
                     let _ = page.update(app, |this, cx| this.quick_comment_action(Some(send_id.clone()), window, cx));
-                });
-            }
+                }
+            }).trailing_action_disabled(!has_comments);
             quick_items.push(item);
         }
         quick_items.push(crate::ui::app::MenuItem::new("settings", t("Comment settings…"), |window, app| {
@@ -1334,7 +1337,7 @@ impl Render for ShortsPage {
                                 .child(div().id("sh-quick-comment-menu").flex().items_center().justify_center().h_full().px_2().rounded_r_full().cursor_pointer()
                                     .hover(move |st| st.bg(p.hover))
                                     .child(icon("chevron-down").size_4().text_color(p.text))
-                                    .on_click(move |ev, window, cx| crate::ui::app::open_menu(ev.position(), quick_menu_items.clone(), window, cx)))),
+                                    .on_click(move |ev, window, cx| crate::ui::app::toggle_menu(ev.position(), quick_menu_items.clone(), window, cx)))),
                     )
                     .child({
                         let n = self.meta.get(&v.id).and_then(|w| w.comment_count_text.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| t("Comments").into());

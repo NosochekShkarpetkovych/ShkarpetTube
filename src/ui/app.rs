@@ -492,6 +492,10 @@ pub struct MenuItem {
     pub checked: Option<bool>,
     /// an optional compact action button at the end of the same row
     pub trailing_action: Option<(&'static str, Arc<dyn Fn(&mut Window, &mut App)>)>,
+    /// the trailing action is visible but unavailable (for example, an empty comment group)
+    pub trailing_action_disabled: bool,
+    /// a group row whose live enabled state is rendered as a circular indicator
+    pub quick_group: Option<String>,
     /// keep the menu open after activating this row
     pub keep_open: bool,
     /// a line above this item separates menu groups
@@ -502,7 +506,7 @@ pub struct MenuItem {
 
 impl MenuItem {
     pub fn new(icon: &'static str, label: impl Into<SharedString>, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        Self { icon, label: label.into(), action: Arc::new(f), checked: None, trailing_action: None, keep_open: false, divider: false, submenu: false }
+        Self { icon, label: label.into(), action: Arc::new(f), checked: None, trailing_action: None, trailing_action_disabled: false, quick_group: None, keep_open: false, divider: false, submenu: false }
     }
 
     pub fn submenu(mut self) -> Self {
@@ -517,6 +521,16 @@ impl MenuItem {
 
     pub fn trailing_action(mut self, icon: &'static str, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.trailing_action = Some((icon, Arc::new(f)));
+        self
+    }
+
+    pub fn trailing_action_disabled(mut self, on: bool) -> Self {
+        self.trailing_action_disabled = on;
+        self
+    }
+
+    pub fn quick_group(mut self, id: impl Into<String>) -> Self {
+        self.quick_group = Some(id.into());
         self
     }
 
@@ -553,6 +567,19 @@ pub fn open_menu(pos: Point<Pixels>, items: Vec<MenuItem>, window: &mut Window, 
     cx.set_global(MenuWindow(Some(window.window_handle())));
     cx.set_global(OpenMenu(Some((pos, MenuContent::Items(items)))));
     cx.refresh_windows();
+}
+
+/// Opens a menu, or closes it when the same trigger is clicked again.
+pub fn toggle_menu(pos: Point<Pixels>, items: Vec<MenuItem>, window: &mut Window, cx: &mut App) {
+    let already_open = cx.try_global::<OpenMenu>()
+        .and_then(|menu| menu.0.as_ref().map(|(open_pos, _)| open_pos == &pos))
+        .unwrap_or(false);
+    if already_open {
+        cx.set_global(OpenMenu(None));
+        cx.refresh_windows();
+    } else {
+        open_menu(pos, items, window, cx);
+    }
 }
 
 /// Opens the video's right-click menu, styled like youtube.com's player menu.
@@ -5401,8 +5428,29 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                 }
                 let act = it.action.clone();
                 let trailing = it.trailing_action.clone();
+                let trailing_disabled = it.trailing_action_disabled;
+                let quick_group = it.quick_group.clone();
+                let group_enabled = quick_group.as_ref().and_then(|id| {
+                    crate::quickcomment::load().groups.into_iter().find(|group| &group.id == id).map(|group| group.enabled)
+                });
                 let checked = it.checked;
                 let keep_open = it.keep_open;
+                let leading: AnyElement = if let Some(group_id) = quick_group {
+                    let enabled = group_enabled.unwrap_or(false);
+                    let mark: AnyElement = if enabled { icon("check").size_3().text_color(white()).into_any_element() } else { div().size(px(7.)).into_any_element() };
+                    div().size(px(19.)).rounded_full().flex().items_center().justify_center()
+                        .border_1()
+                        .border_color(if enabled { hsla(0.36, 0.72, 0.42, 1.) } else { p.text3 })
+                        .bg(if enabled { hsla(0.36, 0.72, 0.42, 1.) } else { hsla(0., 0., 0., 0.) })
+                        .child(mark)
+                        .with_animation(
+                            SharedString::from(format!("quick-group-indicator-{group_id}")),
+                            Animation::new(std::time::Duration::from_millis(180)).with_easing(ease_out_quint()),
+                            |d, t| d.opacity(0.35 + 0.65 * t),
+                        ).into_any_element()
+                } else {
+                    icon(it.icon).size_5().text_color(if checked == Some(true) { hsla(0.36, 0.72, 0.42, 1.) } else { p.text }).into_any_element()
+                };
                 elements.push(
                     div()
                         .id(SharedString::from(format!("mi-{i}")))
@@ -5415,20 +5463,25 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                         .text_sm()
                         .text_color(p.text)
                         .hover(move |s| s.bg(p.hover))
-                        .child(icon(it.icon).size_5().text_color(if checked == Some(true) { hsla(0.36, 0.72, 0.42, 1.) } else { p.text }))
+                        .child(leading)
                         .child(div().flex_1().child(it.label.clone()))
-                        .when_some(checked, |d, on| d.child(menu_checkbox(on)))
+                        .when_some(checked.filter(|_| it.quick_group.is_none()), |d, on| d.child(menu_checkbox(on)))
                         .when_some(trailing, |d, (trailing_icon, trailing_action)| {
-                            d.child(div().id(SharedString::from(format!("mi-trailing-{i}")))
+                            let button = div().id(SharedString::from(format!("mi-trailing-{i}")))
                                 .flex().items_center().justify_center().size(px(30.)).rounded_md()
-                                .hover(|s| s.bg(p.pressed()))
-                                .child(icon(trailing_icon).size_4().text_color(p.text))
-                                .on_click(move |_, window, cx| {
-                                    cx.stop_propagation();
-                                    cx.set_global(OpenMenu(None));
-                                    trailing_action(window, cx);
-                                    cx.refresh_windows();
-                                }))
+                                .child(icon(trailing_icon).size_4().text_color(if trailing_disabled { p.text3 } else { p.text }));
+                            let button = if trailing_disabled {
+                                button.opacity(0.4)
+                            } else {
+                                button.hover(|s| s.bg(p.pressed()))
+                                    .on_click(move |_, window, cx| {
+                                        cx.stop_propagation();
+                                        cx.set_global(OpenMenu(None));
+                                        trailing_action(window, cx);
+                                        cx.refresh_windows();
+                                    })
+                            };
+                            d.child(button)
                         })
                         .when(it.submenu, |d| d.child(icon("chevron-right").size_4().text_color(p.text2)))
                         .on_click(move |_, window, cx| {
