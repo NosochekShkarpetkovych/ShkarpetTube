@@ -2008,12 +2008,15 @@ mod app_language_tests {
     }
 
     #[test]
-    fn youtube_and_caption_languages_follow_unless_chosen_separately() {
+    fn youtube_and_caption_languages_follow_selectable_interface_languages() {
         let mut s = Settings::default();
-        set_app_language(&mut s, AppLanguage::Russian);
-        assert_eq!((s.language.as_str(), s.captions_lang.as_str()), ("ru", "ru"));
 
-        // captions set to something else on purpose stay as they are
+        // Russian is blocked for the interface and must not alter either language setting.
+        set_app_language(&mut s, AppLanguage::Russian);
+        assert_ne!(s.app_language, AppLanguage::Russian);
+        assert_eq!((s.language.as_str(), s.captions_lang.as_str()), ("en", "en"));
+
+        // A separately chosen captions language remains unchanged.
         s.captions_lang = "ja".into();
         set_app_language(&mut s, AppLanguage::German);
         assert_eq!((s.language.as_str(), s.captions_lang.as_str()), ("de", "ja"));
