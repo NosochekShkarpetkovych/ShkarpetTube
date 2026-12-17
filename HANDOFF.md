@@ -1,6 +1,6 @@
 # ShkarpetTube — актуальний handoff
 
-Оновлено: 17.12.2026
+Оновлено: 18.12.2026
 
 ## Головна інструкція для будь-якого наступного ШІ/сесії
 Цей файл є єдиним повним джерелом робочих інструкцій і стану проєкту. Користувач майже ніколи не надаватиме додаткового контексту: самостійно відновлюй роботу за цим файлом, історією Git/CI та кодом. Не проси повторити вже записану інформацію й не чекай окремої команди на кожен наступний логічний крок. Після завершення перевірки однієї задачі переходь до наступної незаблокованої задачі зі списку.
@@ -136,3 +136,31 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Branding/release: перевірити Windows icons/logos в реальному packaged installer, Package та Upload artifact на workflow з package enabled; динамічна версія About; повторно перевірити video stats за наявності проблем.
 - Playlist virtualization: потрібна ручна перевірка великого плейлиста.
 - Home cache: потрібна ручна перевірка cache/navigation/restart/F5; не вважати повністю завершеним лише на підставі CI.
+
+
+## Актуальний стан і аудит кешування (18.12.2026)
+
+### CI та HEAD
+- Windows workflow #192, run ID `50167974701`, перевірив кодовий SHA `5971db949bb83e87190785d8098350f524750c97`: Build success, Test success. Package та Upload artifact — skipped, отже installer/artifact не перевірені.
+- Після нього HANDOFF-only commit `bea7775e53dc7494317bee104093d821843d1034` оновив контекст. Поточний HEAD перед цим записом: `bea7775e53dc7494317bee104093d821843d1034`.
+- Quick Comments: реалізація з commit `5971db9` пройшла Windows Build/Test. Ручна UI-перевірка залишається за користувачем; не заявляти її виконаною.
+
+### Аудит кешування сторінок — результати
+- Навігаційна історія AppView зберігає поточні сторінки як AnyView у back/forward history, тому повернення назад може відновити їхній стан у межах поточного сеансу. Це не persistent cache. Повторний перехід на той самий маршрут викликає build_page_with_home_refresh і створює нову сторінку.
+- Home має окремий persistent cache у `src/ui/pages/home_cache.rs`: ключ `home_cache`, джерело web/account/local, freshness 45 хв, max age 3 дні, continuation, incognito bypass.
+- Subscriptions: `src/store.rs` має SQLite `feed_cache` по channel_id із JSON та fetched_at; `src/feed.rs` збирає кешовані записи та оновлює їх. `FeedPage::new` спершу читає кеш, але запускає refresh, якщо активний акаунт підписаний (кожне створення сторінки) або локальний кеш старший за 30 хв/відсутній. Є явна кнопка Refresh. Account feed і continuation живуть лише в AccountFeed у пам'яті сторінки; після створення нового FeedPage втрачаються. SQLite feed_cache не має fingerprint джерела RSS/Innertube, include Shorts/live, region/language чи account identity; отже перед розширенням використання треба виправити ключ/метадані, щоб не показувати несумісні дані. Profile filter — окремий runtime filter.
+- Channel: `ChannelPage::new` заново завантажує channel header і Videos tab. Перемикання tab, sort, channel search і continuation виконують нові запити; окремого persistent cache немає. Потенційні ключі мають включати channel id, tab/sort/search, region/language і відповідний continuation.
+- Playlist: remote playlist завантажується при створенні сторінки; continuation та вже завантажені VideoItem зберігаються тільки в об'єкті сторінки. Local playlists уже читаються з SQLite і не потребують мережевого кешу. Watch Later/private account playlists вимагають account isolation.
+- Search: `SearchPage::new/load` повторює запит для query + SearchFilter; результати й continuation зберігаються лише в екземплярі сторінки. Ключ має включати нормалізований query, усі поля SearchFilter, region/language; короткий TTL, оскільки результати швидко змінюються.
+- Library: local playlists/history читаються з SQLite; YouTube playlists у `LibraryPage::new` повторно завантажуються через `auth::my_playlists`, без окремого persistent cache. Cache має бути ізольований за стабільним account key.
+- History: вже є окремий глобальний `AccountHistory`, що ізольований за Account::key(), coalesces pending requests і має мінімальний інтервал оновлення; не дублювати його загальним кешем сторінок.
+- Shorts/Watch: мають активні playback, comments, related continuation та account-bound actions. Не кешувати механічно разом із звичайними browse pages; потрібен окремий аудит кожного підресурсу та session binding.
+
+### Наступний підетап — Subscriptions cache design
+- Перш ніж змінювати код, перевірити стабільний account key API, механізм перемикання акаунтів, інвалідацію при sync_subscriptions/unsubscribe/profile changes і всі feed settings.
+- Розділити account subscriptions feed від local per-channel feed. Для account feed використовувати стабільний account key (не Arc pointer/session token) як namespace та перевіряти активний акаунт після async response. Зберігати snapshot + continuation разом.
+- Для local feed cache додати version/config fingerprint: feed_source (RSS/Innertube), include Shorts/live та інші параметри, що змінюють payload; врахувати region/language лише якщо вони реально впливають на конкретний fetch path. Не показувати кеш, якщо fingerprint не збігається.
+- Визначити явну freshness/max-age policy, залишити явну кнопку Refresh і не запускати автоматичне оновлення при простому повторному відкритті, якщо є придатний кеш. Визначити поведінку stale cache та помилок мережі.
+- Profile/channel filter має застосовуватися поверх snapshot, не створюючи витоку даних між профілями/акаунтами. Subscription mutations/sync та зміни feed settings мають інвалідовувати або змінювати fingerprint.
+- Реалізовувати тільки Subscriptions як першу сторінку; tests на cache key, freshness, config invalidation, account isolation, continuation і incognito. Потім Windows Build/Test. Інші сторінки не змінювати в тому самому етапі.
+- Поточний аудит — read-only; код не змінювався. Наступна дія: завершити дизайн Subscriptions і реалізувати його одним невеликим перевірюваним підетапом із HANDOFF у тому самому commit.
