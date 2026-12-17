@@ -47,38 +47,58 @@ fn feed_source() -> &'static str {
     }
 }
 
-/// Bumped when the cached items change shape (a new field, a different reading of a
-/// tile), so a feed cached by an older version is not shown.
-const CACHE_VERSION: i64 = 2;
+/// Bumped when the cached items or continuation format changes.
+const CACHE_VERSION: i64 = 3;
+const HOME_CACHE_FRESH_SECS: i64 = 45 * 60;
+const HOME_CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 3600;
 
-/// The home feed from the last session, shown at once when the app starts while
-/// the new one loads. Kept for three days.
-fn cached_home() -> Option<Vec<Item>> {
+#[derive(serde::Serialize, serde::Deserialize)]
+struct CachedHome {
+    version: i64,
+    source: String,
+    at: i64,
+    items: Vec<Item>,
+    #[serde(default)]
+    continuation: Option<String>,
+}
+
+fn cache_age_is_valid(at: i64, now: i64) -> bool {
+    let age = now.saturating_sub(at);
+    (0..=HOME_CACHE_MAX_AGE_SECS).contains(&age)
+}
+
+/// Only a fresh feed is displayed. Expired data is never flashed while a refresh runs.
+fn cached_home() -> Option<CachedHome> {
     if crate::incognito::active() {
         return None;
     }
-    let v: serde_json::Value = serde_json::from_str(&store::kv_get("home_cache")?).ok()?;
-    if v.get("version").and_then(serde_json::Value::as_i64) != Some(CACHE_VERSION)
-        || v.get("source")?.as_str()? != feed_source()
-        || crate::api::json::now() - v.get("at")?.as_i64()? > 3 * 24 * 3600
+    let cache: CachedHome = serde_json::from_str(&store::kv_get("home_cache")?).ok()?;
+    let now = crate::api::json::now();
+    if cache.version != CACHE_VERSION
+        || cache.source != feed_source()
+        || !cache_age_is_valid(cache.at, now)
+        || now - cache.at > HOME_CACHE_FRESH_SECS
+        || cache.items.is_empty()
     {
         return None;
     }
-    let items: Vec<Item> = serde_json::from_value(v.get("items")?.clone()).ok()?;
-    (!items.is_empty()).then_some(items)
+    Some(cache)
 }
 
-fn save_home(items: &[Item]) {
-    if crate::incognito::active() {
+fn save_home(items: &[Item], continuation: Option<&str>) {
+    if crate::incognito::active() || items.is_empty() {
         return;
     }
-    let v = serde_json::json!({
-        "version": CACHE_VERSION,
-        "source": feed_source(),
-        "at": crate::api::json::now(),
-        "items": items.iter().take(60).collect::<Vec<_>>(),
-    });
-    store::kv_set("home_cache", &v.to_string());
+    let cache = CachedHome {
+        version: CACHE_VERSION,
+        source: feed_source().to_string(),
+        at: crate::api::json::now(),
+        items: items.to_vec(),
+        continuation: continuation.map(str::to_string),
+    };
+    if let Ok(value) = serde_json::to_string(&cache) {
+        store::kv_set("home_cache", &value);
+    }
 }
 
 /// The "Recently uploaded" chip (after All and the Explore categories).
@@ -146,9 +166,6 @@ fn recently_uploaded() -> anyhow::Result<Vec<Item>> {
         })
         .collect())
 }
-
-/// Only the first home load of a session starts from the cache.
-static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub struct HomePage {
     chip: usize,
@@ -248,7 +265,7 @@ fn render_feed_row(row: &FeedRow, items: &[Item], card_width: Pixels, cx: &mut A
 }
 
 impl HomePage {
-    pub fn new(chip: usize, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(chip: usize, force_refresh: bool, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut s = Self {
             chip,
             items: Load::Loading,
@@ -266,11 +283,15 @@ impl HomePage {
                 }
             }),
         };
-        s.load(cx);
+        s.load_with_force(force_refresh, cx);
         s
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
+        self.load_with_force(false, cx);
+    }
+
+    fn load_with_force(&mut self, force_refresh: bool, cx: &mut Context<Self>) {
         self.items = Load::Loading;
         self.continuation = None;
         self.loading_more = false;
@@ -284,12 +305,13 @@ impl HomePage {
             cx.notify();
             return;
         }
-        // at startup, show the last feed right away instead of a spinner
-        let mut from_cache = false;
-        if chip == 0 && !crate::incognito::active() && !STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            if let Some(items) = cached_home() {
-                self.items = Load::Ready(Arc::new(items));
-                from_cache = true;
+        // Reuse a fresh disk cache across navigation and restarts. Explicit refreshes bypass it.
+        if chip == 0 && !force_refresh {
+            if let Some(cache) = cached_home() {
+                self.items = Load::Ready(Arc::new(cache.items));
+                self.continuation = cache.continuation;
+                cx.notify();
+                return;
             }
         }
         let shown_at = std::time::Instant::now();
@@ -409,17 +431,10 @@ impl HomePage {
                 match res {
                     Ok((items, cont)) => {
                         if chip == 0 && !items.is_empty() {
-                            save_home(&items);
+                            save_home(&items, cont.as_deref());
                         }
-                        // the cached feed stays if the user is already scrolling through it,
-                        // or has been looking at it for a while: a slow fetch must not swap the
-                        // videos under the pointer (the new feed is saved for the next start)
-                        let scrolled = this.scroll.scroll_px_offset_for_scrollbar().y < px(-40.);
-                        let settled = shown_at.elapsed() > std::time::Duration::from_secs(8);
-                        if !(from_cache && (scrolled || settled)) {
-                            this.items = Load::Ready(Arc::new(items));
-                            this.continuation = cont;
-                        }
+                        this.items = Load::Ready(Arc::new(items));
+                        this.continuation = cont;
                     }
                     Err(_) if from_cache => {}
                     Err(e) => this.items = Load::Error(e.to_string()),
@@ -470,6 +485,11 @@ impl HomePage {
                         Arc::make_mut(items).extend(p.items);
                     }
                     this.continuation = p.continuation;
+                    if this.chip == 0 {
+                        if let Some(items) = this.items.ready() {
+                            save_home(items, this.continuation.as_deref());
+                        }
+                    }
                 } else {
                     this.continuation = None;
                 }
@@ -509,6 +529,22 @@ impl HomePage {
             cx.notify(entity);
         });
         true
+    }
+}
+
+#[cfg(test)]
+mod home_cache_tests {
+    use super::*;
+
+    #[test]
+    fn home_cache_freshness_is_45_minutes_and_max_age_is_three_days() {
+        let now = 1_800_000_000;
+        assert!(cache_age_is_valid(now, now));
+        assert!(cache_age_is_valid(now - HOME_CACHE_FRESH_SECS, now));
+        assert!(!cache_age_is_valid(now - HOME_CACHE_FRESH_SECS - 1, now));
+        assert!(cache_age_is_valid(now - HOME_CACHE_MAX_AGE_SECS, now));
+        assert!(!cache_age_is_valid(now - HOME_CACHE_MAX_AGE_SECS - 1, now));
+        assert!(!cache_age_is_valid(now + 1, now));
     }
 }
 
