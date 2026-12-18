@@ -19,6 +19,7 @@
 - Останній перевірений code HEAD перед RAM/image-cache зміною: `d909d2690debece727cab66e007fa72bea86e579` (попередній HANDOFF sync); у цьому ж коміті оновлюється і цей файл.
 - PR #2: відкритий Draft, base `main`, не злитий. Поточний branch/PR HEAD потрібно повторно перевіряти перед кожною новою правкою. `main` не змінювати.
 - Останні перевірені Windows runs: #274 і #275 — Build/Test SUCCESS (попередня перевірка); #276, run `50351121256`, — Build SUCCESS, Test SUCCESS; #277, run `50351619354`, — Build SUCCESS, Test SUCCESS. Для #276/#277 Package та Upload Artifact SKIPPED.
+- Поточні Windows runs: #280 (`50355104477`, для `da67b23`) і #281 (`50356437881`, для `64ceabb`) ще не завершені. #280: job in_progress; Build in_progress; Test pending. #281: job in_progress; Build pending; Test pending. Не робити висновок до завершення Build і Test.
 - Workflow `.github/workflows/windows.yml` має `workflow_dispatch` input `package` (boolean, default `false`). Звичайний PR CI не перевіряє створення інсталятора/ZIP.
 - Windows packaging та фактичний installer/portable ZIP досі **не перевірені**. Build/Test green не дорівнює package green.
 - Не аналізувати й не використовувати Linux CI як критерій роботи: його повністю ігнорувати, не виправляти, не запускати вручну й не змінювати Linux workflow.
@@ -110,7 +111,7 @@
 
 ## Поточна контрольна точка (18.12.2026)
 - Звірено PR #2 і його live HEAD, а також точні Windows job steps для #276 та #277: обидва містять успішні Build і Test; Package та Upload Artifact мають статус skipped.
-- Зміни після попередньої контрольної точки `989836f5e390f07e29ed14751c3e90b3d234a334`: `src/updater.rs` отримав bounded download/cleanup та fail-closed перевірку SHA-256; HANDOFF містить відповідні записи. Поточний code HEAD — `fe5d57bdd2122930ec8437ab50bfb7f85185877f`.
+- Після updater hardening `src/updater.rs` отримав bounded download/cleanup та fail-closed перевірку SHA-256. У RAM-аудиті `src/ui/image_cache.rs` обмежено HTTP queue (8 workers + 64 очікують), cache entries (жорсткий максимум 256 з LRU-витісненням), додано retry cooldown і off-screen trimming. Поточний code HEAD — `64ceabbb8840b10c4dd07ead3bb80b647a872516`; Windows #280/#281 Build/Test очікуються.
 - Після кожної наступної правки коду, конфігурації або документації оновлювати цей файл у тому самому коміті. Image-cache hard-cap/LRU follow-up та його handoff-запис додані разом.
 
 - 18.12.2026: RAM follow-up — кеш зображень тепер синхронно витісняє найдавніший LRU-запис перед новою вставкою, тому кількість записів фізично не може перевищити 256 під час швидкого гортання. Додано regression-тест пріоритету старих сторінок і найстарішого запису поточної сторінки. Windows Build/Test для цього коміту очікуються окремо.
