@@ -303,3 +303,8 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - PlaylistPage tracks resident entry indices. Normal scroll renders hydrate only newly entering rows and evict only rows leaving the previous window instead of scanning/reassigning every metadata entry on each render. It rebuilds the index map only after removals/reordering.
 - Remote cache reads are disabled if the authenticated account changes while a page remains open; the page switches away from the old account's backing namespace rather than reading data from a stale account context.
 - Added batch-key prefix-isolation test. Windows Build/Test for the resulting HEAD are required; no manual UI test has been performed.
+
+
+## Playlist fallback rows remain rehydratable (18.12.2026)
+- A missing or blocked backing read no longer stores a metadata-only fallback as if it were a full resident VideoItem. The fallback is now constructed temporarily for rendering/bulk queue use; the resident slot stays empty, allowing a later normal-mode/account-restored render to rehydrate the original full model.
+- The Incognito/unavailable-cache path records only indices that truly have full resident models. Previously evicted remote entries remain nonresident without any persistent cache read/write; visible fallback cards remain present rather than collapsing their spacer slots.

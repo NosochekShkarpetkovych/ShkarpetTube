@@ -329,10 +329,10 @@ impl PlaylistPage {
             Source::Local(id) => store::playlist_item(*id, &entry.id),
             Source::Remote(id) => namespace.and_then(|ns| store::playlist_remote_video_get(ns, id, &entry.id)),
         };
-        entry.resident = Some(restored.map(|mut video| {
+        if let Some(mut video) = restored {
             video.feedback_token = entry.feedback_token.clone();
-            video
-        }).unwrap_or_else(|| entry.fallback_video()));
+            entry.resident = Some(video);
+        }
     }
 
     /// Bulk actions use one backing query and a temporary queue; the page stays window-bounded.
@@ -387,7 +387,9 @@ impl PlaylistPage {
                 for entry in entries.iter_mut() {
                     Self::load_entry(entry, &source, None);
                 }
-                next_resident_indices = (0..entries.len()).collect();
+                next_resident_indices = entries.iter().enumerate()
+                    .filter_map(|(index, entry)| entry.resident.is_some().then_some(index))
+                    .collect();
             } else {
                 for index in previous.difference(&wanted) {
                     if let Some(entry) = entries.get_mut(*index) {
@@ -820,7 +822,17 @@ impl Render for PlaylistPage {
                     col = col.child(div().h(px(PLAYLIST_ROW_HEIGHT * range.start as f32)));
                 }
                 for i in shown.iter().copied().take(range.end).skip(range.start) {
-                    let Some(v)=self.videos.ready().and_then(|v|v.get(i)).and_then(|e|e.resident.as_ref()) else {continue};
+                    let Some(entry) = self.videos.ready().and_then(|entries| entries.get(i)) else { continue };
+                    // A cache miss still renders a lightweight metadata-backed row. The
+                    // fallback is temporary, not marked resident, so a later normal-mode
+                    // render can restore the real full model from its backing store.
+                    let fallback;
+                    let v = if let Some(video) = entry.resident.as_ref() {
+                        video
+                    } else {
+                        fallback = entry.fallback_video();
+                        &fallback
+                    };
                     let extra = if editable {
                         let (page, rid) = (cx.entity().downgrade(), v.id.clone());
                         let label = if in_watch_later { "Remove from Watch later" } else { "Remove from playlist" };
