@@ -7,11 +7,12 @@ use crate::ui::widgets::*;
 use crate::ui::*;
 use gpui_kit::component::input::{Input, InputState};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 
 #[derive(Clone, Default)]
 struct FeedSnapshot {
-    videos: Arc<[VideoItem]>,
+    videos: Arc<[FeedVideoMetadata]>,
     updated_at: Option<i64>,
 }
 
@@ -24,7 +25,7 @@ struct AccountFeed {
     continuation: Option<String>,
 }
 
-const ACCOUNT_FEED_CACHE_VERSION: u8 = 2;
+const ACCOUNT_FEED_CACHE_VERSION: u8 = 3;
 const ACCOUNT_FEED_CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 3600;
 
 #[derive(serde::Deserialize)]
@@ -43,7 +44,7 @@ struct CachedAccountFeed {
     region: String,
     language: String,
     updated_at: i64,
-    videos: Vec<VideoItem>,
+    videos: Vec<FeedVideoMetadata>,
     continuation: Option<String>,
 }
 
@@ -91,10 +92,6 @@ fn load_account_feed(account_key: u64, session: Arc<()>) -> Option<AccountFeed> 
     ) {
         return None;
     }
-    cache.videos = crate::feed::bounded_feed(cache.videos);
-    if cache.videos.len() >= crate::feed::MAX_FEED_ITEMS {
-        cache.continuation = None;
-    }
     Some(AccountFeed {
         session,
         account_key,
@@ -109,8 +106,8 @@ fn load_account_feed(account_key: u64, session: Arc<()>) -> Option<AccountFeed> 
 }
 
 fn persist_account_feed(feed: &AccountFeed) {
-    let videos = crate::feed::bounded_feed(feed.snapshot.videos.to_vec());
-    let continuation = (videos.len() < crate::feed::MAX_FEED_ITEMS).then(|| feed.continuation.clone()).flatten();
+    let videos = feed.snapshot.videos.to_vec();
+    let continuation = feed.continuation.clone();
     let cache = CachedAccountFeed {
         version: ACCOUNT_FEED_CACHE_VERSION,
         account_key: feed.account_key,
@@ -139,6 +136,7 @@ pub struct FeedPage {
     progress: Arc<(AtomicUsize, AtomicUsize)>,
     scroll: ListState,
     rows: Arc<Vec<SubscriptionRow>>,
+    resident_cache: Arc<parking_lot::Mutex<store::FeedVideoResidentCache>>,
     row_width: Pixels,
     loading_older: bool,
 }
@@ -153,6 +151,7 @@ impl FeedPage {
             progress: Arc::new((AtomicUsize::new(0), AtomicUsize::new(0))),
             scroll: ListState::new(0, ListAlignment::Top, px(200.)),
             rows: Arc::new(Vec::new()),
+            resident_cache: Arc::new(parking_lot::Mutex::new(store::FeedVideoResidentCache::default())),
             row_width: px(0.),
             loading_older: false,
         };
@@ -175,6 +174,7 @@ impl FeedPage {
 
     fn load_cached(&mut self) {
         if crate::incognito::active() {
+            self.resident_cache.lock().clear();
             self.account_feed = None;
             self.feed = FeedSnapshot::default();
             return;
@@ -203,7 +203,7 @@ impl FeedPage {
             }
         }
         let f = self.filter();
-        let (videos, updated_at) = crate::feed::cached_feed(f.as_deref());
+        let (videos, updated_at) = crate::feed::cached_feed_metadata(f.as_deref());
         self.feed = FeedSnapshot { videos: videos.into(), updated_at };
     }
 
@@ -218,6 +218,7 @@ impl FeedPage {
                 || feed.language != settings.language
         });
         if stale {
+            self.resident_cache.lock().clear();
             self.account_feed = None;
             if self.profile.is_none() {
                 self.load_cached();
@@ -230,6 +231,7 @@ impl FeedPage {
             return;
         }
         self.clear_stale_account_feed();
+        self.resident_cache.lock().clear();
         self.profile = profile;
         self.load_cached();
         if profile.is_none() && self.account_feed.is_none() && crate::api::auth::signed_in() {
@@ -248,10 +250,8 @@ impl FeedPage {
         language: String,
         continuation: Option<String>,
     ) {
-        let videos = crate::feed::bounded_feed(snapshot.videos.to_vec());
-        let capped = videos.len() >= crate::feed::MAX_FEED_ITEMS;
-        let snapshot = FeedSnapshot { videos: videos.into(), updated_at: snapshot.updated_at };
-        let continuation = if capped { None } else { continuation };
+        self.resident_cache.lock().clear();
+        let snapshot = FeedSnapshot { videos: snapshot.videos, updated_at: snapshot.updated_at };
         if let (Some(session), Some(account_key)) = (session, account_key) {
             self.account_feed = Some(AccountFeed {
                 session,
@@ -303,22 +303,24 @@ impl FeedPage {
         })
         .detach();
         cx.spawn(async move |this, cx| {
+            let account_namespace = account_key.map(|key| store::feed_account_namespace(key, &region, &language));
             let (videos, failed, from_account, continuation) = blocking(move || {
-                // signed in: the account's own subscriptions feed, one request instead of one per channel
+                // Signed in: persist full models to SQLite and send compact metadata to the UI.
                 if account {
-                    if let Ok((v, continuation)) = crate::api::auth::subscriptions_videos(4) {
-                        if !v.is_empty() || continuation.is_some() {
-                            // it isn't in date order, and the day headings repeat
-                            // ("Yesterday", "This week", "Yesterday") unless it is
-                            let v = crate::feed::bounded_feed(v);
-                            let continuation = (v.len() < crate::feed::MAX_FEED_ITEMS).then_some(continuation).flatten();
-                            return (v, 0, true, continuation);
+                    if let Ok((mut full_videos, continuation)) = crate::api::auth::subscriptions_videos(4) {
+                        if !full_videos.is_empty() || continuation.is_some() {
+                            crate::feed::sort_feed(&mut full_videos);
+                            if let Some(namespace) = account_namespace.as_deref() {
+                                let _ = store::feed_video_cache_put(namespace, &full_videos);
+                            }
+                            let metadata = full_videos.iter().map(FeedVideoMetadata::from_video).collect();
+                            return (metadata, 0, true, continuation);
                         }
                     }
                 }
-                let (videos, failed) = crate::feed::refresh(filter, move |d, t| {
-                    prog.0.store(d, Ordering::SeqCst);
-                    prog.1.store(t, Ordering::SeqCst);
+                let (videos, failed) = crate::feed::refresh_metadata(filter, move |done, total| {
+                    prog.0.store(done, Ordering::SeqCst);
+                    prog.1.store(total, Ordering::SeqCst);
                 });
                 (videos, failed, false, None)
             })
@@ -389,16 +391,21 @@ impl FeedPage {
                 }) else { return };
                 match result {
                     Ok(page) => {
-                        let mut videos = feed.snapshot.videos.to_vec();
-                        let mut seen: std::collections::HashSet<_> = videos.iter().map(|v| v.id.clone()).collect();
-                        videos.extend(page.items.into_iter().filter_map(|item| match item {
-                            Item::Video(v) if seen.insert(v.id.clone()) => Some(v),
+                        let next_continuation = page.continuation;
+                        let full_videos: Vec<VideoItem> = page.items.into_iter().filter_map(|item| match item {
+                            Item::Video(video) => Some(video),
                             _ => None,
-                        }));
-                        let videos = crate::feed::bounded_feed(videos);
-                        let capped = videos.len() >= crate::feed::MAX_FEED_ITEMS;
-                        feed.snapshot.videos = videos.into();
-                        feed.continuation = if capped { None } else { page.continuation.filter(|next| next != &token) };
+                        }).collect();
+                        let namespace = store::feed_account_namespace(feed.account_key, &feed.region, &feed.language);
+                        let _ = store::feed_video_cache_put(&namespace, &full_videos);
+                        let mut metadata = feed.snapshot.videos.to_vec();
+                        let mut seen: std::collections::HashSet<_> = metadata.iter().map(|video| video.id.clone()).collect();
+                        metadata.extend(full_videos.iter()
+                            .filter(|video| seen.insert(video.id.clone()))
+                            .map(FeedVideoMetadata::from_video));
+                        crate::feed::sort_feed_metadata(&mut metadata);
+                        feed.snapshot.videos = metadata.into();
+                        feed.continuation = next_continuation.filter(|next| next != &token);
                         persist_account_feed(feed);
                         if this.profile.is_none() {
                             this.feed = feed.snapshot.clone();
@@ -440,6 +447,7 @@ impl FeedPage {
 impl Render for FeedPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if crate::incognito::active() {
+            self.resident_cache.lock().clear();
             return incognito_state("Subscriptions are hidden while Incognito is on.", cx).into_any_element();
         }
         self.clear_stale_account_feed();
@@ -512,7 +520,7 @@ impl Render for FeedPage {
             );
         let videos = self.feed.videos.clone();
         let filtered = videos.iter().enumerate()
-            .filter(|(_, v)| !store::is_filtered(v, &s))
+            .filter(|(_, v)| !store::is_filtered_metadata(v, &s))
             .filter(|(_, v)| !(s.hide_watched_in_feed && is_watched(&v.id, cx)))
             .filter(|(_, v)| match kind {
                 Kind::All => true,
@@ -524,6 +532,12 @@ impl Render for FeedPage {
         self.update_rows(rows, card_w, window, cx);
 
         let rows = self.rows.clone();
+        let resident_cache = self.resident_cache.clone();
+        let account_namespace = if self.profile.is_none() {
+            self.account_feed.as_ref().map(|feed| store::feed_account_namespace(feed.account_key, &feed.region, &feed.language))
+        } else {
+            None
+        };
         let body = if rows.is_empty() {
             if self.refreshing {
                 spinner(cx).into_any_element()
@@ -551,10 +565,16 @@ impl Render for FeedPage {
                     SubscriptionRow::Heading(label) => div().pb_4().pt_2().child(section_title(t(label), cx)).into_any_element(),
                     SubscriptionRow::Videos(indices) => {
                         let cards = indices.iter().map(|&index| {
+                            let metadata = &videos[index];
+                            let channel_namespace = metadata.channel_id.as_deref().map(store::feed_channel_namespace);
+                            let namespace = account_namespace.as_deref().map(str::to_owned).or(channel_namespace);
+                            let restored = namespace.as_deref()
+                                .and_then(|namespace| resident_cache.lock().get(namespace, &metadata.id));
+                            let video = restored.unwrap_or_else(|| Arc::new(metadata.clone().into_video()));
                             if kind == Kind::Shorts {
-                                shorts_card(&videos[index], card_w, cx)
+                                shorts_card(&video, card_w, cx)
                             } else {
-                                video_card(&videos[index], card_w, true, cx)
+                                video_card(&video, card_w, true, cx)
                             }
                         }).collect();
                         grid(cards, width).flex_nowrap().pb(grid_row_gap()).into_any_element()
@@ -579,7 +599,7 @@ impl Render for FeedPage {
 }
 
 fn subscription_rows<'a>(
-    videos: impl Iterator<Item = (usize, &'a VideoItem)>,
+    videos: impl Iterator<Item = (usize, &'a FeedVideoMetadata)>,
     columns: usize,
     grouped: bool,
     now: i64,
@@ -615,7 +635,7 @@ mod feed_selection_tests {
 
     fn feed(id: &str) -> FeedSnapshot {
         FeedSnapshot {
-            videos: vec![VideoItem { id: id.to_string(), ..Default::default() }].into(),
+            videos: vec![FeedVideoMetadata { id: id.to_string(), ..Default::default() }].into(),
             updated_at: Some(1),
         }
     }
@@ -630,6 +650,7 @@ mod feed_selection_tests {
             progress: Arc::new((AtomicUsize::new(0), AtomicUsize::new(0))),
             scroll: ListState::new(0, ListAlignment::Top, px(200.)),
             rows: Arc::new(Vec::new()),
+            resident_cache: Arc::new(parking_lot::Mutex::new(store::FeedVideoResidentCache::default())),
             row_width: px(0.),
             loading_older: false,
         };
@@ -649,17 +670,17 @@ mod feed_selection_tests {
     }
 
     #[::core::prelude::v1::test]
-    fn account_feed_snapshot_uses_the_shared_memory_bound() {
-        let videos = (0..crate::feed::MAX_FEED_ITEMS + 20)
-            .map(|index| VideoItem {
+    fn account_feed_metadata_keeps_rows_past_the_stage_one_full_model_cap() {
+        let metadata: Vec<_> = (0..crate::feed::MAX_FEED_ITEMS + 20)
+            .map(|index| FeedVideoMetadata {
                 id: format!("account-{index}"),
                 published_ts: Some(index as i64),
                 ..Default::default()
             })
             .collect();
-        let bounded = crate::feed::bounded_feed(videos);
-        assert_eq!(bounded.len(), crate::feed::MAX_FEED_ITEMS);
-        assert_eq!(bounded.first().and_then(|video| video.published_ts), Some((crate::feed::MAX_FEED_ITEMS + 19) as i64));
+        let snapshot = FeedSnapshot { videos: metadata.into(), updated_at: Some(1) };
+        assert_eq!(snapshot.videos.len(), crate::feed::MAX_FEED_ITEMS + 20);
+        assert_eq!(snapshot.videos.first().and_then(|video| video.published_ts), Some(0));
     }
 
     #[::core::prelude::v1::test]
@@ -670,7 +691,7 @@ mod feed_selection_tests {
             region: "US".into(),
             language: "en".into(),
             updated_at: 1_800_000_000,
-            videos: vec![VideoItem { id: "video".into(), ..Default::default() }],
+            videos: vec![FeedVideoMetadata { id: "video".into(), ..Default::default() }],
             continuation: Some("cursor".into()),
         };
         assert!(cached_account_feed_is_valid(&cache, 7, "US", "en", 1_800_000_001));
@@ -683,7 +704,7 @@ mod feed_selection_tests {
 
     #[::core::prelude::v1::test]
     fn older_feed_stays_virtualized_by_rows_in_both_layouts() {
-        let videos: Vec<_> = (0..400).map(|i| VideoItem {
+        let videos: Vec<_> = (0..400).map(|i| FeedVideoMetadata {
             id: format!("video-{i}"),
             published_ts: Some(-(i as i64) * 3600),
             ..Default::default()

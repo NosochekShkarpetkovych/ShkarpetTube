@@ -1,5 +1,5 @@
 //! Persistent storage: settings (JSON) + SQLite for subscriptions, history, playlists, caches.
-use crate::api::types::VideoItem;
+use crate::api::types::{FeedVideoMetadata, VideoItem};
 use crate::i18n::AppLanguage;
 use anyhow::Result;
 use parking_lot::{Mutex, RwLock};
@@ -922,6 +922,32 @@ pub fn set_profile_channel(profile_id: i64, channel_id: &str, member: bool) {
 }
 
 // ───────────────────────── feed cache ─────────────────────────
+
+pub fn feed_channel_namespace(channel_id: &str) -> String {
+    format!("channel:{channel_id}")
+}
+
+pub fn feed_account_namespace(account_key: u64, region: &str, language: &str) -> String {
+    format!("account:{account_key}:{region}:{language}")
+}
+
+/// Reads the existing per-channel JSON as compact metadata, ignoring full-model-only fields.
+pub fn feed_cache_get_metadata(channel_id: &str) -> Option<(Vec<FeedVideoMetadata>, i64)> {
+    let conn = db().lock();
+    conn.query_row(
+        "SELECT json, fetched_at FROM feed_cache WHERE channel_id=?1",
+        [channel_id],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .and_then(|(json, fetched_at)| {
+        serde_json::from_str::<Vec<FeedVideoMetadata>>(&json)
+            .ok()
+            .map(|videos| (videos, fetched_at))
+    })
+}
 
 pub fn feed_cache_get(channel_id: &str) -> Option<(Vec<VideoItem>, i64)> {
     let conn = db().lock();
@@ -2193,6 +2219,26 @@ pub fn is_filtered(v: &VideoItem, s: &Settings) -> bool {
     if !s.blocked_keywords.is_empty() {
         let t = v.title.to_lowercase();
         if s.blocked_keywords.iter().any(|k| !k.trim().is_empty() && t.contains(&k.trim().to_lowercase())) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Returns true if compact feed metadata should be hidden by filtering settings.
+pub fn is_filtered_metadata(video: &FeedVideoMetadata, settings: &Settings) -> bool {
+    if settings.hide_shorts && video.is_short { return true; }
+    if settings.hide_live && video.is_live { return true; }
+    if settings.hide_upcoming && video.is_upcoming { return true; }
+    if settings.hide_members_only && video.is_members_only { return true; }
+    if settings.hidden_videos.iter().any(|(id, _)| id == &video.id) { return true; }
+    if video.channel_id.as_deref().is_some_and(|id| is_blocked_channel(id, settings)) { return true; }
+    if settings.hide_russian && (crate::stopru::has_ru_letters(&video.title) || crate::stopru::has_ru_letters(&video.channel_name)) {
+        return true;
+    }
+    if !settings.blocked_keywords.is_empty() {
+        let title = video.title.to_lowercase();
+        if settings.blocked_keywords.iter().any(|keyword| !keyword.trim().is_empty() && title.contains(&keyword.trim().to_lowercase())) {
             return true;
         }
     }
