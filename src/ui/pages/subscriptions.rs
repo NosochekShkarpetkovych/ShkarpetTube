@@ -71,7 +71,7 @@ fn load_account_feed(account_key: u64, session: Arc<()>) -> Option<AccountFeed> 
     let settings = store::settings_snapshot();
     let key = format!("subscriptions_account_feed_{account_key}");
     let raw = store::kv_get(&key)?;
-    // Reject v1 snapshots before deserializing their potentially unbounded Vec<VideoItem>.
+    // Reject pre-v3 snapshots before reading their old full-model Vec.
     let header: CachedAccountFeedHeader = serde_json::from_str(&raw).ok()?;
     let age = crate::api::json::now().saturating_sub(header.updated_at);
     if header.version != ACCOUNT_FEED_CACHE_VERSION

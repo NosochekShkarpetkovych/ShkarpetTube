@@ -932,6 +932,10 @@ pub fn feed_account_namespace(account_key: u64, region: &str, language: &str) ->
 }
 
 /// Reads the existing per-channel JSON as compact metadata, ignoring full-model-only fields.
+fn feed_cache_metadata_from_json(json: &str) -> Option<Vec<FeedVideoMetadata>> {
+    serde_json::from_str::<Vec<FeedVideoMetadata>>(json).ok()
+}
+
 pub fn feed_cache_get_metadata(channel_id: &str) -> Option<(Vec<FeedVideoMetadata>, i64)> {
     let conn = db().lock();
     conn.query_row(
@@ -943,9 +947,7 @@ pub fn feed_cache_get_metadata(channel_id: &str) -> Option<(Vec<FeedVideoMetadat
     .ok()
     .flatten()
     .and_then(|(json, fetched_at)| {
-        serde_json::from_str::<Vec<FeedVideoMetadata>>(&json)
-            .ok()
-            .map(|videos| (videos, fetched_at))
+        feed_cache_metadata_from_json(&json).map(|videos| (videos, fetched_at))
     })
 }
 
@@ -1104,20 +1106,15 @@ pub struct FeedVideoResidentCache {
 }
 
 impl FeedVideoResidentCache {
-    pub fn get(&mut self, namespace: &str, video_id: &str) -> Option<Arc<VideoItem>> {
-        if crate::incognito::active() {
-            self.clear();
-            return None;
-        }
+    fn remember(&mut self, namespace: &str, video_id: &str, video: Arc<VideoItem>) -> Arc<VideoItem> {
         let key = (namespace.to_owned(), video_id.to_owned());
-        if let Some(video) = self.entries.get(&key).cloned() {
+        if let Some(existing) = self.entries.get(&key).cloned() {
             if let Some(index) = self.order.iter().position(|entry| entry == &key) {
                 self.order.remove(index);
             }
             self.order.push_back(key);
-            return Some(video);
+            return existing;
         }
-        let video = Arc::new(feed_video_cache_get(namespace, video_id)?);
         self.entries.insert(key.clone(), video.clone());
         self.order.push_back(key);
         while self.entries.len() > FEED_VIDEO_MEMORY_CAPACITY {
@@ -1127,7 +1124,19 @@ impl FeedVideoResidentCache {
                 break;
             }
         }
-        Some(video)
+        video
+    }
+
+    pub fn get(&mut self, namespace: &str, video_id: &str) -> Option<Arc<VideoItem>> {
+        if crate::incognito::active() {
+            self.clear();
+            return None;
+        }
+        if let Some(video) = self.entries.get(&(namespace.to_owned(), video_id.to_owned())).cloned() {
+            return Some(self.remember(namespace, video_id, video));
+        }
+        let video = Arc::new(feed_video_cache_get(namespace, video_id)?);
+        Some(self.remember(namespace, video_id, video))
     }
 
     pub fn clear(&mut self) {
@@ -2580,8 +2589,9 @@ mod topbar_visibility_settings_tests {
 #[cfg(test)]
 mod feed_video_cache_tests {
     use super::{
-        feed_video_cache_get_on, feed_video_cache_prune_on, feed_video_cache_put_on,
-        FEED_VIDEO_CACHE_MAX_AGE_SECS,
+        feed_cache_metadata_from_json, feed_video_cache_get_on, feed_video_cache_prune_on,
+        feed_video_cache_put_on, FeedVideoResidentCache, FEED_VIDEO_CACHE_MAX_AGE_SECS,
+        FEED_VIDEO_MEMORY_CAPACITY,
     };
     use crate::api::types::VideoItem;
     use rusqlite::Connection;
@@ -2637,6 +2647,34 @@ mod feed_video_cache_tests {
         assert!(feed_video_cache_get_on(&conn, "channel:one", "old", 1000 + FEED_VIDEO_CACHE_MAX_AGE_SECS + 1).is_none());
         assert!(feed_video_cache_put_on(&mut conn, "channel:one", &[video("future", "Future")], 9000));
         assert!(feed_video_cache_get_on(&conn, "channel:one", "future", 8999).is_none());
+    }
+
+    #[test]
+    fn old_channel_json_deserializes_to_compact_metadata_only() {
+        let json = r#"[{"id":"video","title":"Title","channel_name":"Channel","thumbnail":"thumb","description_snippet":"large description","duration_secs":42}]"#;
+        let metadata = feed_cache_metadata_from_json(json).unwrap();
+        assert_eq!(metadata.len(), 1);
+        assert_eq!(metadata[0].title, "Title");
+        let compact = serde_json::to_string(&metadata).unwrap();
+        assert!(!compact.contains("large description"));
+    }
+
+    #[test]
+    fn resident_lru_never_exceeds_capacity_and_refreshes_recency() {
+        let mut cache = FeedVideoResidentCache::default();
+        for index in 0..FEED_VIDEO_MEMORY_CAPACITY {
+            let id = format!("video-{index}");
+            cache.remember("channel:test", &id, Arc::new(VideoItem { id, ..Default::default() }));
+        }
+        assert_eq!(cache.len(), FEED_VIDEO_MEMORY_CAPACITY);
+
+        let oldest = cache.entries[&("channel:test".into(), "video-0".into())].clone();
+        cache.remember("channel:test", "video-0", oldest);
+        cache.remember("channel:test", "video-new", Arc::new(VideoItem { id: "video-new".into(), ..Default::default() }));
+
+        assert_eq!(cache.len(), FEED_VIDEO_MEMORY_CAPACITY);
+        assert!(cache.entries.contains_key(&("channel:test".into(), "video-0".into())));
+        assert!(!cache.entries.contains_key(&("channel:test".into(), "video-1".into())));
     }
 
     #[test]
