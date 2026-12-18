@@ -16,10 +16,10 @@
 
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- Останній перевірений code HEAD перед RAM/image-cache зміною: `d909d2690debece727cab66e007fa72bea86e579` (попередній HANDOFF sync); у цьому ж коміті оновлюється і цей файл.
+- Поточний code HEAD: `0511d99980f99103e5e87932759d6d6b69be56fa` (`fix(memory): bound image decode peak allocations`). PR #2 залишається Draft; цей HEAD ще проходить Windows CI.
 - PR #2: відкритий Draft, base `main`, не злитий. Поточний branch/PR HEAD потрібно повторно перевіряти перед кожною новою правкою. `main` не змінювати.
-- Останні перевірені Windows runs: #274 і #275 — Build/Test SUCCESS (попередня перевірка); #276, run `50351121256`, — Build SUCCESS, Test SUCCESS; #277, run `50351619354`, — Build SUCCESS, Test SUCCESS. Для #276/#277 Package та Upload Artifact SKIPPED.
-- Поточні Windows runs: #280 (`50355104477`, для `da67b23`) і #281 (`50356437881`, для `64ceabb`) ще не завершені. #280: job in_progress; Build in_progress; Test pending. #281: job in_progress; Build pending; Test pending. Не робити висновок до завершення Build і Test.
+- Останні перевірені Windows runs: #280 (`50355104477`, commit `da67b23`) — Build SUCCESS, Test SUCCESS; Package/Upload Artifact SKIPPED. Раніше #276 (`50351121256`) і #277 (`50351619354`) також Build/Test SUCCESS; Package/Upload Artifact SKIPPED.
+- Поточні Windows runs: #281 (`50356437881`): Build in_progress, Test pending; #283 (`50357322989`): Build in_progress, Test pending. #280 (`50355104477`) повністю SUCCESS Build/Test. Не робити висновок про #281/#283 до завершення обох кроків.
 - Workflow `.github/workflows/windows.yml` має `workflow_dispatch` input `package` (boolean, default `false`). Звичайний PR CI не перевіряє створення інсталятора/ZIP.
 - Windows packaging та фактичний installer/portable ZIP досі **не перевірені**. Build/Test green не дорівнює package green.
 - Не аналізувати й не використовувати Linux CI як критерій роботи: його повністю ігнорувати, не виправляти, не запускати вручну й не змінювати Linux workflow.
@@ -51,7 +51,7 @@
 Статичний аудит локалізації перенесено до «Реалізовано»: він завершений. Пакування, ручні UI-перевірки та RAM-аудит залишаються відкритими; CI не замінює жоден із цих пунктів.
 
 ## Останній запис
-- 18.12.2026: RAM/image-cache hardening — `src/ui/image_cache.rs`: bounded HTTP queue (8 workers + at most 64 waiting requests), hard 256-entry cap with synchronous LRU eviction before insertion (including pending/failed loads), stale off-screen trimming based on elapsed time, and a 10-second retry cooldown for failed image loads. Added unit tests for byte/entry pressure and LRU victim selection. Playlist audit confirmed the normal-mode full `VideoItem` window is bounded to about 50 rows; this change targets the separate shared image cache. Windows Build/Test #280 pending for the first cache patch; this follow-up gets its own Windows validation.
+- 18.12.2026: RAM/image-cache hardening — `src/ui/image_cache.rs`: bounded HTTP queue (8 workers + at most 64 waiting requests), hard 256-entry cap with synchronous LRU eviction before insertion (including pending/failed loads), stale off-screen trimming based on elapsed time, and a 10-second retry cooldown for failed image loads. Added unit tests for byte/entry pressure and LRU victim selection. Playlist audit confirmed the normal-mode full `VideoItem` window is bounded to about 50 rows; this change targets the separate shared image cache. Windows #280 Build/Test SUCCESS; hard-cap validation #281 та decode validation #283 залишаються in_progress.
 - 18.12.2026: handoff синхронізовано з live PR #2. Останній code HEAD до документаційного оновлення — `fe5d57bdd2122930ec8437ab50bfb7f85185877f`; PR #2 відкритий Draft і не злитий. Windows #276/#277 Build і Test успішні; Package/Upload Artifact пропущені. Статичний аудит локалізації завершений (15 мов, по 1,119 однакових ключів). Наступні пріоритети: Windows package/artifact, ручні UI-перевірки, RAM/performance audit. Цей commit змінює лише HANDOFF, не код.
 
 ## Updater provenance candidate review (18.12.2026)
@@ -110,9 +110,10 @@
 - 18.12.2026: Updater fail-closed asset selection — `pick_asset` now rejects missing/malformed SHA-256 digests before presenting the update as installable; added tests for missing and invalid digest. Download metadata read failures now also remove the partial installer. This complements the existing size cap, byte-count checks and mandatory digest verification. HANDOFF updated in the same commit; validate Windows Build/Test.
 
 ## Поточна контрольна точка (18.12.2026)
-- Звірено PR #2 і його live HEAD, а також точні Windows job steps для #276 та #277: обидва містять успішні Build і Test; Package та Upload Artifact мають статус skipped.
-- Після updater hardening `src/updater.rs` отримав bounded download/cleanup та fail-closed перевірку SHA-256. У RAM-аудиті `src/ui/image_cache.rs` обмежено HTTP queue (8 workers + 64 очікують), cache entries (жорсткий максимум 256 з LRU-витісненням), додано retry cooldown і off-screen trimming. Поточний code HEAD — `64ceabbb8840b10c4dd07ead3bb80b647a872516`; Windows #280/#281 Build/Test очікуються.
-- Після кожної наступної правки коду, конфігурації або документації оновлювати цей файл у тому самому коміті. Image-cache hard-cap/LRU follow-up та його handoff-запис додані разом.
+- PR #2: Draft, base `main`, не злитий. Поточний code HEAD — `0511d99980f99103e5e87932759d6d6b69be56fa`.
+- Windows #280 (`50355104477`, `da67b23`) — Build/Test SUCCESS. Windows #281 (`50356437881`, `64ceabb`) — Build in_progress, Test pending. Windows #283 (`50357322989`, `0511d99`) — Build in_progress, Test pending. Package/Upload Artifact не виконувалися в цих PR runs.
+- `src/ui/image_cache.rs`: bounded queue (8 workers + 64 pending), hard cap 256 entries with synchronous LRU eviction, retry cooldown, off-screen trim, 8 MiB image response limit, pre-decode dimensions/allocation limits, streaming GIF/WebP frame downscaling. `src/api/http.rs`: bounded response reader.
+- Після кожної наступної правки коду, конфігурації або документації оновлювати цей файл у тому самому коміті.
 
 - 18.12.2026: RAM follow-up — кеш зображень тепер синхронно витісняє найдавніший LRU-запис перед новою вставкою, тому кількість записів фізично не може перевищити 256 під час швидкого гортання. Додано regression-тест пріоритету старих сторінок і найстарішого запису поточної сторінки. Windows Build/Test для цього коміту очікуються окремо.
 
