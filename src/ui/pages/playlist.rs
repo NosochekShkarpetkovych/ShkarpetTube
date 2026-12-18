@@ -807,7 +807,12 @@ impl Render for PlaylistPage {
                     .flex()
                     .gap_2()
                     .child(icon_button("pl-dl", "download", cx).bg(p.chip).on_click(cx.listener(|this, _, _, cx| {
-                        let vids = this.rehydrate_all();
+                        // Downloads need card identity and display metadata, not the
+                        // full description/model payload. Avoid hydrating every playlist item
+                        // from SQLite just to hand the list to the download manager.
+                        let vids = this.videos.ready()
+                            .map(|entries| entries.iter().map(PlaylistVideoEntry::fallback_video).collect())
+                            .unwrap_or_default();
                         crate::downloads::start_many(vids, cx);
                     })))
                     .child(icon_button("pl-share", "share-2", cx).bg(p.chip).on_click(cx.listener(|this, _, _, cx| {
