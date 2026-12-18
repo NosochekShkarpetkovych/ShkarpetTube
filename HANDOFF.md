@@ -367,3 +367,6 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Local Watch routes now load compact playlist metadata instead of deserializing every local VideoItem; the queue uses local point reads when a video is selected. Incognito retains the original full-model path and bypasses persistent remote backing.
 - A Watch page skips merging another full YouTube playlist window into an already metadata-backed Player queue. Non-playlist/manual queues retain their prior behavior.
 - Added a controller test asserting queue stubs preserve row-visible fields while dropping description payload. Windows Build/Test is required for this integrated cross-module change; manual UI verification remains unperformed.
+
+
+- Final review of the integrated playback-queue patch caught a duplicated `queue_backing()` getter in `Player`; removed the duplicate before the next Windows validation. This is a source-level method duplication, not a behavioral change.

@@ -992,10 +992,6 @@ impl Player {
         self.queue_backing.clone()
     }
 
-    pub fn queue_backing(&self) -> Option<PlaylistQueueBacking> {
-        self.queue_backing.clone()
-    }
-
     pub fn replace_queue_with_backing(
         &mut self,
         queue: Vec<VideoItem>,
