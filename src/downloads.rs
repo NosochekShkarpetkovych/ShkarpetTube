@@ -220,35 +220,43 @@ pub(crate) fn start_with_track(video: VideoItem, format: Option<String>, track: 
         );
         return;
     }
-    let d = cx.default_global::<Downloads>();
-    d.next += 1;
     let is_srt = fmt == "srt";
-    let job = Job {
-        id: d.next,
-        video,
-        format: fmt,
-        status: JobStatus::Queued,
-        progress: 0.0,
-        detail: String::new(),
-        cancel: Arc::new(AtomicBool::new(false)),
-    };
-    let jid = job.id;
-    let title = job.video.title.clone();
-    d.jobs.lock().push(job);
-
+    let transcript_notice = track.as_ref().map(|track| transcript::display_name(track).to_owned());
     let (saved, completion) = futures::channel::oneshot::channel();
-    if let Some(track) = &track {
-        let name = transcript::display_name(track).to_owned();
+    let title = {
+        // End the mutable global borrow before spawning the async transcript notice.
+        let d = cx.default_global::<Downloads>();
+        d.next += 1;
+        let job = Job {
+            id: d.next,
+            video,
+            format: fmt,
+            status: JobStatus::Queued,
+            progress: 0.0,
+            detail: String::new(),
+            cancel: Arc::new(AtomicBool::new(false)),
+        };
+        let jid = job.id;
+        let title = job.video.title.clone();
+        d.jobs.lock().push(job);
+        d.pending.lock().push_back(DownloadTask {
+            id: jid,
+            track,
+            saved: transcript_notice.is_some().then_some(saved),
+        });
+        start_download_workers(d);
+        d.pending_ready.notify_all();
+        title
+    };
+    if let Some(name) = transcript_notice {
         cx.spawn(async move |cx| {
             if completion.await.is_ok() {
                 let _ = cx.update(|cx| toast(cx, if is_srt { tf!("Subtitles saved · {0}", name) } else { tf!("Transcript saved · {0}", name) }));
             }
         }).detach();
+    } else {
+        drop(completion);
     }
-
-    d.pending.lock().push_back(DownloadTask { id: jid, track, saved: Some(saved) });
-    start_download_workers(d);
-    d.pending_ready.notify_all();
     toast(cx, tf!("Downloading “{0}”", title));
     ensure_ticking(cx);
 }
@@ -308,7 +316,7 @@ fn download_worker_loop(
             match result {
                 Ok(path) => {
                     update(&|job| {
-                        job.status = JobStatus::Done(path);
+                        job.status = JobStatus::Done(path.clone());
                         job.progress = 1.0;
                     });
                     if let Some(saved) = saved {
