@@ -792,7 +792,6 @@
   "Could not delete: {0}": "Өшірілмеді: {0}",
   "FFmpeg download failed: {0}": "FFmpeg жүктеп алу жаңылысы: {0}",
   "yt-dlp download failed: {0}": "yt- dlp жүктеп алу жаңылысы: {0}",
-  "Stream Tube {0} is the latest version": "Stream Tube {0} - соңғы нұсқасы",
   "Could not check for updates: {0}": "Жаңартулар бар-жоғын тексеру мүмкін емес: {0}",
   "Update failed: {0}": "Жаңарту жаңылысы: {0}",
   "Could not start the installer: {0}": "Орнатушысы жегілмеді: {0}",
@@ -1110,5 +1109,7 @@
   "B must come after A": "B must come after A",
   "A-B repeat off": "A-B repeat off",
   "Mark A ({0})": "Mark A ({0})",
-  "Mark B ({0})": "Mark B ({0})"
+  "Mark B ({0})": "Mark B ({0})",
+  "ShkarpetTube {0} is the latest version": "ShkarpetTube {0} - соңғы нұсқасы",
+  "No published releases for ShkarpetTube yet": "No published releases for ShkarpetTube yet"
 }

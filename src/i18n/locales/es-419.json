@@ -787,7 +787,6 @@
   "Could not delete: {0}": "No se pudo eliminar: {0}",
   "FFmpeg download failed: {0}": "Error al descargar FFmpeg: {0}",
   "yt-dlp download failed: {0}": "Error al descargar yt-dlp: {0}",
-  "Stream Tube {0} is the latest version": "Stream Tube {0} es la última versión",
   "Could not check for updates: {0}": "No se pudieron buscar actualizaciones: {0}",
   "Update failed: {0}": "Error al actualizar: {0}",
   "Could not start the installer: {0}": "No se pudo iniciar el instalador: {0}",
@@ -1110,5 +1109,7 @@
   "B must come after A": "B must come after A",
   "A-B repeat off": "A-B repeat off",
   "Mark A ({0})": "Mark A ({0})",
-  "Mark B ({0})": "Mark B ({0})"
+  "Mark B ({0})": "Mark B ({0})",
+  "ShkarpetTube {0} is the latest version": "ShkarpetTube {0} es la última versión",
+  "No published releases for ShkarpetTube yet": "No published releases for ShkarpetTube yet"
 }

@@ -1,6 +1,6 @@
 //! In-app updates from the project's GitHub releases (pre-releases included).
 use crate::api::http;
-use crate::i18n::tf;
+use crate::i18n::{t, tf};
 use crate::store;
 use crate::ui::{blocking, toast};
 use gpui_kit::*;
@@ -8,12 +8,11 @@ use anyhow::{Context as _, Result, anyhow};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const REPO: &str = "Avaneesh-Inamdar/Stream-Tube-Desktop";
-/// Where release files may come from. The project is moving to the StreamTubeProject
-/// organization; once it has, GitHub serves the files from there, so versions from
-/// before the move have to accept both places to keep updating.
-const RELEASE_REPOS: [&str; 2] = [REPO, "StreamTubeProject/Stream-Tube-Desktop"];
-pub const RELEASES_PAGE: &str = "https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases";
+/// ShkarpetTube is a fork with its own release stream. Never install the parent's
+/// binary as an app update: that would replace this fork's features and branding.
+const REPO: &str = "NosochekShkarpetkovych/ShkarpetTube";
+const RELEASE_REPOS: [&str; 1] = [REPO];
+pub const RELEASES_PAGE: &str = "https://github.com/NosochekShkarpetkovych/ShkarpetTube/releases";
 
 #[derive(Clone, Debug)]
 pub struct Release {
@@ -133,16 +132,33 @@ pub(crate) fn file_sha256(path: &std::path::Path) -> Result<String> {
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// The newest published release, if it is newer than this build.
+#[derive(Debug)]
+struct NoPublishedReleases;
+
+impl std::fmt::Display for NoPublishedReleases {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("no published ShkarpetTube releases")
+    }
+}
+
+impl std::error::Error for NoPublishedReleases {}
+
+/// Pick the highest published tag and ignore drafts. Pre-releases remain eligible,
+/// matching this project's update policy.
+fn newest_release(list: &[Value]) -> Option<(String, &Value)> {
+    list.iter()
+        .filter(|release| !release.get("draft").and_then(Value::as_bool).unwrap_or(false))
+        .filter_map(|release| Some((release.get("tag_name")?.as_str()?.to_string(), release)))
+        .max_by(|a, b| parse_version(&a.0).cmp(&parse_version(&b.0)))
+}
+
+/// The newest published ShkarpetTube release, if it is newer than this build.
 pub fn check() -> Result<Option<Release>> {
     let v = http::get_json(&format!("https://api.github.com/repos/{REPO}/releases?per_page=15"))?;
     let list = v.as_array().ok_or_else(|| anyhow!("unexpected reply from GitHub"))?;
-    let newest = list
-        .iter()
-        .filter(|r| !r.get("draft").and_then(Value::as_bool).unwrap_or(false))
-        .filter_map(|r| Some((r.get("tag_name")?.as_str()?.to_string(), r)))
-        .max_by(|a, b| parse_version(&a.0).cmp(&parse_version(&b.0)));
-    let Some((tag, r)) = newest else { return Ok(None) };
+    let Some((tag, r)) = newest_release(list) else {
+        return Err(NoPublishedReleases.into());
+    };
     if !is_newer(&tag, current_version()) {
         return Ok(None);
     }
@@ -187,9 +203,15 @@ pub fn check_now(manual: bool, cx: &mut App) {
                 }
             }
             Err(e) => {
-                set_status(if manual { Status::Error(e.to_string()) } else { Status::Idle }, cx);
+                let no_releases = e.downcast_ref::<NoPublishedReleases>().is_some();
+                set_status(if manual && !no_releases { Status::Error(e.to_string()) } else { Status::Idle }, cx);
                 if manual {
-                    toast(cx, tf!("Could not check for updates: {0}", e));
+                    let message = if no_releases {
+                        t("No published releases for ShkarpetTube yet").to_string()
+                    } else {
+                        tf!("Could not check for updates: {0}", e)
+                    };
+                    toast(cx, message);
                 }
             }
         });
@@ -335,7 +357,7 @@ fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{installer_command, is_newer, pick_asset};
+    use super::{installer_command, is_newer, newest_release, pick_asset};
 
     #[test]
     fn portable_update_targets_the_running_copy() {
@@ -365,20 +387,38 @@ mod tests {
     }
 
     #[test]
-    fn assets_come_from_this_repo_with_a_checksum() {
+    fn assets_are_only_accepted_from_shkarpettube_releases_with_a_checksum() {
         let ext = if cfg!(windows) { "setup.exe" } else { "linux-x86_64.tar.gz" };
         let asset = |name: &str, url: &str| {
             serde_json::json!({ "name": name, "browser_download_url": url, "size": 5, "digest": format!("sha256:{}", "AB".repeat(32)) })
         };
-        let good = format!("StreamTube-1.0.0-{ext}");
-        let ok = pick_asset(&[asset(&good, &format!("https://github.com/{}/releases/download/v1.0.0/{good}", super::REPO))]).unwrap();
+        let good = format!("ShkarpetTube-1.0.0-{ext}");
+        assert_eq!(super::REPO, "NosochekShkarpetkovych/ShkarpetTube");
+        let own_url = format!("https://github.com/{}/releases/download/v1.0.0/{good}", super::REPO);
+        let ok = pick_asset(&[asset(&good, &own_url)]).unwrap();
         assert_eq!(ok.sha256.as_deref(), Some("ab".repeat(32).as_str()));
-        // another repository, or a name that is a path
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/someone/else/releases/download/v1.0.0/{good}"))]).is_none());
-        assert!(pick_asset(&[asset(&format!("..\\{good}"), &format!("https://github.com/{}/releases/download/v1.0.0/x", super::REPO))]).is_none());
-        // the organization the project is moving to, but not names that only start the same
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/StreamTubeProject/Stream-Tube-Desktop/releases/download/v1.0.0/{good}"))]).is_some());
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/StreamTubeProject/Stream-Tube-Desktop-fork/releases/download/v1.0.0/{good}"))]).is_none());
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/StreamTubeProjectX/Stream-Tube-Desktop/releases/download/v1.0.0/{good}"))]).is_none());
+
+        // A fork must never replace itself with an upstream or unrelated binary.
+        for other_repo in [
+            "Avaneesh-Inamdar/Stream-Tube-Desktop",
+            "StreamTubeProject/Stream-Tube-Desktop",
+            "someone/else",
+        ] {
+            let url = format!("https://github.com/{other_repo}/releases/download/v1.0.0/{good}");
+            assert!(pick_asset(&[asset(&good, &url)]).is_none(), "{other_repo}");
+        }
+        assert!(pick_asset(&[asset(&format!("..\\{good}"), &own_url)]).is_none());
+    }
+
+    #[test]
+    fn release_feed_ignores_drafts_and_empty_feed_is_not_latest() {
+        assert!(newest_release(&[]).is_none());
+        let releases = vec![
+            serde_json::json!({ "tag_name": "v9.0.0", "draft": true }),
+            serde_json::json!({ "tag_name": "v1.0.6", "draft": false }),
+            serde_json::json!({ "tag_name": "v1.0.7", "draft": false }),
+        ];
+        let (tag, _) = newest_release(&releases).unwrap();
+        assert_eq!(tag, "v1.0.7");
     }
 }

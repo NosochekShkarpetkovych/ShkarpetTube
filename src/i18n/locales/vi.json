@@ -787,7 +787,6 @@
   "Could not delete: {0}": "Không xóa được: {0}",
   "FFmpeg download failed: {0}": "Tải FFmpeg thất bại: {0}",
   "yt-dlp download failed: {0}": "Tải yt-dlp thất bại: {0}",
-  "Stream Tube {0} is the latest version": "Stream Tube {0} là phiên bản mới nhất",
   "Could not check for updates: {0}": "Không kiểm tra được bản cập nhật: {0}",
   "Update failed: {0}": "Cập nhật thất bại: {0}",
   "Could not start the installer: {0}": "Không khởi chạy được trình cài đặt: {0}",
@@ -1110,5 +1109,7 @@
   "B must come after A": "B must come after A",
   "A-B repeat off": "A-B repeat off",
   "Mark A ({0})": "Mark A ({0})",
-  "Mark B ({0})": "Mark B ({0})"
+  "Mark B ({0})": "Mark B ({0})",
+  "ShkarpetTube {0} is the latest version": "ShkarpetTube {0} là phiên bản mới nhất",
+  "No published releases for ShkarpetTube yet": "No published releases for ShkarpetTube yet"
 }

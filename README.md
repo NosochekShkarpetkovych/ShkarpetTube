@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Stream Tube" width="120">
+  <img src="assets/logo.png" alt="ShkarpetTube" width="120">
 </p>
 
-<h1 align="center">Stream Tube</h1>
+<h1 align="center">ShkarpetTube</h1>
 
 <p align="center">
   A native YouTube client for Windows, Linux, and Android.<br>
@@ -11,8 +11,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Android-0078D6" alt="Windows, Linux, and Android">
-  <img src="https://img.shields.io/github/v/release/Avaneesh-Inamdar/Stream-Tube-Desktop?include_prereleases&sort=semver&label=release" alt="Latest release">
-  <a href="https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases"><img src="https://img.shields.io/github/downloads/Avaneesh-Inamdar/Stream-Tube-Desktop/total?label=downloads&color=FF0033&cacheSeconds=3600" alt="Total downloads"></a>
+  <img src="https://img.shields.io/github/v/release/NosochekShkarpetkovych/ShkarpetTube?include_prereleases&sort=semver&label=release" alt="Latest release">
+  <a href="https://github.com/NosochekShkarpetkovych/ShkarpetTube/releases"><img src="https://img.shields.io/github/downloads/NosochekShkarpetkovych/ShkarpetTube/total?label=downloads&color=FF0033&cacheSeconds=3600" alt="Total downloads"></a>
   <img src="https://img.shields.io/badge/built%20with-Rust%20%26%20Kotlin-B7410E" alt="Rust and Kotlin">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
 </p>
@@ -169,22 +169,24 @@ goes through libmpv, so it starts fast and scrolls smoothly even with big feeds.
 
 ## Install
 
-Get the latest build from the [Releases page](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases).
-If something doesn't work, please [open an issue](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/issues).
+Get ShkarpetTube builds from this repository's [Releases page](https://github.com/NosochekShkarpetkovych/ShkarpetTube/releases).
+If something doesn't work, please [open an issue](https://github.com/NosochekShkarpetkovych/ShkarpetTube/issues).
+
+ShkarpetTube uses its own update channel. The in-app updater only accepts releases published by this repository; it never replaces this fork with a binary from the upstream Stream Tube project. Upstream changes are integrated separately as reviewed source updates.
 
 **Android 8.0 or newer**: download `StreamTube-Android-<version>.apk` from the
-[latest Android release](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases/tag/android-v1.2.0)
+[latest upstream Android release](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases/tag/android-v1.2.0)
 and open it on your phone (allow installing from your browser or file manager when asked).
 The app updates itself after that. See [Stream Tube for Android](#stream-tube-for-android).
 
-**Windows 10/11 (64-bit)**: run `StreamTube-<version>-setup.exe`. It installs for
+**Windows 10/11 (64-bit)**: run `ShkarpetTube-<version>-setup.exe`. It installs for
 your user only, so no administrator prompt, and the app updates itself when a new
 release comes out (*Settings → About*).
 To run it without installing, choose *Extract All* on
 `StreamTube-<version>-windows-x64.zip`, then open `streamtube.exe` in the extracted
 folder with `libmpv-2.dll` beside it. It doesn't need the Visual C++ runtime.
 After you extract a build with portable update support, use *Settings → About*
-for future updates. Stream Tube replaces the app files in that folder and
+for future updates. ShkarpetTube replaces the app files in that folder and
 restarts with the same settings and history.
 To keep settings, history and subscriptions in that folder too (for a USB drive,
 or moving between computers), put an empty `portable.txt` next to `streamtube.exe`:
@@ -245,7 +247,7 @@ and each file has a signed build provenance attestation that ties it to the work
 run that built it. With the [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify StreamTube-1.0.7-setup.exe --repo Avaneesh-Inamdar/Stream-Tube-Desktop
+gh attestation verify ShkarpetTube-1.0.7-setup.exe --repo NosochekShkarpetkovych/ShkarpetTube
 ```
 
 Check a download against those before running it. The in-app updater also checks
@@ -253,7 +255,7 @@ the installer's SHA-256 before running it.
 
 ## Stream Tube for Android
 
-The `Android/StreamTube-Android/` directory contains the native Android app (version `1.2.0`, Android 8.0+ / API 26+), built with **Kotlin**, **Jetpack Compose (Material 3 + Material You)**, **Media3 (ExoPlayer)**, **Room**, and **NewPipeExtractor**. Download the signed **`StreamTube-Android-1.2.0.apk`** from the [Releases](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases) page.
+The `Android/StreamTube-Android/` directory contains the native Android app (version `1.2.0`, Android 8.0+ / API 26+), built with **Kotlin**, **Jetpack Compose (Material 3 + Material You)**, **Media3 (ExoPlayer)**, **Room**, and **NewPipeExtractor**. Download the signed **`StreamTube-Android-1.2.0.apk`** from the upstream [Android release](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases/tag/android-v1.2.0). This remains the upstream Android build, separate from ShkarpetTube's desktop release channel.
 
 <p align="center">
   <img src="docs/screenshots/android.png" alt="Stream Tube Android — Watch Player" width="260" />
@@ -292,8 +294,8 @@ You need:
 Then:
 
 ```powershell
-git clone https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop.git
-cd Stream-Tube-Desktop
+git clone https://github.com/NosochekShkarpetkovych/ShkarpetTube.git
+cd ShkarpetTube
 cargo build --release
 ```
 
@@ -356,7 +358,7 @@ Stream Tube leans on a lot of other people's work:
 [Archive Team](https://wiki.archiveteam.org/index.php/YouTube/Annotations).
 
 Thanks also to everyone who has sent fixes and features; each release's notes name
-who did what, and the full list is on the [contributors page](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/graphs/contributors).
+who did what, and the full list is on the [contributors page](https://github.com/NosochekShkarpetkovych/ShkarpetTube/graphs/contributors).
 
 It's an independent project and isn't affiliated with or endorsed by YouTube or Google.
 
