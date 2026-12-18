@@ -1675,7 +1675,7 @@ impl SettingsPage {
                         })
                     })
                     .await;
-                    let _ = cx.update(|cx| toast(cx, out.unwrap_or_else(|| "yt-dlp not found".into())));
+                    let _ = cx.update(|cx| toast(cx, out.unwrap_or_else(|| t("yt-dlp not found").to_string())));
                 })
                 .detach();
             }), cx))

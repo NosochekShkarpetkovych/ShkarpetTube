@@ -819,7 +819,7 @@ impl Render for PlaylistPage {
                         d.child(
                             icon_button("pl-save", if saved { "bookmark-check" } else { "bookmark-plus" }, cx).bg(p.chip).on_click(move |_, _, cx| {
                                 store::save_playlist(&info, !saved);
-                                toast(cx, if saved { "Removed from library" } else { "Saved to library" });
+                                toast(cx, t(if saved { "Removed from library" } else { "Saved to library" }));
                                 cx.refresh_windows();
                             }),
                         )

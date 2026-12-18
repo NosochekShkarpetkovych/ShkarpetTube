@@ -332,6 +332,9 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
+        assert_eq!(AppLanguage::Ukrainian.translate("yt-dlp not found"), "yt-dlp не знайдено");
+        assert_eq!(AppLanguage::Ukrainian.translate("Saved to library"), "Додано до бібліотеки");
+        assert_eq!(AppLanguage::Ukrainian.translate("Removed from library"), "Вилучено з бібліотеки");
         assert_eq!(AppLanguage::Ukrainian.translate("Remove watched videos?"), "Вилучити переглянуті відео?");
         assert_eq!(AppLanguage::Ukrainian.translate("No watched videos in {0}"), "У плейлисті «{0}» немає переглянутих відео.");
         assert_eq!(AppLanguage::Ukrainian.translate("The watched video will be removed from {0}."), "Переглянуте відео буде вилучено з плейлиста «{0}».");
