@@ -394,3 +394,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 ## Incognito local-playlist loading and bulk deletion (18.12.2026)
 - Local PlaylistPage initialization/reload now branches on Incognito. Normal mode reads compact metadata only and hydrates the current row window. Incognito reads the full local list once and retains the original all-models-resident behavior, avoiding a burst of per-video point reads during the first render.
 - Remove-watched on local playlists now deletes all selected rows inside one SQLite transaction through `playlist_remove_many`, then reloads the page once. This replaces one independent write/lock cycle per video.
+
+
+## Watch response no longer retains a duplicate full playlist window (18.12.2026)
+- For a Player queue with durable playlist backing, the Watch API response's own nearby playlist window is compacted with `playlist_queue_stub` after the legacy non-backed queue merge has had its opportunity to run and after the playlist title is read.
+- The Watch page now retains only metadata from both the Player queue and its `WatchInfo.playlist.items` window. This removes a hidden extra set of full VideoItem models (typically the nearby YouTube playlist window) that otherwise survived in WatchInfo even though it was not used by the backed queue UI.
+- Non-backed/manual/Incognito queues retain the original WatchInfo models and merge behavior.

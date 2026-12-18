@@ -571,7 +571,7 @@ impl WatchPage {
             let info = blocking(move || innertube::watch_page(&id, pid.as_deref())).await;
             let _ = this.update(cx, |this, cx| {
                 match info {
-                    Ok(w) => {
+                    Ok(mut w) => {
                         let s = store::settings_snapshot();
                         let pl = this.player.clone();
                         let chapters = w.chapters.clone();
@@ -633,6 +633,17 @@ impl WatchPage {
                             crate::ui::music::note_playlist_title(&pid, &list.title, cx);
                         }
                         crate::ui::app::remember_title(&w.id, &w.title);
+                        // A backed playlist queue already owns the compact list. The
+                        // Watch response also includes a nearby playlist window; after
+                        // any legacy merge has run, don't retain another full-model copy
+                        // of that window inside WatchInfo.
+                        if pl.read(cx).has_playlist_queue_backing() {
+                            if let Some(playlist) = w.playlist.as_mut() {
+                                playlist.items = playlist.items.iter()
+                                    .map(crate::player::controller::playlist_queue_stub)
+                                    .collect();
+                            }
+                        }
                         this.info = Load::Ready(w);
                         if has_chat {
                             this.start_chat(cx);
