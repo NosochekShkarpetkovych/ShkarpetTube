@@ -73,7 +73,9 @@ Root: HKCU; Subkey: "Software\Classes\streamtube\shell\open\command"; ValueType:
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall runascurrentuser
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}"
+; Keep user-created files such as portable Data when uninstalling.
+; The uninstaller already removes installed files; remove {app} itself only when empty.
+Type: dirifempty; Name: "{app}"
 
 [Code]
 function IsPortableUpdate: Boolean;
