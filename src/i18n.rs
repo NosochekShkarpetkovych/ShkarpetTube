@@ -282,6 +282,7 @@ mod tests {
                     "{}: {source}",
                     language.code()
                 );
+                assert!(!translated.contains("Stream Tube"), "{} has stale product branding in {source}", language.code());
                 assert_eq!(
                     placeholders(translated),
                     placeholders(source),
@@ -329,10 +330,17 @@ mod tests {
         assert_eq!(AppLanguage::PortugueseBrazil.translate("Subscribe"), "Inscrever-se");
     }
     #[test]
+    fn german_about_uses_shkarpettube_brand() {
+        assert_eq!(AppLanguage::German.translate("About"), "Über ShkarpetTube");
+    }
+
+    #[test]
     fn ukrainian_channel_and_feed_terms_are_contextual() {
         assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
+        assert_eq!(AppLanguage::Ukrainian.translate("Search history"), "Історія пошуку");
+        assert_eq!(AppLanguage::Ukrainian.translate("Search history cleared"), "Історію пошуку очищено.");
         assert_eq!(AppLanguage::Ukrainian.translate("libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer."), "Файл libmpv-2.dll не знайдено. Повністю розпакуйте ZIP-архів ShkarpetTube для Windows перед запуском streamtube.exe або скористайтеся інсталятором Windows.");
         assert_eq!(AppLanguage::Ukrainian.translate("Removed from watch history"), "Вилучено з історії переглядів");
         assert_eq!(AppLanguage::Ukrainian.translate("Your watch history is empty"), "Ваша історія переглядів порожня.");

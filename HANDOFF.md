@@ -86,3 +86,5 @@
 - 18.12.2026: Ukrainian terminology pass — normalized all remaining `watch history` translations that said “історія спостереження” or inconsistent “історія перегляду” to “історія переглядів”; improved the deletion warning wording about resume positions. Added four Ukrainian regression assertions. `HANDOFF.md` updated in the same commit.
 
 - 18.12.2026: stale branding catalog cleanup — all 70 Rust modules scanned for legacy `Stream Tube` source strings. Only the Windows missing-libmpv message was still referenced; updated its source text to ShkarpetTube and translated it in all 15 locales. Removed 9 obsolete, unreferenced legacy keys from every locale. Catalogs now contain 1,119 matching keys; added a Ukrainian translation assertion and a cross-locale regression guard against `Stream Tube` source keys. HANDOFF updated in this same commit.
+
+- 18.12.2026: terminology/branding follow-up — corrected Ukrainian `Search history` and `Search history cleared`, corrected German `About` from the legacy product name to `ShkarpetTube`, and added a test guard against the old `Stream Tube` wording appearing in any translated catalog value. HANDOFF updated in the same commit.
