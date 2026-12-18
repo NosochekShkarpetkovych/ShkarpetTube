@@ -340,6 +340,7 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
         assert_eq!(AppLanguage::Ukrainian.translate("This hasn't started yet."), "Це ще не почалося.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Channel blocked. Manage in Settings → Content filters"), "Канал заблоковано. Керувати цим можна в розділі «Налаштування → Фільтри вмісту».");
         assert_eq!(AppLanguage::Ukrainian.translate("Shorts: play next automatically"), "Автоматично відтворювати наступне відео Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("YouTube-style Shorts layout"), "Компонування Shorts у стилі YouTube");
         assert_eq!(AppLanguage::Ukrainian.translate("Place the up/down Short buttons on the far right edge"), "Розміщувати кнопки переходу між відео Shorts біля самого правого краю.");

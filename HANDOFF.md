@@ -17,7 +17,7 @@
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- Останній перевірений code HEAD перед поточним пакетом локалізації: `8bc3aa6a90ff544197f0101b7f3a258bf63e98ce`.
+- Останній перевірений code HEAD перед поточним пакетом локалізації: `f5398ddb0d38ddc1ab96171568b7eb399fd47138`.
 - HANDOFF-only sync commit: `eed86ad6136cd3a5be10a9ae004e10d79e3d637b`. Він не змінював код.
 - PR #2 `head_sha` є остаточним джерелом актуального HEAD: перевіряй його перед кожною правкою; SHA в цьому файлі — контрольні точки, не заміна live-перевірки.
 - PR #2: відкритий Draft, base `main`; не злитий. `main` не змінювати.
@@ -94,3 +94,5 @@
 - 18.12.2026: Shorts terminology polish — retained the product name `Shorts` and clarified the Ukrainian labels for auto-next playback, YouTube-style layout and edge navigation. Added three Ukrainian regression assertions. HANDOFF updated in the same commit.
 
 - 18.12.2026: Ukrainian language-quality pass found one untranslated Russian sentence under `This hasn't started yet.` (`Это еще не началось.`); corrected it to `Це ще не почалося.` and added a regression assertion. Rechecked all 1,119 Ukrainian entries against common Russian-only wording; no other Russian sentence-level leftovers found. `HANDOFF.md` updated in the same commit.
+
+- 18.12.2026: Ukrainian navigation-copy consistency pass — corrected the channel-blocked toast so its destination names match the actual Settings section (`Налаштування → Фільтри вмісту`), matching the existing Video hidden toast. Added a Ukrainian regression assertion. HANDOFF updated in the same commit.

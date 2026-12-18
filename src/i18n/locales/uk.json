@@ -405,7 +405,7 @@
   "Couldn't connect to the local network": "Не вдалося підключитися до локальної мережі",
   "Open on YouTube": "Відкрити в YouTube",
   "Don't recommend channel": "Не рекомендувати канал",
-  "Channel blocked. Manage in Settings → Content filters": "Канал заблоковано. Керування за допомогою пункту меню Параметри → Фільтрування вмісту",
+  "Channel blocked. Manage in Settings → Content filters": "Канал заблоковано. Керувати цим можна в розділі «Налаштування → Фільтри вмісту».",
   "Remove from history": "Вилучити з історії",
   "Remove from playlist": "Видалити з плейлиста",
   "Remove from Watch later": "Видалити з «Переглянути пізніше»",
