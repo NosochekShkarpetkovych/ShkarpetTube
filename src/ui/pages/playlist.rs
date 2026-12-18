@@ -19,6 +19,7 @@ struct PlaylistVideoEntry {
     title: String,
     channel_name: String,
     channel_id: Option<String>,
+    channel_avatar: Option<String>,
     duration_secs: Option<u64>,
     duration_text: Option<String>,
     thumbnail: String,
@@ -43,6 +44,7 @@ impl PlaylistVideoEntry {
             title: video.title.clone(),
             channel_name: video.channel_name.clone(),
             channel_id: video.channel_id.clone(),
+            channel_avatar: video.channel_avatar.clone(),
             duration_secs: video.duration_secs,
             duration_text: video.duration_text.clone(),
             thumbnail: video.thumbnail.clone(),
@@ -74,6 +76,7 @@ impl PlaylistVideoEntry {
             title: metadata.title,
             channel_name: metadata.channel_name,
             channel_id: metadata.channel_id,
+            channel_avatar: metadata.channel_avatar,
             duration_secs: metadata.duration_secs,
             duration_text: metadata.duration_text,
             thumbnail: metadata.thumbnail,
@@ -98,6 +101,7 @@ impl PlaylistVideoEntry {
             title: self.title.clone(),
             channel_name: self.channel_name.clone(),
             channel_id: self.channel_id.clone(),
+            channel_avatar: self.channel_avatar.clone(),
             duration_secs: self.duration_secs,
             duration_text: self.duration_text.clone(),
             thumbnail: self.thumbnail.clone(),
@@ -202,10 +206,9 @@ impl PlaylistPage {
                         let namespace = this.remote_cache_namespace().map(str::to_string);
                         this.cache_ready = namespace.as_deref()
                             .is_some_and(|ns| store::playlist_remote_videos_set(ns, &id, &p.videos));
-                        let can_back = this.cache_ready;
-                        this.videos = Load::Ready(p.videos.into_iter().map(|video| {
-                            if can_back { PlaylistVideoEntry::evicted(video) } else { PlaylistVideoEntry::new(video) }
-                        }).collect());
+                        // Retain compact metadata for every non-visible row, including
+                        // Incognito and remote-backing write failures.
+                        this.videos = Load::Ready(p.videos.into_iter().map(PlaylistVideoEntry::evicted).collect());
                         this.continuation = p.continuation.filter(|token| !token.is_empty());
                         this.seen_continuations.clear();
                         this.pages_loaded = 0;
@@ -285,13 +288,7 @@ impl PlaylistPage {
             let pl = store::playlists().into_iter().find(|p| p.id == id);
             self.title = pl.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| "Playlist".into());
             self.protected = pl.as_ref().map(|p| p.protected).unwrap_or(false);
-            let items = if crate::incognito::active() {
-                // Incognito keeps the original all-models-resident behavior. Do one
-                // ordered read up front instead of point-reading every row at render.
-                store::playlist_items(id).into_iter().map(PlaylistVideoEntry::new).collect::<Vec<_>>()
-            } else {
-                store::playlist_item_metadata(id).into_iter().map(PlaylistVideoEntry::from_metadata).collect::<Vec<_>>()
-            };
+            let items = store::playlist_item_metadata(id).into_iter().map(PlaylistVideoEntry::from_metadata).collect::<Vec<_>>();
             self.count_text = Some(tf!("{0} videos", items.len()));
             self.owner = Some(("You".into(), None));
             self.videos = Load::Ready(items);
@@ -351,10 +348,8 @@ impl PlaylistPage {
                 // entries look backed just because an older page had been persisted.
                 self.cache_ready = false;
             }
-            let can_back = persisted;
-            items.extend(appended.into_iter().map(|video| {
-                if can_back { PlaylistVideoEntry::evicted(video) } else { PlaylistVideoEntry::new(video) }
-            }));
+            // The metadata fallback remains renderable if backing is unavailable.
+            items.extend(appended.into_iter().map(PlaylistVideoEntry::evicted));
         }
     }
 
@@ -393,44 +388,33 @@ impl PlaylistPage {
             Source::Remote(id) => Source::Remote(id.clone()),
             Source::Local(id) => Source::Local(*id),
         };
-        let namespace = self.remote_cache_namespace().map(str::to_owned);
-        let has_backing = match &source {
-            Source::Local(_) => true,
-            Source::Remote(_) => namespace.is_some() && self.cache_ready,
+        let namespace = if self.cache_ready {
+            self.remote_cache_namespace().map(str::to_owned)
+        } else {
+            None
         };
-        let can_evict = playlist_can_evict(&source, has_backing, crate::incognito::active());
         let wanted: std::collections::HashSet<usize> = visible.iter().copied().collect();
         let previous = std::mem::take(&mut self.resident_indices);
         let mut next_resident_indices = std::collections::HashSet::new();
 
         if let Some(entries) = self.videos.ready_mut() {
-            if !can_evict {
-                // Incognito and unidentified account sessions preserve all-model residency.
-                // Restore missing entries without reading or writing the remote persistent cache.
-                let readable_namespace = if crate::incognito::active() { None } else { namespace.as_deref() };
-                for entry in entries.iter_mut() {
-                    Self::load_entry(entry, &source, readable_namespace);
+            // Full models follow the visible window + overscan in all modes. In Incognito
+            // or when remote backing is missing, rows still render from compact metadata.
+            for index in previous.difference(&wanted) {
+                if let Some(entry) = entries.get_mut(*index) {
+                    entry.resident = None;
                 }
-                next_resident_indices = entries.iter().enumerate()
-                    .filter_map(|(index, entry)| entry.resident.is_some().then_some(index))
-                    .collect();
-            } else {
-                for index in previous.difference(&wanted) {
-                    if let Some(entry) = entries.get_mut(*index) {
-                        entry.resident = None;
-                    }
+            }
+            for index in previous.intersection(&wanted) {
+                if entries.get(*index).is_some_and(|entry| entry.resident.is_some()) {
+                    next_resident_indices.insert(*index);
                 }
-                for index in previous.intersection(&wanted) {
-                    if entries.get(*index).is_some_and(|entry| entry.resident.is_some()) {
+            }
+            for index in wanted.difference(&previous) {
+                if let Some(entry) = entries.get_mut(*index) {
+                    Self::load_entry(entry, &source, namespace.as_deref());
+                    if entry.resident.is_some() {
                         next_resident_indices.insert(*index);
-                    }
-                }
-                for index in wanted.difference(&previous) {
-                    if let Some(entry) = entries.get_mut(*index) {
-                        Self::load_entry(entry, &source, namespace.as_deref());
-                        if entry.resident.is_some() {
-                            next_resident_indices.insert(*index);
-                        }
                     }
                 }
             }
@@ -684,7 +668,7 @@ impl PlaylistPage {
                 Source::Remote(_) => None,
             }
         };
-        let mut q = self.videos.ready()
+        let mut q: Vec<VideoItem> = self.videos.ready()
             .map(|entries| entries.iter().map(PlaylistVideoEntry::fallback_video).collect())
             .unwrap_or_default();
         if q.is_empty() {
@@ -1025,10 +1009,6 @@ fn playlist_cache_locale_matches(
     captured_region == current_region && captured_language == current_language
 }
 
-fn playlist_can_evict(source: &Source, has_backing: bool, incognito: bool) -> bool {
-    !incognito && (matches!(source, Source::Local(_)) || has_backing)
-}
-
 fn playlist_queue_index(queue: &[VideoItem], selected_id: &str) -> Option<usize> {
     queue.iter().position(|video| video.id == selected_id)
 }
@@ -1109,14 +1089,37 @@ mod playlist_virtualization_tests {
     }
 
     #[::core::prelude::v1::test]
-    fn incognito_never_evicts_models_without_an_ephemeral_backing_store() {
-        let local = Source::Local(1);
-        let remote = Source::Remote("PL-test".into());
-        assert!(playlist_can_evict(&local, false, false));
-        assert!(!playlist_can_evict(&local, false, true));
-        assert!(!playlist_can_evict(&remote, false, false));
-        assert!(playlist_can_evict(&remote, true, false));
-        assert!(!playlist_can_evict(&remote, true, true));
+    fn evicted_remote_entries_keep_card_metadata_without_resident_full_models() {
+        let entry = PlaylistVideoEntry::evicted(VideoItem {
+            id: "video-id".into(),
+            title: "Title".into(),
+            channel_name: "Channel".into(),
+            channel_id: Some("UC123".into()),
+            channel_avatar: Some("avatar.png".into()),
+            thumbnail: "thumb".into(),
+            duration_secs: Some(123),
+            feedback_token: Some("session-feedback".into()),
+            description_snippet: Some("large description".into()),
+            ..Default::default()
+        });
+        assert!(entry.resident.is_none());
+        let fallback = entry.fallback_video();
+        assert_eq!(fallback.id, "video-id");
+        assert_eq!(fallback.channel_avatar.as_deref(), Some("avatar.png"));
+        assert_eq!(fallback.feedback_token.as_deref(), Some("session-feedback"));
+        assert_eq!(fallback.duration_secs, Some(123));
+        assert!(fallback.description_snippet.is_none());
+    }
+
+    #[::core::prelude::v1::test]
+    fn metadata_entries_start_without_a_resident_model() {
+        let entry = PlaylistVideoEntry::from_metadata(store::PlaylistVideoMetadata {
+            id: "local-video".into(),
+            channel_avatar: Some("avatar.png".into()),
+            ..Default::default()
+        });
+        assert!(entry.resident.is_none());
+        assert_eq!(entry.fallback_video().channel_avatar.as_deref(), Some("avatar.png"));
     }
 
     #[::core::prelude::v1::test]

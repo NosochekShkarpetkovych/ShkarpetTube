@@ -646,7 +646,8 @@ impl WatchPage {
                         // of that window inside WatchInfo.
                         if pl.read(cx).has_playlist_queue_backing() {
                             if let Some(playlist) = w.playlist.as_mut() {
-                                playlist.items = playlist.items.iter()
+                                playlist.items = std::mem::take(&mut playlist.items)
+                                    .into_iter()
                                     .map(crate::player::controller::playlist_queue_stub)
                                     .collect();
                             }

@@ -1884,12 +1884,13 @@ pub fn playlist_items(id: i64) -> Vec<VideoItem> {
         .collect()
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlaylistVideoMetadata {
     pub id: String,
     pub title: String,
     pub channel_name: String,
     pub channel_id: Option<String>,
+    pub channel_avatar: Option<String>,
     pub duration_secs: Option<u64>,
     pub duration_text: Option<String>,
     pub thumbnail: String,
@@ -1910,6 +1911,7 @@ struct PlaylistVideoMetadataJson {
     title: String,
     channel_name: String,
     channel_id: Option<String>,
+    channel_avatar: Option<String>,
     duration_secs: Option<u64>,
     duration_text: Option<String>,
     thumbnail: String,
@@ -1941,6 +1943,7 @@ pub fn playlist_item_metadata(id: i64) -> Vec<PlaylistVideoMetadata> {
                 title: metadata.title,
                 channel_name: metadata.channel_name,
                 channel_id: metadata.channel_id,
+                channel_avatar: metadata.channel_avatar,
                 duration_secs: metadata.duration_secs,
                 duration_text: metadata.duration_text,
                 thumbnail: metadata.thumbnail,
