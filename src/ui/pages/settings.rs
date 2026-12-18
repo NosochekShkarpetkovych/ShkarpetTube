@@ -1790,7 +1790,9 @@ impl SettingsPage {
     /// Fork-owned settings and UI features omitted from the first Features catalogue pass.
     /// Keep rows as separate statements to limit GPUI builder expression depth in Windows test builds.
     fn features_navigation(&self, cx: &mut Context<Self>) -> Div {
-        let built_in = || div().text_sm().font_weight(FontWeight::MEDIUM).text_color(pal(cx).text2).child(t("Built in"));
+        // Capture the color value, not cx: later rows need cx mutably for exact setting links.
+        let built_in_color = pal(cx).text2;
+        let built_in = || div().text_sm().font_weight(FontWeight::MEDIUM).text_color(built_in_color).child(t("Built in"));
         let mut rows = div().flex().flex_col().gap_3();
 
         rows = rows.child(row("Logo", "Choose the wordmark shown in the app header",
