@@ -1664,6 +1664,12 @@ struct CachedPlaylistVideo {
     video: VideoItem,
 }
 
+#[derive(Serialize)]
+struct CachedPlaylistVideoRef<'a> {
+    cached_at: i64,
+    video: &'a VideoItem,
+}
+
 const PLAYLIST_REMOTE_VIDEO_MAX_AGE_SECS: i64 = 3 * 24 * 60 * 60;
 
 fn playlist_remote_video_is_fresh(cached_at: i64, now: i64) -> bool {
@@ -1730,29 +1736,57 @@ pub fn playlist_remote_videos_get(namespace: &str, playlist_id: &str) -> std::co
     loaded
 }
 
-/// Persists one remote playlist item for later window rehydration.
-/// The namespace must identify the account (or an explicit public-feed namespace).
-pub fn playlist_remote_video_set(namespace: &str, playlist_id: &str, video: &VideoItem) {
-    if crate::incognito::active() {
+/// Persists one playlist page in one SQLite transaction without cloning its VideoItems.
+pub fn playlist_remote_videos_set(namespace: &str, playlist_id: &str, videos: &[VideoItem]) {
+    if crate::incognito::active() || videos.is_empty() {
         return;
     }
-    let key = playlist_remote_video_key(namespace, playlist_id, &video.id);
-    let cached = CachedPlaylistVideo {
-        cached_at: chrono::Utc::now().timestamp(),
-        video: video.clone(),
+    let mut connection = db().lock();
+    let Ok(transaction) = connection.transaction() else {
+        return;
     };
-    if let Ok(json) = serde_json::to_string(&cached) {
-        kv_set(&key, &json);
+    let cached_at = chrono::Utc::now().timestamp();
+    for video in videos {
+        let key = playlist_remote_video_key(namespace, playlist_id, &video.id);
+        let borrowed = CachedPlaylistVideoRef { cached_at, video };
+        let Ok(value) = serde_json::to_string(&borrowed) else {
+            continue;
+        };
+        // kv values are JSON-encoded strings; match kv_set's on-disk representation.
+        let Ok(encoded_value) = serde_json::to_string(&value) else {
+            continue;
+        };
+        let _ = transaction.execute(
+            "INSERT INTO kv(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            params![key, encoded_value],
+        );
     }
+    let _ = transaction.commit();
 }
 
-/// Removes a backing entry after its video is removed from the playlist.
-pub fn playlist_remote_video_remove(namespace: &str, playlist_id: &str, video_id: &str) {
-    if crate::incognito::active() {
+/// Persists one remote playlist item for later window rehydration.
+pub fn playlist_remote_video_set(namespace: &str, playlist_id: &str, video: &VideoItem) {
+    playlist_remote_videos_set(namespace, playlist_id, std::slice::from_ref(video));
+}
+
+/// Removes all selected backing entries in one transaction after remote playlist mutation.
+pub fn playlist_remote_videos_remove(namespace: &str, playlist_id: &str, video_ids: &[String]) {
+    if crate::incognito::active() || video_ids.is_empty() {
         return;
     }
-    let key = playlist_remote_video_key(namespace, playlist_id, video_id);
-    let _ = db().lock().execute("DELETE FROM kv WHERE key=?1", params![key]);
+    let mut connection = db().lock();
+    let Ok(transaction) = connection.transaction() else {
+        return;
+    };
+    for video_id in video_ids {
+        let key = playlist_remote_video_key(namespace, playlist_id, video_id);
+        let _ = transaction.execute("DELETE FROM kv WHERE key=?1", params![key]);
+    }
+    let _ = transaction.commit();
+}
+
+pub fn playlist_remote_video_remove(namespace: &str, playlist_id: &str, video_id: &str) {
+    playlist_remote_videos_remove(namespace, playlist_id, &[video_id.to_string()]);
 }
 
 fn playlist_remote_video_prefix(namespace: &str, playlist_id: &str) -> String {
@@ -2167,6 +2201,17 @@ mod playlist_remote_cache_key_tests {
     fn length_prefixed_cache_keys_do_not_collide_on_delimiters() {
         assert_ne!(playlist_remote_video_key("a:b", "c", "d"), playlist_remote_video_key("a", "b:c", "d"));
         assert_ne!(playlist_remote_video_key("namespace", "playlist", "video"), playlist_remote_video_key("namespace", "play", "list:video"));
+    }
+
+    #[test]
+    fn batch_prefix_matches_only_the_exact_namespace_and_playlist() {
+        let prefix = playlist_remote_video_prefix("account:1", "PL:123");
+        let exact = playlist_remote_video_key("account:1", "PL:123", "video:1");
+        let other_playlist = playlist_remote_video_key("account:1", "PL:12", "3:video:1");
+        let other_namespace = playlist_remote_video_key("account", "1:PL:123", "video:1");
+        assert!(exact.starts_with(&prefix));
+        assert!(!other_playlist.starts_with(&prefix));
+        assert!(!other_namespace.starts_with(&prefix));
     }
 }
 

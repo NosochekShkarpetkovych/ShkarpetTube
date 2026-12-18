@@ -125,6 +125,10 @@ pub struct PlaylistPage {
     videos: Load<Vec<PlaylistVideoEntry>>,
     /// Immutable account/locale namespace captured when this remote playlist was fetched.
     cache_namespace: Option<String>,
+    /// Account identity used for the cache namespace; prevents reusing old-account data.
+    cache_account_key: Option<u64>,
+    /// Original entry indices that currently own a full VideoItem.
+    resident_indices: std::collections::HashSet<usize>,
     continuation: Option<String>,
     /// Continuation tokens already requested, preventing loops across lazy-loaded pages.
     seen_continuations: std::collections::HashSet<String>,
@@ -170,6 +174,7 @@ impl PlaylistPage {
                 match res {
                     Ok((p, authed)) => {
                         this.authed = authed;
+                        this.cache_account_key = if authed { account_key_at_request } else { None };
                         this.title = p.info.title.clone();
                         this.owner = p.info.channel_name.clone().map(|n| (n, p.info.channel_id.clone()));
                         this.count_text = p.info.video_count_text.clone();
@@ -188,13 +193,12 @@ impl PlaylistPage {
                         this.cache_namespace = namespace_base
                             .map(|base| format!("{base}:{}:{}", cache_region, cache_language));
                         let namespace = this.remote_cache_namespace().map(str::to_string);
+                        if let Some(ns) = namespace.as_deref() {
+                            store::playlist_remote_videos_set(ns, &id, &p.videos);
+                        }
+                        let can_back = namespace.is_some();
                         this.videos = Load::Ready(p.videos.into_iter().map(|video| {
-                            if let Some(ns) = namespace.as_deref() {
-                                store::playlist_remote_video_set(ns, &id, &video);
-                                PlaylistVideoEntry::evicted(video)
-                            } else {
-                                PlaylistVideoEntry::new(video)
-                            }
+                            if can_back { PlaylistVideoEntry::evicted(video) } else { PlaylistVideoEntry::new(video) }
                         }).collect());
                         this.continuation = p.continuation.filter(|token| !token.is_empty());
                         this.seen_continuations.clear();
@@ -250,6 +254,8 @@ impl PlaylistPage {
             description: None,
             videos: Load::Loading,
             cache_namespace: None,
+            cache_account_key: None,
+            resident_indices: std::collections::HashSet::new(),
             continuation: None,
             seen_continuations: std::collections::HashSet::new(),
             pages_loaded: 0,
@@ -274,15 +280,18 @@ impl PlaylistPage {
             self.count_text = Some(tf!("{0} videos", items.len()));
             self.owner = Some(("You".into(), None));
             self.videos = Load::Ready(items);
+            self.resident_indices.clear();
         }
     }
 
     fn remote_cache_namespace(&self) -> Option<&str> {
         if crate::incognito::active() {
-            None
-        } else {
-            self.cache_namespace.as_deref()
+            return None;
         }
+        if self.authed && self.cache_account_key != crate::api::auth::account_cache_key() {
+            return None;
+        }
+        self.cache_namespace.as_deref()
     }
 
     fn append_videos(&mut self, videos: Vec<VideoItem>) {
@@ -293,18 +302,22 @@ impl PlaylistPage {
         };
         if let Some(items) = self.videos.ready_mut() {
             let mut known: std::collections::HashSet<String> = items.iter().map(|item| item.id.clone()).collect();
+            let mut appended = Vec::new();
             for video in videos {
-                if !known.insert(video.id.clone()) {
-                    continue;
+                if known.insert(video.id.clone()) {
+                    appended.push(video);
                 }
-                let entry = if let (Some(namespace), Some(playlist_id)) = (namespace.as_deref(), playlist_id.as_deref()) {
-                    store::playlist_remote_video_set(namespace, playlist_id, &video);
-                    PlaylistVideoEntry::evicted(video)
-                } else {
-                    PlaylistVideoEntry::new(video)
-                };
-                items.push(entry);
             }
+            if appended.is_empty() {
+                return;
+            }
+            let can_back = namespace.is_some() && playlist_id.is_some();
+            if let (Some(namespace), Some(playlist_id)) = (namespace.as_deref(), playlist_id.as_deref()) {
+                store::playlist_remote_videos_set(namespace, playlist_id, &appended);
+            }
+            items.extend(appended.into_iter().map(|video| {
+                if can_back { PlaylistVideoEntry::evicted(video) } else { PlaylistVideoEntry::new(video) }
+            }));
         }
     }
 
@@ -333,7 +346,7 @@ impl PlaylistPage {
                 self.videos.ready().map(|entries| {
                     entries.iter().map(|entry| {
                         entry.resident.clone()
-                            .or_else(|| cached.get(&entry.id).cloned())
+                            .or_else(|| cached.remove(&entry.id))
                             .unwrap_or_else(|| entry.fallback_video())
                     }).collect()
                 }).unwrap_or_default()
@@ -345,9 +358,15 @@ impl PlaylistPage {
         let (Source::Remote(playlist_id), Some(namespace)) = (&self.source, self.remote_cache_namespace()) else {
             return;
         };
-        for video_id in video_ids {
-            store::playlist_remote_video_remove(namespace, playlist_id, video_id);
-        }
+        store::playlist_remote_videos_remove(namespace, playlist_id, video_ids);
+    }
+
+    fn rebuild_resident_indices(&mut self) {
+        self.resident_indices = self.videos.ready().map(|entries| {
+            entries.iter().enumerate()
+                .filter_map(|(index, entry)| entry.resident.is_some().then_some(index))
+                .collect()
+        }).unwrap_or_default();
     }
 
     fn maintain_resident_window(&mut self, visible: &[usize]) {
@@ -357,25 +376,32 @@ impl PlaylistPage {
         };
         let namespace = self.remote_cache_namespace().map(str::to_owned);
         let can_evict = playlist_can_evict(&source, namespace.is_some(), crate::incognito::active());
-        let keep: std::collections::HashSet<usize> = visible.iter().copied().collect();
+        let wanted: std::collections::HashSet<usize> = visible.iter().copied().collect();
+        let previous = std::mem::take(&mut self.resident_indices);
+        let mut next_resident_indices = wanted.clone();
+
         if let Some(entries) = self.videos.ready_mut() {
             if !can_evict {
-                // Incognito and unidentified account sessions preserve the historical
-                // all-models-resident behavior. Restore any entries evicted earlier
-                // before the session entered this mode; do not touch persistent cache.
-                for entry in entries {
+                // Incognito and unidentified account sessions preserve all-model residency.
+                // Restore missing entries without reading or writing the remote persistent cache.
+                for entry in entries.iter_mut() {
                     Self::load_entry(entry, &source, None);
                 }
-                return;
-            }
-            for (index, entry) in entries.iter_mut().enumerate() {
-                if keep.contains(&index) {
-                    Self::load_entry(entry, &source, namespace.as_deref());
-                } else {
-                    entry.resident = None;
+                next_resident_indices = (0..entries.len()).collect();
+            } else {
+                for index in previous.difference(&wanted) {
+                    if let Some(entry) = entries.get_mut(*index) {
+                        entry.resident = None;
+                    }
+                }
+                for index in wanted.difference(&previous) {
+                    if let Some(entry) = entries.get_mut(*index) {
+                        Self::load_entry(entry, &source, namespace.as_deref());
+                    }
                 }
             }
         }
+        self.resident_indices = next_resident_indices;
     }
 
     /// Take ownership of the next continuation token, rejecting loops and page-limit overflow.
@@ -525,6 +551,7 @@ impl PlaylistPage {
                                 if let Some(v) = this.videos.ready_mut() {
                                     v.retain(|v| !ids.contains(&v.id));
                                 }
+                                this.rebuild_resident_indices();
                                 // the whole list is loaded now, so its length is the count
                                 this.count_text = None;
                                 toast(cx, done);
@@ -560,6 +587,7 @@ impl PlaylistPage {
                                 if let Some(v) = this.videos.ready_mut() {
                                     v.retain(|v| v.id != video_id);
                                 }
+                                this.rebuild_resident_indices();
                                 // with the whole list loaded its length is the count
                                 if this.continuation.is_none() {
                                     this.count_text = None;

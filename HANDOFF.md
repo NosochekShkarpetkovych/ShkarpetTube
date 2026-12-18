@@ -294,3 +294,12 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Bulk local Play/Download now loads the local playlist with one ordered SQLite query rather than one point query per video.
 - Bulk remote Play/Download now loads all fresh records for the playlist with one prefix-scoped SQLite query; expired/corrupt rows encountered in that batch are deleted. The remote namespace/playlist prefix is length-delimited and uses SQLite substring matching instead of LIKE wildcards.
 - These temporary queues do not repopulate PlaylistPage's resident set; the normal on-screen window remains bounded.
+
+
+## Playlist RAM window — batch persistence and incremental resident tracking (18.12.2026)
+- Remote first-page and continuation pages now persist all newly fetched models in a single SQLite transaction. The bulk cache writer serializes borrowed VideoItem references (no per-item model clone) and commits the page atomically; the page then immediately retains only compact metadata entries when a safe backing namespace exists.
+- Remote bulk rehydration now moves cached VideoItems out of its temporary HashMap instead of cloning each model again. Local Play/Download remains a single ordered query.
+- Bulk remote removals delete all backing rows in one SQLite transaction.
+- PlaylistPage tracks resident entry indices. Normal scroll renders hydrate only newly entering rows and evict only rows leaving the previous window instead of scanning/reassigning every metadata entry on each render. It rebuilds the index map only after removals/reordering.
+- Remote cache reads are disabled if the authenticated account changes while a page remains open; the page switches away from the old account's backing namespace rather than reading data from a stale account context.
+- Added batch-key prefix-isolation test. Windows Build/Test for the resulting HEAD are required; no manual UI test has been performed.
