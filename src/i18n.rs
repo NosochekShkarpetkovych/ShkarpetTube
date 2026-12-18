@@ -327,4 +327,13 @@ mod tests {
         assert_eq!(AppLanguage::PortugueseBrazil.translate("Home"), "Início");
         assert_eq!(AppLanguage::PortugueseBrazil.translate("Subscribe"), "Inscrever-se");
     }
+    #[test]
+    fn ukrainian_channel_and_feed_terms_are_contextual() {
+        assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
+        assert_eq!(AppLanguage::Ukrainian.translate("Hide live streams"), "Приховати прямі трансляції");
+        assert_eq!(AppLanguage::Ukrainian.translate("Channel views"), "Перегляди каналу");
+        assert_eq!(AppLanguage::Ukrainian.translate("Country"), "Країна");
+        assert_eq!(AppLanguage::Ukrainian.translate("Joined"), "На YouTube з");
+    }
+
 }

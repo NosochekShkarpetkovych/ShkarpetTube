@@ -3766,7 +3766,7 @@ impl AppView {
                                 .child(if wide || s.logo == "none" {
                                     crate::ui::brand_logo(px(36.), cx)
                                 } else {
-                                    crate::ui::logo(px(28.), cx)
+                                    crate::ui::logo(px(28.))
                                 }),
                         )
                     }),

@@ -17,9 +17,9 @@
 ## Поточний стан репозиторію
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- HEAD перед поточним патчем: `63e60b8ec4f1cdb870962453c683077f9c738fa0` (HEAD гілки PR #2; попередній commit змінював лише HANDOFF).
-- Останній кодовий commit перед поточним патчем: `6482fb59683c234200dde7a5e1ebbdad3639bf20`.
-- Windows run `50203992297` для PR HEAD `63e60b8ec4f1cdb870962453c683077f9c738fa0`: Build SUCCESS, Test SUCCESS; Package/Upload artifact skipped.
+- HEAD перед поточним combined patch: `cdbc8a6c67051be455a7cecb254928a6370299d1` (PR #2, draft).
+- Попередній top-bar патч `cdbc8a6c67051be455a7cecb254928a6370299d1` перевірявся Windows run `50207036245` (#244): Build FAILURE, Test SKIPPED. Точна причина E0061: `src/ui/app.rs:3769` викликав `crate::ui::logo(px(28.), cx)`, хоча функція `logo` приймає лише один аргумент. Виправлення `logo(px(28.))` входить у цей combined patch.
+- Базовий HEAD `63e60b8ec4f1cdb870962453c683077f9c738fa0` мав Windows run `50203992297`: Build SUCCESS, Test SUCCESS; Package/Upload artifact skipped.
 - `src/main.rs`: `recursion_limit = "1024"`; не змінювати без конкретного доказу macro-expansion потреби.
 - `src/ui/pages/home.rs` підключає `home_cache.rs`; кеш винесений у `src/ui/pages/home_cache.rs`.
 - Наступний commit має включити всі поточні зміни коду разом із цим HANDOFF.
@@ -55,8 +55,10 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 3. **Список мов — implementation verified:** на HEAD `1d6a082111bbd972d1265194b1227f0820e3a70b` перевірено `src/i18n.rs` і `src/ui/pages/settings.rs`: Russian не selectable, назва в каталозі перекреслена, елемент dropdown disabled/сірий/із lock і має guard у click handler; `set_app_language` відхиляє Russian; порядок опцій за українським алфавітом, є unit tests на порядок і блокування. Ці файли входили в Windows #182 Build+Test success. Не переписувати повторно без виявленого дефекту. UI вручну не перевірено.
 4. **Quick Comments UX — implementation verified:** у `src/ui/pages/watch.rs` меню груп має активні/неактивні стани, окремий send/disabled trailing action для кожної групи, keep_open при перемиканні; arrow trigger використовує `toggle_quick_comments_menu`. У `src/ui/app.rs` індикатор групи — компактне 19px коло, прозоре без галочки в off state, зелене з білою галочкою в on state та 180ms animation. Клік по рядку перемикає групу і оновлює вікна. Реалізація вже відповідає записаному UX; ці файли були включені в Windows #182 Build+Test success. Ручна перевірка UI pending; не переписувати без дефекту.
 5. **Player — implementation complete:** speed controls і незалежні перемикачі Fill Window/Player Autoplay/Related Autoplay реалізовані та перевірені Windows Build/Test; ручна перевірка швидкості, субтитрів, seeking і next video лишається pending-user-test.
-6. **Top bar/sidebar:** новий патч додає незалежну видимість кнопок Back/Forward/Refresh/New tab/Logo/Search+YouTube URL/Downloads/Settings; приховані елементи не залишають порожніх слотів. Settings у sidebar переміщено від нижнього краю одразу після Downloads, перед списком Subscriptions та Explore. Windows Build/Test цього патча очікується.
-7. **Українська локалізація:** наступний великий етап — повний аудит Settings, описів, player, Quick Comments і панелей; перекласти залишкові англійські рядки; виправити Hide Shorts → «Приховати Shorts»; нові ключі додавати в усі локалі.
+6. **Top bar/sidebar:** реалізація незалежної видимості Back/Forward/Refresh/New tab/Logo/Search+YouTube URL/Downloads/Settings і перенесення Settings під Downloads вже у гілці. Windows #244 виявив лише E0061 у виклику logo; виправлення включене в наступний combined patch.
+7. **Channel page metadata (поточний блок):** виправити локалізоване розпізнавання числа підписників і кількості відео; показувати повний опис із клікабельними посиланнями; під час «Показати більше» показувати views каналу, країну, дату приєднання та зовнішні посилання, якщо YouTube повернув їх; зберігати поля в кеші та сумісність зі старими snapshot; показувати views окремих відео, коли API їх надає, із повагою до hide_view_counts.
+8. **Українська локалізація:** поточний combined patch виправляє контекстні терміни (Shorts, прямі трансляції, учасники каналу, стрічки), пошкоджені назви yt-dlp/SponsorBlock і два неперекладені рядки updater; нові 4 підписи channel-info додаються в усі 15 locale JSON. Подальший повний аудит Settings, описів, player, Quick Comments і панелей залишається.
+9. **Packaging/branding:** перевірити Windows icons/logos у реальному installer, Package/Upload artifact із package=true, build version у «Про застосунок», статистику за потреби.
 8. **Packaging/branding:** перевірити Windows icons/logos у реальному installer, Package/Upload artifact із package=true, build version у «Про застосунок», статистику за потреби.
 
 ## Журнал handoff
@@ -434,7 +436,7 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 
 
 ## Top bar/sidebar visibility customization (18.12.2026)
-- Added eight persistent Settings fields with default `true`: Back, Forward, Refresh, New tab, app logo, search/YouTube URL input, Downloads and Settings header button.
+- Added eight persistent Settings fields with default `true`: Back, Forward, Refresh, New tab, app logo, search/YouTube URL input, Downloads and Settings header button. The first Windows validation (#244, run `50207036245`) caught an extra second argument on the one-parameter `logo(size)` helper; the next combined commit corrects it.
 - Each control is conditionally omitted from the top-bar element tree. Hiding a control removes its layout slot rather than leaving an empty placeholder. Existing width-aware behavior remains: Refresh and New tab still require the roomy breakpoint, while remaining controls reflow naturally.
 - The search field is the same input for search queries and pasted YouTube links (`parse_youtube_url`); the current UI has no separate URL field/button. Its visibility toggle deliberately controls both behaviors together. Ctrl+L/Ctrl+K/slash focus is disabled while that field is hidden.
 - Settings in the full sidebar now appears immediately after Downloads and before the channel-subscription list and Explore section. The compact rail also gets a Settings entry after Downloads. The top-bar Settings button remains independently hideable; the sidebar entry stays available as a recovery path.
@@ -444,3 +446,14 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Baseline parent `63e60b8ec4f1cdb870962453c683077f9c738fa0` had Windows run `50203992297` Build SUCCESS and Test SUCCESS. The new source patch requires its own Windows Build/Test. Manual UI testing has not been performed.
 - Next implementation backlog: full Ukrainian UI/localization audit (including natural contextual translations and Shorts terminology), then the «Можливості» catalog in Settings, then CI-generated build metadata/About and a separate safe updater/upstream-sync design. Do not replace the existing upstream updater until its release/assets/signature audit is complete.
 
+
+
+## Channel page: subscriber count, video views and expanded About details (18.12.2026)
+- User request: the Channel page should resemble YouTube's creator page more closely by showing subscriber totals, video view counts, and the full description with links and available channel facts.
+- Root cause found: the current page-header parser recognized subscriber count only when its label contained the English substring `subscriber`. With Ukrainian or other localized YouTube metadata, the count was silently discarded. The description UI used `rich_text` without the `DescriptionLink` command-run spans, so link labels could not retain their destinations.
+- `ChannelItem` is extended with backward-compatible, serialized description links, owner URLs, channel view count, country and joined date. Old cached `ChannelItem` JSON remains deserializable through `#[serde(default)]`; channel cache version is bumped to 2 so stale snapshots are refreshed.
+- The channel header parser recognizes subscriber/video labels in multiple languages and has a stable metadata-part fallback for locales whose label text is not known. It also reads `aboutChannelViewModel` fields when YouTube supplies them and keeps only HTTP(S) external links.
+- The expanded description now uses `rich_text_with_links`; its «Показати більше» section reveals available channel views, country, joined date and owner links. Fields are omitted when the API does not provide them rather than fabricated.
+- Individual video views continue to flow through `VideoItem.views_text` into the shared card metadata line and remain subject to the user's `hide_view_counts` setting. Added a localized lockup regression test to ensure the video count is retained.
+- Added parser/cache compatibility tests and Ukrainian localization regression tests. Corrected 39 existing Ukrainian strings where terminology was misleading (including `Hide Shorts` → `Приховати Shorts`), and added four Channel About labels to all 15 locale catalogs.
+- The combined patch includes the previous top-bar compile fix. Windows Build/Test for the resulting commit are required; manual UI verification remains pending.

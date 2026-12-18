@@ -1008,5 +1008,9 @@
   "Show Downloads button": "İndirmeler düğmesini göster",
   "Show or hide Downloads in the top bar": "Üst çubuktaki İndirmeler düğmesini göster veya gizle",
   "Show Settings button in header": "Üst çubukta Ayarlar düğmesini göster",
-  "Show or hide Settings in the top bar": "Üst çubuktaki Ayarlar düğmesini göster veya gizle"
+  "Show or hide Settings in the top bar": "Üst çubuktaki Ayarlar düğmesini göster veya gizle",
+  "Channel views": "Kanal görüntülenmeleri",
+  "Country": "Ülke",
+  "Joined": "Katılma tarihi",
+  "Links": "Bağlantılar"
 }

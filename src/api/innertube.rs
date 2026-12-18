@@ -848,10 +848,75 @@ pub fn parse_youtube_url(input: &str) -> Option<ResolvedUrl> {
     None
 }
 
-pub fn channel(channel_id: &str, tab_params: Option<&str>) -> Result<ChannelPage> {
-    let r = browse(channel_id, tab_params)?;
+fn contains_any(text: &str, needles: &[&str]) -> bool {
+    let text = text.to_lowercase();
+    needles.iter().any(|needle| text.contains(needle))
+}
+
+fn is_subscriber_count_label(text: &str) -> bool {
+    contains_any(text, &[
+        "subscriber", "підпис", "подпис", "abonn", "suscrip", "abone", "abonnent",
+        "订阅", "訂閱", "チャンネル登録", "구독",
+    ])
+}
+
+fn is_video_count_label(text: &str) -> bool {
+    contains_any(text, &["video", "відео", "видео", "vidéo", "vídeo", "動画", "视频", "影片"])
+}
+
+fn channel_info_text(root: &Value, keys: &[&str]) -> Option<String> {
+    keys.iter().find_map(|key| {
+        find(root, key)
+            .and_then(|value| opt_text(Some(value)))
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    })
+}
+
+fn channel_url(value: &str) -> Option<String> {
+    let value = value.trim();
+    let value = if value.starts_with("//") { format!("https:{value}") } else { value.to_string() };
+    (value.starts_with("https://") || value.starts_with("http://")).then_some(value)
+}
+
+fn parse_channel_external_links(root: &Value) -> Vec<ChannelExternalLink> {
+    let mut nodes = Vec::new();
+    for key in ["ownerUrls", "externalLinks"] {
+        find_all(root, key, &mut nodes);
+    }
+    let mut links: Vec<ChannelExternalLink> = Vec::new();
+    for node in nodes {
+        let values: Vec<&Value> = node.as_array().map(|items| items.iter().collect()).unwrap_or_else(|| vec![node]);
+        for value in values {
+            let raw_url = value
+                .as_str()
+                .map(str::to_string)
+                .or_else(|| opt_text(value.get("url")))
+                .or_else(|| value.pointer("/urlEndpoint/url").and_then(Value::as_str).map(str::to_string))
+                .or_else(|| value.pointer("/navigationEndpoint/urlEndpoint/url").and_then(Value::as_str).map(str::to_string));
+            let Some(url) = raw_url.as_deref().and_then(channel_url) else { continue };
+            if links.iter().any(|link| link.url == url) {
+                continue;
+            }
+            let title = opt_text(value.get("title"))
+                .or_else(|| opt_text(value.get("label")))
+                .or_else(|| opt_text(value.get("displayName")))
+                .unwrap_or_else(|| {
+                    url.split_once("://")
+                        .map(|(_, rest)| rest.split('/').next().unwrap_or(rest))
+                        .unwrap_or(&url)
+                        .to_string()
+                });
+            links.push(ChannelExternalLink { title, url });
+        }
+    }
+    links
+}
+
+fn parse_channel_header(channel_id: &str, response: &Value) -> (ChannelItem, Option<String>) {
     let mut info = ChannelItem { id: channel_id.to_string(), ..Default::default() };
-    if let Some(md) = r.pointer("/metadata/channelMetadataRenderer") {
+    let metadata = response.pointer("/metadata/channelMetadataRenderer");
+    if let Some(md) = metadata {
         info.name = s(md, "/title").unwrap_or_default();
         crate::api::json::one_line(&mut info.name);
         info.description = s(md, "/description");
@@ -859,10 +924,23 @@ pub fn channel(channel_id: &str, tab_params: Option<&str>) -> Result<ChannelPage
         if let Some(ext) = s(md, "/externalId") {
             info.id = ext;
         }
-        info.handle = s(md, "/vanityChannelUrl").and_then(|u| u.rsplit('/').next().map(str::to_string));
+        info.handle = s(md, "/vanityChannelUrl").and_then(|url| url.rsplit('/').next().map(str::to_string));
+        info.subscribers_text = opt_text(md.get("subscriberCountText"));
+        info.video_count_text = opt_text(md.get("videoCountText"));
+        info.view_count_text = channel_info_text(md, &["viewCountText", "totalViewCountText"]);
+        info.country_text = channel_info_text(md, &["countryText", "country"]);
+        info.joined_text = channel_info_text(md, &["joinedDateText", "joinedText"]);
+        info.external_links = parse_channel_external_links(md);
+        if let Some(attributed) = md.get("attributedDescription") {
+            if let Some(content) = opt_text(attributed.get("content")) {
+                info.description_links = description_links(attributed, &content);
+                info.description = Some(content);
+            }
+        }
     }
+
     let mut banner = None;
-    if let Some(ph) = r.pointer("/header/pageHeaderRenderer/content/pageHeaderViewModel") {
+    if let Some(ph) = response.pointer("/header/pageHeaderRenderer/content/pageHeaderViewModel") {
         if info.name.is_empty() {
             info.name = s(ph, "/title/dynamicTextViewModel/text/content").unwrap_or_default();
         }
@@ -872,26 +950,74 @@ pub fn channel(channel_id: &str, tab_params: Option<&str>) -> Result<ChannelPage
                 .and_then(best_thumb);
         }
         banner = ph.pointer("/banner/imageBannerViewModel/image").and_then(best_thumb);
+
+        let mut unclassified = Vec::new();
         if let Some(rows) = ph.pointer("/metadata/contentMetadataViewModel/metadataRows").and_then(Value::as_array) {
             for row in rows {
                 for part in row.get("metadataParts").and_then(Value::as_array).into_iter().flatten() {
-                    if let Some(t) = part.pointer("/text/content").and_then(Value::as_str) {
-                        let low = t.to_lowercase();
-                        if t.starts_with('@') {
-                            info.handle = Some(t.to_string());
-                        } else if low.contains("subscriber") {
-                            info.subscribers_text = Some(t.to_string());
-                        } else if low.contains("video") {
-                            info.video_count_text = Some(t.to_string());
-                        }
+                    let Some(value) = part.pointer("/text/content").and_then(Value::as_str) else { continue };
+                    let value = value.trim();
+                    if value.is_empty() {
+                        continue;
+                    }
+                    let low = value.to_lowercase();
+                    if value.starts_with('@') {
+                        info.handle = Some(value.to_string());
+                    } else if is_subscriber_count_label(&low) {
+                        info.subscribers_text = Some(value.to_string());
+                    } else if is_video_count_label(&low) {
+                        info.video_count_text = Some(value.to_string());
+                    } else if contains_any(&low, &["view", "перегляд", "просмотр", "visningar", "lượt xem", "visualizações", "aufrufe", "vues", "조회수", "观看次数"]) {
+                        info.view_count_text = Some(value.to_string());
+                    } else {
+                        unclassified.push(value.to_string());
                     }
                 }
             }
         }
-    } else if let Some(c4) = r.pointer("/header/c4TabbedHeaderRenderer") {
+        // Some locales do not expose a recognizable label in metadataParts. Their order
+        // is still stable: handle, subscriber total, video total.
+        if info.subscribers_text.is_none() {
+            info.subscribers_text = unclassified.first().cloned();
+        }
+        if info.video_count_text.is_none() {
+            info.video_count_text = unclassified.get(1).cloned();
+        }
+
+        if let Some(description_node) = ph.pointer("/descriptionPreviewViewModel/description") {
+            if let Some(content) = opt_text(Some(description_node.get("content").unwrap_or(description_node))) {
+                info.description_links = description_links(description_node, &content);
+                info.description = Some(content);
+            }
+        }
+
+        if let Some(about) = find(ph, "aboutChannelViewModel") {
+            info.view_count_text = info.view_count_text.clone().or_else(|| channel_info_text(about, &["viewCountText", "totalViewCountText", "viewCount"]));
+            info.country_text = info.country_text.clone().or_else(|| channel_info_text(about, &["countryText", "country"]));
+            info.joined_text = info.joined_text.clone().or_else(|| channel_info_text(about, &["joinedDateText", "joinedText", "joinedDate"]));
+            info.external_links.extend(parse_channel_external_links(about));
+        }
+    } else if let Some(c4) = response.pointer("/header/c4TabbedHeaderRenderer") {
         banner = c4.get("banner").and_then(best_thumb);
-        info.subscribers_text = opt_text(c4.get("subscriberCountText"));
+        info.subscribers_text = info.subscribers_text.clone().or_else(|| opt_text(c4.get("subscriberCountText")));
     }
+
+    // About metadata can also be returned outside the new pageHeaderViewModel.
+    if let Some(about) = find(response, "aboutChannelViewModel") {
+        info.view_count_text = info.view_count_text.clone().or_else(|| channel_info_text(about, &["viewCountText", "totalViewCountText", "viewCount"]));
+        info.country_text = info.country_text.clone().or_else(|| channel_info_text(about, &["countryText", "country"]));
+        info.joined_text = info.joined_text.clone().or_else(|| channel_info_text(about, &["joinedDateText", "joinedText", "joinedDate"]));
+        info.external_links.extend(parse_channel_external_links(about));
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    info.external_links.retain(|link| seen.insert(link.url.clone()));
+    (info, banner)
+}
+
+pub fn channel(channel_id: &str, tab_params: Option<&str>) -> Result<ChannelPage> {
+    let r = browse(channel_id, tab_params)?;
+    let (info, banner) = parse_channel_header(channel_id, &r);
     let mut tabs = Vec::new();
     let mut page = Page::default();
     let mut sort_chips = Vec::new();
@@ -1140,6 +1266,9 @@ fn description_link_url(command: &Value) -> Option<String> {
             url.push_str(&start.to_string());
         }
         return Some(url);
+    }
+    if let Some(url) = command.pointer("/urlEndpoint/url").and_then(Value::as_str) {
+        return channel_url(url);
     }
     let browse = command.pointer("/browseEndpoint/browseId")?.as_str()?;
     if let Some(list) = browse.strip_prefix("VL").filter(|id| is_browse_id(id)) {
@@ -2372,5 +2501,95 @@ mod channel_tab_tests {
         assert_eq!(decoded, vec![0x08, 6, 0x10, 2, 0x1a, 2, b'c', b'1', 0x2a, 2, b'v', b'1']);
     }
 
+}
+
+
+
+#[cfg(test)]
+mod channel_metadata_tests {
+    use super::*;
+
+    #[test]
+    fn parses_localized_channel_metadata_and_expanded_about_fields() {
+        let response = json!({
+            "metadata": { "channelMetadataRenderer": {
+                "title": "Автор каналу",
+                "description": "Короткий опис каналу",
+                "vanityChannelUrl": "https://www.youtube.com/@author",
+                "ownerUrls": ["https://author.example/", "javascript:alert(1)"]
+            }},
+            "header": { "pageHeaderRenderer": { "content": { "pageHeaderViewModel": {
+                "title": { "dynamicTextViewModel": { "text": { "content": "Автор каналу" } } },
+                "metadata": { "contentMetadataViewModel": { "metadataRows": [{
+                    "metadataParts": [
+                        { "text": { "content": "@author" } },
+                        { "text": { "content": "1,2 млн підписників" } },
+                        { "text": { "content": "345 відео" } }
+                    ]
+                }]}},
+                "descriptionPreviewViewModel": { "description": {
+                    "content": "Офіційний сайт",
+                    "commandRuns": [{
+                        "startIndex": 0, "length": 14,
+                        "onTap": { "innertubeCommand": { "urlEndpoint": { "url": "https://author.example/" } } }
+                    }]
+                }},
+                "aboutChannelViewModel": {
+                    "viewCountText": { "simpleText": "123 млн переглядів" },
+                    "joinedDateText": { "simpleText": "Приєднався у 2018 році" },
+                    "country": { "simpleText": "Україна" }
+                }
+            }}}},
+            "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [] } }
+        });
+        let (info, _) = parse_channel_header("UCexample", &response);
+        assert_eq!(info.handle.as_deref(), Some("@author"));
+        assert_eq!(info.subscribers_text.as_deref(), Some("1,2 млн підписників"));
+        assert_eq!(info.video_count_text.as_deref(), Some("345 відео"));
+        assert_eq!(info.description.as_deref(), Some("Офіційний сайт"));
+        assert_eq!(info.description_links.len(), 1);
+        assert_eq!(info.description_links[0].url, "https://author.example/");
+        assert_eq!(info.view_count_text.as_deref(), Some("123 млн переглядів"));
+        assert_eq!(info.joined_text.as_deref(), Some("Приєднався у 2018 році"));
+        assert_eq!(info.country_text.as_deref(), Some("Україна"));
+        assert_eq!(info.external_links.len(), 1);
+        assert_eq!(info.external_links[0].url, "https://author.example/");
+    }
+
+    #[test]
+    fn channel_item_cache_accepts_old_snapshots_without_new_fields() {
+        let info: ChannelItem = serde_json::from_str(r#"{"id":"UCexample","name":"Older channel"}"#).unwrap();
+        assert_eq!(info.name, "Older channel");
+        assert!(info.description_links.is_empty());
+        assert!(info.external_links.is_empty());
+        assert!(info.view_count_text.is_none());
+        assert!(info.country_text.is_none());
+        assert!(info.joined_text.is_none());
+    }
+
+    #[test]
+    fn channel_video_lockup_recovers_a_localized_view_count() {
+        let lockup = json!({ "lockupViewModel": {
+            "contentId": "VideoID_123",
+            "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+            "metadata": { "lockupMetadataViewModel": {
+                "title": { "content": "Video title" },
+                "metadata": { "contentMetadataViewModel": { "metadataRows": [{
+                    "metadataParts": [
+                        { "text": { "content": "Автор", "commandRuns": [{
+                            "startIndex": 0, "length": 5,
+                            "onTap": { "innertubeCommand": { "browseEndpoint": { "browseId": "UCexample" } } }
+                        }] } },
+                        { "text": { "content": "125 тис. переглядів" } },
+                        { "text": { "content": "2 days ago" } }
+                    ]
+                }]}}
+            }}
+        }});
+        let Item::Video(video) = parse_lockup(&lockup).unwrap() else { panic!("expected video") };
+        assert_eq!(video.views_text.as_deref(), Some("125 тис. переглядів"));
+        assert_eq!(video.published_text.as_deref(), Some("2 days ago"));
+        assert_eq!(video.channel_name, "Автор");
+    }
 }
 

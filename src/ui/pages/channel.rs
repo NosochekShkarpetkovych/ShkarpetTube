@@ -302,6 +302,7 @@ impl Render for ChannelPage {
         let s = store::settings_snapshot();
         let subscribed = store::is_subscribed(&d.info.id);
         let speed = store::channel_speed(&d.info.id);
+        let channel_views = d.info.view_count_text.clone().filter(|_| !s.hide_view_counts);
         let info2 = d.info.clone();
         let header = div()
             .flex()
@@ -327,7 +328,7 @@ impl Render for ChannelPage {
                             .child(
                                 selectable_text(
                                     SharedString::from(format!("ch-meta-{}", d.info.id)),
-                                    [d.info.handle.clone(), d.info.subscribers_text.clone().filter(|_| !store::settings_snapshot().hide_subscriber_counts), d.info.video_count_text.clone()]
+                                    [d.info.handle.clone(), d.info.subscribers_text.clone().filter(|_| !s.hide_subscriber_counts), d.info.video_count_text.clone()]
                                         .into_iter()
                                         .flatten()
                                         .collect::<Vec<_>>()
@@ -336,39 +337,92 @@ impl Render for ChannelPage {
                                 .text_sm()
                                 .text_color(p.text2),
                             )
-                            .when_some(d.info.description.clone().filter(|x| !x.trim().is_empty()), |el, desc| {
-                                // two lines unless opened: some channels write pages here
-                                let short = clamp_text(desc.trim(), 2, 180);
-                                let long = short.is_some();
-                                let open = self.about_open;
-                                el.child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap_1()
-                                        .max_w(px(700.))
-                                        .child(div().text_sm().text_color(p.text2).child(if open || !long {
-                                            rich_text("ch-about", desc.trim().to_string(), cx)
+                            .when(
+                                d.info.description.as_deref().is_some_and(|desc| !desc.trim().is_empty())
+                                    || channel_views.is_some()
+                                    || d.info.country_text.is_some()
+                                    || d.info.joined_text.is_some()
+                                    || !d.info.external_links.is_empty(),
+                                |el| {
+                                    let desc = d.info.description.clone().unwrap_or_default();
+                                    let short = clamp_text(desc.trim(), 2, 180);
+                                    let truncated = short.is_some();
+                                    let has_details = channel_views.is_some()
+                                        || d.info.country_text.is_some()
+                                        || d.info.joined_text.is_some()
+                                        || !d.info.external_links.is_empty();
+                                    let can_expand = truncated || has_details;
+                                    let open = self.about_open;
+                                    let mut about = div().flex().flex_col().gap_1().max_w(px(700.));
+                                    if !desc.trim().is_empty() {
+                                        let text = if open || !truncated {
+                                            rich_text_with_links("ch-about", desc.trim().to_string(), &d.info.description_links)
                                         } else {
-                                            selectable_text(SharedString::from(format!("ch-about-short-{}", d.info.id)), short.unwrap_or_default()).into_any_element()
-                                        }))
-                                        .when(long, |d| {
-                                            d.child(
-                                                div()
-                                                    .id("ch-about-more")
+                                            selectable_text(
+                                                SharedString::from(format!("ch-about-short-{}", d.info.id)),
+                                                short.unwrap_or_default(),
+                                            ).into_any_element()
+                                        };
+                                        about = about.child(div().text_sm().text_color(p.text2).child(text));
+                                    }
+                                    if open && has_details {
+                                        let facts = [
+                                            (t("Channel views"), channel_views.clone()),
+                                            (t("Country"), d.info.country_text.clone()),
+                                            (t("Joined"), d.info.joined_text.clone()),
+                                        ];
+                                        let mut details = div().flex().flex_col().gap_1();
+                                        for (index, (label, value)) in facts.into_iter().enumerate() {
+                                            if let Some(value) = value {
+                                                details = details.child(
+                                                    selectable_text(
+                                                        SharedString::from(format!("ch-fact-{}-{index}", d.info.id)),
+                                                        format!("{label}: {value}"),
+                                                    )
                                                     .text_sm()
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .text_color(p.text)
-                                                    .cursor_pointer()
-                                                    .child(if open { t("Show less") } else { t("Show more") })
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.about_open ^= true;
-                                                        cx.notify();
+                                                    .text_color(p.text2),
+                                                );
+                                            }
+                                        }
+                                        if !d.info.external_links.is_empty() {
+                                            details = details.child(
+                                                div()
+                                                    .flex()
+                                                    .flex_wrap()
+                                                    .items_center()
+                                                    .gap_3()
+                                                    .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t("Links")))
+                                                    .children(d.info.external_links.iter().enumerate().map(|(index, link)| {
+                                                        let label = link.title.clone();
+                                                        let span = DescriptionLink { range: 0..label.len(), url: link.url.clone() };
+                                                        rich_text_with_links(
+                                                            SharedString::from(format!("ch-external-link-{}-{index}", d.info.id)),
+                                                            label,
+                                                            &[span],
+                                                        )
                                                     })),
-                                            )
-                                        }),
-                                )
-                            })
+                                            );
+                                        }
+                                        about = about.child(details);
+                                    }
+                                    about = about.when(can_expand, |element| {
+                                        element.child(
+                                            div()
+                                                .id("ch-about-more")
+                                                .text_sm()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(p.text)
+                                                .cursor_pointer()
+                                                .child(if open { t("Show less") } else { t("Show more") })
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.about_open ^= true;
+                                                    cx.notify();
+                                                })),
+                                        )
+                                    });
+                                    el.child(about)
+                                },
+                            )
                             .child(
                                 div()
                                     .flex()

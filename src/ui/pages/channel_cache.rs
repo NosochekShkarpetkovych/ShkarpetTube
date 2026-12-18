@@ -1,7 +1,7 @@
 use crate::api::types::{ChannelItem, ChannelTab, Item, SortChip};
 use crate::store;
 
-const CACHE_VERSION: u8 = 1;
+const CACHE_VERSION: u8 = 2;
 const CACHE_FRESH_SECS: i64 = 45 * 60;
 const CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 3600;
 

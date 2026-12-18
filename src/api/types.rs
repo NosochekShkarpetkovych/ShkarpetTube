@@ -32,6 +32,7 @@ pub struct VideoItem {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct ChannelItem {
     pub id: String,
     pub name: String,
@@ -40,6 +41,20 @@ pub struct ChannelItem {
     pub subscribers_text: Option<String>,
     pub video_count_text: Option<String>,
     pub description: Option<String>,
+    /// Rich command-run links inside the channel description.
+    pub description_links: Vec<DescriptionLink>,
+    /// Public URLs supplied by the channel owner.
+    pub external_links: Vec<ChannelExternalLink>,
+    /// Facts shown in the expanded channel description when YouTube supplies them.
+    pub view_count_text: Option<String>,
+    pub country_text: Option<String>,
+    pub joined_text: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ChannelExternalLink {
+    pub title: String,
+    pub url: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -108,7 +123,7 @@ pub struct WatchInfo {
     pub playlist: Option<WatchPlaylist>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct DescriptionLink {
     pub range: std::ops::Range<usize>,
     pub url: String,

@@ -1008,5 +1008,9 @@
   "Show Downloads button": "ダウンロードボタンを表示",
   "Show or hide Downloads in the top bar": "上部バーのダウンロードを表示または非表示にします",
   "Show Settings button in header": "ヘッダーに設定ボタンを表示",
-  "Show or hide Settings in the top bar": "上部バーの設定ボタンを表示または非表示にします"
+  "Show or hide Settings in the top bar": "上部バーの設定ボタンを表示または非表示にします",
+  "Channel views": "チャンネルの視聴回数",
+  "Country": "国",
+  "Joined": "参加日",
+  "Links": "リンク"
 }

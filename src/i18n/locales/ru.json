@@ -1008,5 +1008,9 @@
   "Show Downloads button": "Показывать кнопку «Загрузки»",
   "Show or hide Downloads in the top bar": "Показывать или скрывать загрузки в верхней панели",
   "Show Settings button in header": "Показывать кнопку настроек в верхней панели",
-  "Show or hide Settings in the top bar": "Показывать или скрывать настройки в верхней панели"
+  "Show or hide Settings in the top bar": "Показывать или скрывать настройки в верхней панели",
+  "Channel views": "Просмотры канала",
+  "Country": "Страна",
+  "Joined": "Дата регистрации",
+  "Links": "Ссылки"
 }

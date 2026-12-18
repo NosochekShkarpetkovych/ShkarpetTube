@@ -1008,5 +1008,9 @@
   "Show Downloads button": "顯示「下載」按鈕",
   "Show or hide Downloads in the top bar": "顯示或隱藏頂端列中的下載入口",
   "Show Settings button in header": "顯示頂端列中的「設定」按鈕",
-  "Show or hide Settings in the top bar": "顯示或隱藏頂端列中的設定入口"
+  "Show or hide Settings in the top bar": "顯示或隱藏頂端列中的設定入口",
+  "Channel views": "頻道觀看次數",
+  "Country": "國家/地區",
+  "Joined": "加入日期",
+  "Links": "連結"
 }
