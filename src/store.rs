@@ -2595,6 +2595,7 @@ mod feed_video_cache_tests {
     };
     use crate::api::types::VideoItem;
     use rusqlite::Connection;
+    use std::sync::Arc;
 
     fn db() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
