@@ -1855,6 +1855,27 @@ pub fn playlist_remove(id: i64, video_id: &str) {
     );
 }
 
+/// Removes several local playlist entries atomically using one SQLite transaction.
+pub fn playlist_remove_many(id: i64, video_ids: &[String]) {
+    if video_ids.is_empty() {
+        return;
+    }
+    let mut connection = db().lock();
+    let Ok(transaction) = connection.transaction() else {
+        return;
+    };
+    for video_id in video_ids {
+        if transaction.execute(
+            "DELETE FROM playlist_items WHERE playlist_id=?1 AND video_id=?2",
+            params![id, video_id],
+        ).is_err() {
+            let _ = transaction.rollback();
+            return;
+        }
+    }
+    let _ = transaction.commit();
+}
+
 pub fn playlist_contains(id: i64, video_id: &str) -> bool {
     db().lock()
         .query_row(

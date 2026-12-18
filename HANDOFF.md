@@ -389,3 +389,8 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 
 
 - Fixed queue row geometry to exactly `QUEUE_ROW_HEIGHT` and marked row/spacer elements non-shrinking. The scroll-to-index calculation and the actual flex layout now use the same height, so the virtual range stays aligned even deep in a very long queue.
+
+
+## Incognito local-playlist loading and bulk deletion (18.12.2026)
+- Local PlaylistPage initialization/reload now branches on Incognito. Normal mode reads compact metadata only and hydrates the current row window. Incognito reads the full local list once and retains the original all-models-resident behavior, avoiding a burst of per-video point reads during the first render.
+- Remove-watched on local playlists now deletes all selected rows inside one SQLite transaction through `playlist_remove_many`, then reloads the page once. This replaces one independent write/lock cycle per video.

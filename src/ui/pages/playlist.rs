@@ -285,7 +285,13 @@ impl PlaylistPage {
             let pl = store::playlists().into_iter().find(|p| p.id == id);
             self.title = pl.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| "Playlist".into());
             self.protected = pl.as_ref().map(|p| p.protected).unwrap_or(false);
-            let items = store::playlist_item_metadata(id).into_iter().map(PlaylistVideoEntry::from_metadata).collect::<Vec<_>>();
+            let items = if crate::incognito::active() {
+                // Incognito keeps the original all-models-resident behavior. Do one
+                // ordered read up front instead of point-reading every row at render.
+                store::playlist_items(id).into_iter().map(PlaylistVideoEntry::new).collect::<Vec<_>>()
+            } else {
+                store::playlist_item_metadata(id).into_iter().map(PlaylistVideoEntry::from_metadata).collect::<Vec<_>>()
+            };
             self.count_text = Some(tf!("{0} videos", items.len()));
             self.owner = Some(("You".into(), None));
             self.videos = Load::Ready(items);
@@ -582,9 +588,7 @@ impl PlaylistPage {
         let done = format!("Removed {n} watched {}", if n == 1 { "video" } else { "videos" });
         match &self.source {
             Source::Local(lid) => {
-                for id in &ids {
-                    store::playlist_remove(*lid, id);
-                }
+                store::playlist_remove_many(*lid, &ids);
                 self.reload_local();
                 toast(cx, done);
                 cx.notify();
