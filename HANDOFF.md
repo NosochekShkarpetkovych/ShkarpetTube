@@ -17,14 +17,14 @@
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- Останній перевірений code HEAD перед поточним пакетом локалізації: `0c169fe26cd8890be823aba719a27171f89b13cd`.
+- Останній перевірений code HEAD: `a36b5ba36e4621e546f12e6554e17f3aced0ea73`.
 - HANDOFF-only sync commit: `eed86ad6136cd3a5be10a9ae004e10d79e3d637b`. Він не змінював код.
 - PR #2 `head_sha` є остаточним джерелом актуального HEAD: перевіряй його перед кожною правкою; SHA в цьому файлі — контрольні точки, не заміна live-перевірки.
 - PR #2: відкритий Draft, base `main`; не злитий. `main` не змінювати.
 - Windows workflow #251, run `50300171424`: Build SUCCESS, Test SUCCESS. Package та Upload Artifact SKIPPED.
 - Windows #255, run `50312273846`: Build SUCCESS, Test SUCCESS.
 - Windows #256, run `50312605431`: Build FAILURE at `watch.rs:1044` (`t` not imported); corrected to existing alias `translate` in `0332fd1`.
-- Windows #257, run `50314201974`, #258, run `50314368793`, #259, run `50317892103`, #261, run `50334633155`, #262, run `50335672334`, #263, run `50336425677`, #264, run `50337309774`, and #265, run `50339200096`: Build SUCCESS, Test SUCCESS. #266, #267 and #268 were in progress during the latest inspection. Package and artifact steps were SKIPPED; packaging is still unverified.
+- Windows #257 (50314201974), #258 (50314368793), #259 (50317892103), #261 (50334633155), #262 (50335672334), #263 (50336425677), #264 (50337309774), #265 (50339200096), #266 (50340077549), #267 (50340713162), #268 (50341035858), #269 (50342189087), and #270 (50342630533): Build SUCCESS, Test SUCCESS. #271 (50343334623) is still in progress. Package and artifact steps were SKIPPED; packaging is still unverified.
 - Windows installer/package та Windows artifact у PR ще не перевірені.
 - Попередні помилки macro recursion у Home tests були структурно виправлені винесенням cache/test у `src/ui/pages/home_cache.rs`; не повертати стару реалізацію й не піднімати recursion limit.
 
@@ -37,7 +37,7 @@
 - Channel/tab first-page cache: повторне використання знімків вкладок, захист від запису застарілих даних після зміни налаштувань; перевіряти call sites перед змінами.
 - Settings: Features catalog; незалежна видимість елементів top bar/sidebar; блокування Russian у language selector; player speed controls та окремі autoplay/fill settings.
 - About: build identity (commit/ref/Actions run).
-- Українська локалізація: 15 locale catalogs, 1,119 ключів після поточного коміту; контекстні терміни, Shorts не перекладати як «короткі». 18.12: виправлено 6 неточностей у `uk.json`; у Watch/Shorts прибрано 4 hardcoded «Комент» через ключ `Comments`; Settings перевірено (153 пари заголовків/описів), відсутній ключ `Logo` додано в усі 15 каталогів і покрито українським regression test. Статично перевірено всі 70 Rust-модулів: усі production t/translate/tf! ключі присутні в українському каталозі; raw text у confirm/prompt, empty states, tooltips та toasts перевірено. 8 значень, ідентичних ключам, — це бренд/формати/назви ліцензій. Продовжити семантичну перевірку українських значень і ручне UI-тестування.
+- Українська локалізація: 15 locale catalogs, 1,119 ключів після поточного коміту; контекстні терміни, Shorts не перекладати як «короткі». 18.12: виправлено 6 неточностей у `uk.json`; у Watch/Shorts прибрано 4 hardcoded «Комент» через ключ `Comments`; Settings перевірено (153 пари заголовків/описів), відсутній ключ `Logo` додано в усі 15 каталогів і покрито українським regression test. Статичний аудит локалізації завершено: 70 Rust-модулів перевірено з багаторядковим пошуком `t`/`translate`/`t!`/`tf!`; немає відсутніх production keys. Всі 15 каталогів мають однакові 1,119 ключів; перевірка не знайшла порожніх значень, placeholder mismatch чи старого брендингу. Перевірено прямі UI literals, `MenuItem`, tooltips, confirm/prompt, empty states і toasts; untranslated literals залишилися лише як бренд/формати/ліцензії (`Shorts`, `Return YouTube Dislike`, MP4, `Creative Commons`) та `VIP`-feature label. В українському каталозі виправлено російське речення, кальку `Вступає в силу`, узгоджено навігаційні назви й уточнено кілька формулювань налаштувань. Ручне UI-тестування лишається pending-user-test.
 - Fork-owned updater: перевіряє релізи лише `NosochekShkarpetkovych/ShkarpetTube`, ігнорує draft, не трактує порожній release feed як «актуально», перевіряє SHA-256 installer asset. Не приймає upstream/сторонні репозиторії.
 - Release workflow підписує артефакти GitHub build provenance; README має інструкцію ручної перевірки. **In-app updater НЕ перевіряє Sigstore provenance** — лише SHA-256. Не заявляти протилежне.
 - Брендинг ShkarpetTube у desktop UI, tray, protocol display name, userscript, docs та downloadable asset names. Збережені compatibility-sensitive ідентичності: `streamtube.exe`, `streamtube://`, Linux desktop/AppStream/package IDs, data/database paths, `STREAMTUBE_*`, portable marker, userscript filename/DOM ID/namespace.
@@ -98,3 +98,5 @@
 - 18.12.2026: Ukrainian navigation-copy consistency pass — corrected the channel-blocked toast so its destination names match the actual Settings section (`Налаштування → Фільтри вмісту`), matching the existing Video hidden toast. Added a Ukrainian regression assertion. HANDOFF updated in the same commit.
 
 - 18.12.2026: Ukrainian terminology polish — replaced the Russian calque `Вступає в силу` with `Набуває чинності`; improved startup update-check wording and the >4K scaling explanation. Added three Ukrainian regression assertions. `HANDOFF.md` updated in the same commit.
+
+- 18.12.2026: Localization audit closeout — scanned all 70 Rust modules with multiline-aware literal key extraction; no missing production source keys. Verified every locale catalog has exactly 1,119 identical keys, no empty values, no placeholder mismatches and no stale `Stream Tube` source/value strings. Raw UI labels and tooltip, menu, toast, empty-state, confirm and prompt paths checked. Remaining identical English values are intentional brand/product/format/license labels. Manual UI verification remains pending-user-test. Windows #269 and #270 Build/Test SUCCESS; #271 still running. HANDOFF-only synchronization.
