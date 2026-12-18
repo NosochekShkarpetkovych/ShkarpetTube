@@ -1679,7 +1679,7 @@ pub fn playlist_remote_video_get(namespace: &str, playlist_id: &str, video_id: &
         return None;
     }
     let connection = db().lock();
-    let row: Option<(i64, String)> = connection
+    let (cached_at, json): (i64, String) = connection
         .query_row(
             "SELECT cached_at, json FROM playlist_remote_items
              WHERE namespace=?1 AND playlist_id=?2 AND video_id=?3",
@@ -1687,9 +1687,7 @@ pub fn playlist_remote_video_get(namespace: &str, playlist_id: &str, video_id: &
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
-        .ok()
-        .flatten()?;
-    let (cached_at, json) = row;
+        .ok()??;
     let now = chrono::Utc::now().timestamp();
     if !playlist_remote_video_is_fresh(cached_at, now) {
         let _ = connection.execute(

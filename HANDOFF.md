@@ -345,3 +345,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Added `compact_row_with_shared` for callers that already own a shared model. The playlist render passes an Arc clone, and both the right-click menu and three-dots menu capture Arc handles rather than independently cloning full VideoItem structs.
 - Existing compact-row API signatures remain available for non-playlist callers; those callers still supply borrowed VideoItems and are adapted through the shared implementation. Visual/menu behavior and route handling are unchanged.
 - This keeps menu closures from silently adding two extra full VideoItem copies per visible playlist row. The resident-window count now reflects the same underlying full model objects retained by row/menu closures.
+
+
+## Windows Build diagnosis — single-item remote cache row (18.12.2026)
+- Windows run `50196317683`, merge SHA `20c81c461eb02769cba9a2b8326a96a8c0ebefcc` (source head `2783c498cd575136da300d9a5ce458cbc6f9918`), failed in Build at `src/store.rs:1682`; Test was skipped.
+- Exact E0308: `.optional().ok().flatten()?` already unwraps the outer optional result via `?`, yielding the row tuple, but the binding incorrectly declared `Option<(i64, String)>`. Corrected to destructure the tuple directly and use `.optional().ok()??`, matching the established rusqlite/Option error propagation pattern.
+- This E0308 was still present in the newer dedicated-table implementation; it is corrected here before the next Windows validation. No recursion-limit change.
