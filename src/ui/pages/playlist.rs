@@ -322,17 +322,23 @@ impl PlaylistPage {
         }).unwrap_or_else(|| entry.fallback_video()));
     }
 
-    /// Bulk actions get their own temporary vector and never repopulate the page's resident set.
+    /// Bulk actions use one backing query and a temporary queue; the page stays window-bounded.
     fn rehydrate_all(&self) -> Vec<VideoItem> {
-        let namespace = self.remote_cache_namespace();
-        self.videos.ready().map(|entries| {
-            entries.iter().map(|entry| {
-                entry.resident.clone().or_else(|| match &self.source {
-                    Source::Local(id) => store::playlist_item(*id, &entry.id),
-                    Source::Remote(id) => namespace.and_then(|ns| store::playlist_remote_video_get(ns, id, &entry.id)),
-                }).unwrap_or_else(|| entry.fallback_video())
-            }).collect()
-        }).unwrap_or_default()
+        match &self.source {
+            Source::Local(id) => store::playlist_items(*id),
+            Source::Remote(playlist_id) => {
+                let cached = self.remote_cache_namespace()
+                    .map(|namespace| store::playlist_remote_videos_get(namespace, playlist_id))
+                    .unwrap_or_default();
+                self.videos.ready().map(|entries| {
+                    entries.iter().map(|entry| {
+                        entry.resident.clone()
+                            .or_else(|| cached.get(&entry.id).cloned())
+                            .unwrap_or_else(|| entry.fallback_video())
+                    }).collect()
+                }).unwrap_or_default()
+            }
+        }
     }
 
     fn invalidate_remote_backing(&self, video_ids: &[String]) {

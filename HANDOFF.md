@@ -288,3 +288,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 ## Playlist compact metadata preserves visible card behavior (18.12.2026)
 - Compact playlist entries now retain the fields used by row rendering and routing: channel ID, compact thumbnail, duration label, views/date, live/Shorts/upcoming/member-only flags and playlist ID. If a remote backing row expires, reconstructed VideoItem values still display badges/meta lines and preserve channel navigation and show/series playlist routing.
 - Session-bound feedback tokens stay in page RAM metadata and are reattached after backing reload; they are not written to SQLite because VideoItem Serde deliberately skips them.
+
+
+## Playlist bulk rehydration performance (18.12.2026)
+- Bulk local Play/Download now loads the local playlist with one ordered SQLite query rather than one point query per video.
+- Bulk remote Play/Download now loads all fresh records for the playlist with one prefix-scoped SQLite query; expired/corrupt rows encountered in that batch are deleted. The remote namespace/playlist prefix is length-delimited and uses SQLite substring matching instead of LIKE wildcards.
+- These temporary queues do not repopulate PlaylistPage's resident set; the normal on-screen window remains bounded.

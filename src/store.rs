@@ -1693,6 +1693,43 @@ pub fn playlist_remote_video_get(namespace: &str, playlist_id: &str, video_id: &
     Some(cached.video)
 }
 
+/// Reads all fresh backing entries for one playlist in a single SQLite query.
+pub fn playlist_remote_videos_get(namespace: &str, playlist_id: &str) -> std::collections::HashMap<String, VideoItem> {
+    if crate::incognito::active() {
+        return std::collections::HashMap::new();
+    }
+    let prefix = playlist_remote_video_prefix(namespace, playlist_id);
+    let conn = db().lock();
+    let mut loaded = std::collections::HashMap::new();
+    let mut stale_keys = Vec::new();
+    {
+        let Ok(mut statement) = conn.prepare(
+            "SELECT key, value FROM kv WHERE substr(key, 1, ?1)=?2"
+        ) else {
+            return loaded;
+        };
+        let Ok(rows) = statement.query_map(params![prefix.chars().count() as i64, prefix.as_str()], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        }) else {
+            return loaded;
+        };
+        let now = chrono::Utc::now().timestamp();
+        for row in rows.filter_map(Result::ok) {
+            let (key, raw) = row;
+            match serde_json::from_str::<CachedPlaylistVideo>(&raw) {
+                Ok(cached) if playlist_remote_video_is_fresh(cached.cached_at, now) => {
+                    loaded.insert(cached.video.id.clone(), cached.video);
+                }
+                _ => stale_keys.push(key),
+            }
+        }
+    }
+    for key in stale_keys {
+        let _ = conn.execute("DELETE FROM kv WHERE key=?1", params![key]);
+    }
+    loaded
+}
+
 /// Persists one remote playlist item for later window rehydration.
 /// The namespace must identify the account (or an explicit public-feed namespace).
 pub fn playlist_remote_video_set(namespace: &str, playlist_id: &str, video: &VideoItem) {
@@ -1718,11 +1755,12 @@ pub fn playlist_remote_video_remove(namespace: &str, playlist_id: &str, video_id
     let _ = db().lock().execute("DELETE FROM kv WHERE key=?1", params![key]);
 }
 
+fn playlist_remote_video_prefix(namespace: &str, playlist_id: &str) -> String {
+    format!("playlist_video_v1:{}:{}:{}:{}:", namespace.len(), namespace, playlist_id.len(), playlist_id)
+}
+
 fn playlist_remote_video_key(namespace: &str, playlist_id: &str, video_id: &str) -> String {
-    format!(
-        "playlist_video_v1:{}:{}:{}:{}:{}:{}",
-        namespace.len(), namespace, playlist_id.len(), playlist_id, video_id.len(), video_id
-    )
+    format!("{}{}:{}", playlist_remote_video_prefix(namespace, playlist_id), video_id.len(), video_id)
 }
 
 pub fn playlist_add(id: i64, v: &VideoItem) {
