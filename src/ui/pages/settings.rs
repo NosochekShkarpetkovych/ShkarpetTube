@@ -1787,6 +1787,47 @@ impl SettingsPage {
         }))
     }
 
+    /// Fork-owned settings and UI features omitted from the first Features catalogue pass.
+    /// Keep rows as separate statements to limit GPUI builder expression depth in Windows test builds.
+    fn features_navigation(&self, cx: &mut Context<Self>) -> Div {
+        let built_in = || div().text_sm().font_weight(FontWeight::MEDIUM).text_color(pal(cx).text2).child(t("Built in"));
+        let mut rows = div().flex().flex_col().gap_3();
+
+        rows = rows.child(row("Logo", "Choose the wordmark shown in the app header",
+            self.open_setting_button("features-logo", "Logo", cx), cx));
+        rows = rows.child(row("YouTube watch history", "",
+            self.open_setting_button("features-watch-history", "YouTube watch history", cx), cx));
+        rows = rows.child(row("App language", "",
+            self.open_setting_button("features-app-language", "App language", cx), cx));
+        rows = rows.child(row("Always show tab bar", "Keep the tab bar visible even when only one tab is open",
+            self.open_setting_button("features-tab-bar", "Always show tab bar", cx), cx));
+        rows = rows.child(row("Show Back button", "Show or hide Back navigation in the top bar",
+            self.open_setting_button("features-topbar-back", "Show Back button", cx), cx));
+        rows = rows.child(row("Show Forward button", "Show or hide Forward navigation in the top bar",
+            self.open_setting_button("features-topbar-forward", "Show Forward button", cx), cx));
+        rows = rows.child(row("Show Refresh button", "Show or hide Refresh in the top bar",
+            self.open_setting_button("features-topbar-refresh", "Show Refresh button", cx), cx));
+        rows = rows.child(row("Show New tab button", "Show or hide the New tab button in the top bar",
+            self.open_setting_button("features-topbar-new-tab", "Show New tab button", cx), cx));
+        rows = rows.child(row("Show app logo", "Show or hide the app logo in the top bar",
+            self.open_setting_button("features-topbar-logo", "Show app logo", cx), cx));
+        rows = rows.child(row("Show search and YouTube URL field", "Show or hide the search field; it also accepts pasted YouTube links",
+            self.open_setting_button("features-topbar-search", "Show search and YouTube URL field", cx), cx));
+        rows = rows.child(row("Show Downloads button", "Show or hide Downloads in the top bar",
+            self.open_setting_button("features-topbar-downloads", "Show Downloads button", cx), cx));
+        rows = rows.child(row("Show Settings button in header", "Show or hide Settings in the top bar",
+            self.open_setting_button("features-topbar-settings", "Show Settings button in header", cx), cx));
+        rows = rows.child(row("Show player autoplay button", "Show or hide the autoplay control in the player toolbar",
+            self.open_setting_button("features-player-autoplay", "Show player autoplay button", cx), cx));
+        rows = rows.child(row("Show related autoplay button", "Show or hide the autoplay control above recommended videos",
+            self.open_setting_button("features-related-autoplay", "Show related autoplay button", cx), cx));
+        rows = rows.child(row("Playback speed", "",
+            built_in(), cx));
+        rows = rows.child(row("About", "",
+            self.open_section_button("features-about", Section::About, cx), cx));
+        rows
+    }
+
     fn features(&self, cx: &mut Context<Self>) -> Div {
         let p = pal(cx);
         let built_in = || div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text2).child(t("Built in"));
@@ -1881,6 +1922,7 @@ impl SettingsPage {
             self.open_setting_button("features-tray", "Minimize to tray", cx),
             cx,
         )));
+        content = content.child(self.features_navigation(cx));
         content = content.child(row(
             "Playlist memory",
             "Large playlists and playback queues keep only the visible window of full video models in memory.",
