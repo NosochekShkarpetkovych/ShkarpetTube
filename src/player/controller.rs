@@ -109,7 +109,7 @@ impl PlaylistQueueBacking {
     }
 }
 
-/// Compact queue model for playlist entries. Keep all fields used by the queue row,
+/// Compact model for playback-queue entries. Keep the card and routing fields,
 /// while dropping the description and other full-model-only payload.
 pub fn playlist_queue_stub(video: VideoItem) -> VideoItem {
     // Move the card/playback fields into the queue and drop full-model-only payload
@@ -277,17 +277,17 @@ fn should_remember_played(queue_is_backed: bool, current_is_in_queue: bool) -> b
 pub fn enqueue(v: VideoItem, cx: &mut App) {
     player(cx).update(cx, |p, cx| {
         if p.video.is_none() {
-            p.queue.push(v.clone());
+            p.queue.push(playlist_queue_stub(v.clone()));
             p.queue_pos = Some(p.queue.len() - 1);
             p.play(v, None, cx);
         } else {
             if p.queue.is_empty() {
                 if let Some(cur) = p.video.clone() {
-                    p.queue.push(cur);
+                    p.queue.push(playlist_queue_stub(cur));
                     p.queue_pos = Some(0);
                 }
             }
-            p.queue.push(v);
+            p.queue.push(playlist_queue_stub(v));
         }
         cx.notify();
     });

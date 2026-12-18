@@ -1578,7 +1578,7 @@ impl AppView {
     /// stop it when it is still playing in the mini player (#282).
     fn remember_tab_video(&mut self, video_id: &str, cx: &mut Context<Self>) {
         let pl = player(cx).read(cx);
-        let playback = pl.video.as_ref().filter(|v| v.id == video_id).map(|v| (v.id.clone(), pl.queue.clone(), pl.queue_pos, pl.queue_backing(), pl.time));
+        let playback = pl.video.as_ref().filter(|v| v.id == video_id).map(|v| (v.id.clone(), pl.queue.iter().cloned().map(crate::player::controller::playlist_queue_stub).collect(), pl.queue_pos, pl.queue_backing(), pl.time));
         self.tabs[self.active_tab].playback = playback;
     }
 
@@ -2550,7 +2550,7 @@ impl AppView {
         if let Route::Watch { id, .. } = &cur.route {
             let id = id.clone();
             let pl = player(cx).read(cx);
-            cur.playback = pl.video.as_ref().filter(|v| v.id == id).map(|v| (v.id.clone(), pl.queue.clone(), pl.queue_pos, pl.queue_backing(), pl.time));
+            cur.playback = pl.video.as_ref().filter(|v| v.id == id).map(|v| (v.id.clone(), pl.queue.iter().cloned().map(crate::player::controller::playlist_queue_stub).collect(), pl.queue_pos, pl.queue_backing(), pl.time));
         }
         // a tab that left its watch page keeps the video it owned, so closing
         // it can still stop that video
@@ -2638,7 +2638,7 @@ impl AppView {
                 if matches!(&tab.route, Route::Watch { id, .. } if id != &video.id) {
                     tab.route = Route::Watch { id: video.id.clone(), playlist: None, start: None };
                 }
-                tab.playback = Some((video.id.clone(), playback.queue.clone(), playback.queue_pos, playback.queue_backing(), playback.time));
+                tab.playback = Some((video.id.clone(), playback.queue.iter().cloned().map(crate::player::controller::playlist_queue_stub).collect(), playback.queue_pos, playback.queue_backing(), playback.time));
             }
             player.update(cx, |p, cx| p.release_tab_engine(cx));
         }
