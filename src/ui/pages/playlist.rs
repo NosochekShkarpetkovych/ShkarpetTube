@@ -24,14 +24,33 @@ struct PlaylistVideoEntry {
 }
 
 impl PlaylistVideoEntry {
-    fn new(video: VideoItem) -> Self {
+    fn from_video(video: VideoItem, keep_resident: bool) -> Self {
         Self {
             id: video.id.clone(),
             title: video.title.clone(),
             channel_name: video.channel_name.clone(),
             duration_secs: video.duration_secs,
             thumbnail: video.thumbnail.clone(),
-            resident: Some(video),
+            resident: keep_resident.then_some(video),
+        }
+    }
+
+    fn new(video: VideoItem) -> Self {
+        Self::from_video(video, true)
+    }
+
+    fn evicted(video: VideoItem) -> Self {
+        Self::from_video(video, false)
+    }
+
+    fn from_metadata(metadata: store::PlaylistVideoMetadata) -> Self {
+        Self {
+            id: metadata.id,
+            title: metadata.title,
+            channel_name: metadata.channel_name,
+            duration_secs: metadata.duration_secs,
+            thumbnail: metadata.thumbnail,
+            resident: None,
         }
     }
 
@@ -123,8 +142,10 @@ impl PlaylistPage {
                         this.videos = Load::Ready(p.videos.into_iter().map(|video| {
                             if let Some(ns) = namespace.as_deref() {
                                 store::playlist_remote_video_set(ns, &id, &video);
+                                PlaylistVideoEntry::evicted(video)
+                            } else {
+                                PlaylistVideoEntry::new(video)
                             }
-                            PlaylistVideoEntry::new(video)
                         }).collect());
                         this.continuation = p.continuation.filter(|token| !token.is_empty());
                         this.seen_continuations.clear();
@@ -200,7 +221,7 @@ impl PlaylistPage {
             let pl = store::playlists().into_iter().find(|p| p.id == id);
             self.title = pl.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| "Playlist".into());
             self.protected = pl.as_ref().map(|p| p.protected).unwrap_or(false);
-            let items = store::playlist_items(id).into_iter().map(PlaylistVideoEntry::new).collect::<Vec<_>>();
+            let items = store::playlist_item_metadata(id).into_iter().map(PlaylistVideoEntry::from_metadata).collect::<Vec<_>>();
             self.count_text = Some(tf!("{0} videos", items.len()));
             self.owner = Some(("You".into(), None));
             self.videos = Load::Ready(items);
@@ -227,10 +248,13 @@ impl PlaylistPage {
                 if !known.insert(video.id.clone()) {
                     continue;
                 }
-                if let (Some(namespace), Some(playlist_id)) = (namespace.as_deref(), playlist_id.as_deref()) {
+                let entry = if let (Some(namespace), Some(playlist_id)) = (namespace.as_deref(), playlist_id.as_deref()) {
                     store::playlist_remote_video_set(namespace, playlist_id, &video);
-                }
-                items.push(PlaylistVideoEntry::new(video));
+                    PlaylistVideoEntry::evicted(video)
+                } else {
+                    PlaylistVideoEntry::new(video)
+                };
+                items.push(entry);
             }
         }
     }

@@ -1570,6 +1570,47 @@ pub fn playlist_items(id: i64) -> Vec<VideoItem> {
         .collect()
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlaylistVideoMetadata {
+    pub id: String,
+    pub title: String,
+    pub channel_name: String,
+    pub duration_secs: Option<u64>,
+    pub thumbnail: String,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct PlaylistVideoMetadataJson {
+    title: String,
+    channel_name: String,
+    duration_secs: Option<u64>,
+    thumbnail: String,
+}
+
+/// Reads only the compact metadata needed by playlist search, sorting and row placeholders.
+pub fn playlist_item_metadata(id: i64) -> Vec<PlaylistVideoMetadata> {
+    let conn = db().lock();
+    let mut statement = conn
+        .prepare("SELECT video_id, json FROM playlist_items WHERE playlist_id=?1 ORDER BY position")
+        .unwrap();
+    statement
+        .query_map([id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter_map(|(video_id, json)| {
+            let metadata: PlaylistVideoMetadataJson = serde_json::from_str(&json).ok()?;
+            Some(PlaylistVideoMetadata {
+                id: video_id,
+                title: metadata.title,
+                channel_name: metadata.channel_name,
+                duration_secs: metadata.duration_secs,
+                thumbnail: metadata.thumbnail,
+            })
+        })
+        .collect()
+}
+
 /// Loads one local playlist video without deserializing every item in the playlist.
 pub fn playlist_item(id: i64, video_id: &str) -> Option<VideoItem> {
     let conn = db().lock();
@@ -2073,5 +2114,31 @@ mod playlist_remote_cache_freshness_tests {
     fn rejects_expired_and_future_entries() {
         assert!(!playlist_remote_video_is_fresh(1_000 - 3 * 24 * 60 * 60 - 1, 1_000));
         assert!(!playlist_remote_video_is_fresh(1_001, 1_000));
+    }
+}
+
+
+#[cfg(test)]
+mod playlist_video_metadata_tests {
+    use super::PlaylistVideoMetadataJson;
+
+    #[test]
+    fn compact_summary_deserializes_only_search_and_row_fields() {
+        let summary: PlaylistVideoMetadataJson = serde_json::from_str(
+            r#"{"title":"A title","channel_name":"A channel","duration_secs":42,"thumbnail":"thumb","description_snippet":"ignored"}"#,
+        ).unwrap();
+        assert_eq!(summary.title, "A title");
+        assert_eq!(summary.channel_name, "A channel");
+        assert_eq!(summary.duration_secs, Some(42));
+        assert_eq!(summary.thumbnail, "thumb");
+    }
+
+    #[test]
+    fn compact_summary_tolerates_older_missing_optional_fields() {
+        let summary: PlaylistVideoMetadataJson = serde_json::from_str(r#"{"title":"Older"}"#).unwrap();
+        assert_eq!(summary.title, "Older");
+        assert!(summary.channel_name.is_empty());
+        assert_eq!(summary.duration_secs, None);
+        assert!(summary.thumbnail.is_empty());
     }
 }

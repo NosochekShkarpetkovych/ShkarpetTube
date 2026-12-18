@@ -274,3 +274,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 
 - Incognito transition hardening: when a page enters Incognito (or loses a stable cache namespace), resident-window maintenance restores missing rows from compact metadata and switches to the all-models-resident behavior. It does not read or write the persistent remote backing cache in that mode.
 - Extracted the remote cache age predicate and added tests for fresh, exact-boundary, expired and future-dated entries.
+
+
+## Playlist RAM window — avoid full-model spikes during list construction (18.12.2026)
+- Remote first-page and continuation responses are now converted directly into compact metadata entries after the per-video backing write. When a safe cache namespace exists, full VideoItem models are dropped as each entry is constructed instead of remaining resident until the first UI render. Incognito and unidentified-account sessions keep the full models resident as required.
+- Local playlists now query only video ID, title, channel name, duration and thumbnail from stored JSON when constructing the page. Full local VideoItem models are loaded from SQLite only for the current virtual row window. This removes the previous full-list deserialization spike on local playlist entry.
+- Added tests for compact metadata parsing and compatibility with older JSON entries that omit optional metadata fields.
