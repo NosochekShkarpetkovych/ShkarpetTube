@@ -464,3 +464,10 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Exact compiler diagnostics: E0063 at `src/ui/pages/shorts.rs:1309` and `src/api/innertube.rs:525`: two explicit `ChannelItem` literals did not provide the five newly-added metadata fields (`description_links`, `external_links`, `view_count_text`, `country_text`, `joined_text`).
 - Corrective change: append `..Default::default()` to the Shorts fallback ChannelItem and the search-result `parse_channel_renderer` initializer. This preserves their existing explicitly parsed values while defaulting the new optional metadata. No recursion-limit change.
 - These two fixes are committed together with this HANDOFF; rerun Windows Build/Test for the new HEAD. Package/artifact steps remain separate, and manual UI testing has not been performed.
+
+
+## Windows Test diagnosis — lockup fixture shape (18.12.2026)
+- Windows run `50209484343` for SHA `694ea3679140c4793b37887f9c8bc05fbe1c5d7f`: Build SUCCESS, Test FAILURE; Linux Build SUCCESS.
+- Test summary: 293 passed, 1 failed, 41 ignored. Only failure was `api::innertube::channel_metadata_tests::channel_video_lockup_recovers_a_localized_view_count`, panicking at `src/api/innertube.rs:2590` because `parse_lockup(&lockup)` returned None.
+- Root cause is test fixture shape, not parser behavior: `walk_items` unwraps the outer `lockupViewModel` before calling `parse_lockup`, while the test passed the wrapper itself. Correct test call is `parse_lockup(&lockup["lockupViewModel"])`. No production parsing code change and no recursion-limit change.
+- Fix and this HANDOFF are committed together; the new Windows Test must confirm.

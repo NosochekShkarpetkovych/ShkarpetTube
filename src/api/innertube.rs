@@ -2587,7 +2587,7 @@ mod channel_metadata_tests {
                 }]}}
             }}
         }});
-        let Item::Video(video) = parse_lockup(&lockup).unwrap() else { panic!("expected video") };
+        let Item::Video(video) = parse_lockup(&lockup["lockupViewModel"]).unwrap() else { panic!("expected video") };
         assert_eq!(video.views_text.as_deref(), Some("125 тис. переглядів"));
         assert_eq!(video.published_text.as_deref(), Some("2 days ago"));
         assert_eq!(video.channel_name, "Автор");
