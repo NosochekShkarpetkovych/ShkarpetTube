@@ -332,6 +332,15 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
+        assert_eq!(AppLanguage::Ukrainian.translate("Mark A (start)"), "Позначити A (початок)");
+        assert_eq!(AppLanguage::Ukrainian.translate("Mark B (end)"), "Позначити B (кінець)");
+        assert_eq!(AppLanguage::Ukrainian.translate("Clear A-B repeat"), "Скинути повтор A–B");
+        assert_eq!(AppLanguage::Ukrainian.translate("Muted"), "Без звуку");
+        assert_eq!(AppLanguage::Ukrainian.translate("Accounts"), "Облікові записи");
+        assert_eq!(AppLanguage::Ukrainian.translate("Video information is still loading"), "Інформація про відео ще завантажується");
+        assert_eq!(AppLanguage::Ukrainian.translate("Move up"), "Перемістити вище");
+        assert_eq!(AppLanguage::Ukrainian.translate("Move down"), "Перемістити нижче");
+        assert_eq!(AppLanguage::Ukrainian.translate("Loop playlist"), "Повторювати плейлист");
         assert_eq!(AppLanguage::Ukrainian.translate("New SponsorBlock ID created"), "Створено новий ідентифікатор SponsorBlock");
         assert_eq!(AppLanguage::Ukrainian.translate("yt-dlp (all qualities, SponsorBlock chapters)"), "yt-dlp (усі якості, розділи SponsorBlock)");
         assert_eq!(AppLanguage::Ukrainian.translate("Avoids YouTube's “confirm you're not a bot” check on flagged IPv6 networks"), "Допомагає уникнути перевірки YouTube «підтвердьте, що ви не бот», якщо YouTube обмежує запити з вашої IPv6-мережі.");

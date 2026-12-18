@@ -1112,5 +1112,15 @@
   "Mark B ({0})": "Mark B ({0})",
   "ShkarpetTube {0} is the latest version": "ShkarpetTube {0} son versiyasıdır",
   "No published releases for ShkarpetTube yet": "No published releases for ShkarpetTube yet",
-  "Playing in {0}. Keep ShkarpetTube open while it plays": "{0}-də oynanılır. Oyun zamanı ShkarpetTube-u açıq saxla"
+  "Playing in {0}. Keep ShkarpetTube open while it plays": "{0}-də oynanılır. Oyun zamanı ShkarpetTube-u açıq saxla",
+  "Mark A (start)": "A nöqtəsini işarələ (başlanğıc)",
+  "Mark B (end)": "B nöqtəsini işarələ (son)",
+  "Clear A-B repeat": "A–B təkrarını təmizlə",
+  "Muted": "Səssiz",
+  "Accounts": "Hesablar",
+  "Video information is still loading": "Video məlumatları hələ yüklənir",
+  "Move up": "Yuxarı köçür",
+  "Move down": "Aşağı köçür",
+  "Loop playlist": "Pleylisti təkrarla"
+
 }

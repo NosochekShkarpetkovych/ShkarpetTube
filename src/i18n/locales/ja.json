@@ -1112,5 +1112,15 @@
   "Mark B ({0})": "Mark B ({0})",
   "ShkarpetTube {0} is the latest version": "ShkarpetTubeの最新バージョンは{0}",
   "No published releases for ShkarpetTube yet": "No published releases for ShkarpetTube yet",
-  "Playing in {0}. Keep ShkarpetTube open while it plays": "再生中: {0}。再生中はShkarpetTubeを開いたままにしてください。"
+  "Playing in {0}. Keep ShkarpetTube open while it plays": "再生中: {0}。再生中はShkarpetTubeを開いたままにしてください。",
+  "Mark A (start)": "A をマーク（開始）",
+  "Mark B (end)": "B をマーク（終了）",
+  "Clear A-B repeat": "A–B リピートを解除",
+  "Muted": "ミュート",
+  "Accounts": "アカウント",
+  "Video information is still loading": "動画情報を読み込み中です",
+  "Move up": "上へ移動",
+  "Move down": "下へ移動",
+  "Loop playlist": "プレイリストをリピート"
+
 }

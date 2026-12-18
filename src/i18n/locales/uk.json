@@ -1112,5 +1112,15 @@
   "Mark B ({0})": "Позначити B ({0})",
   "ShkarpetTube {0} is the latest version": "У вас уже найновіша версія ShkarpetTube ({0}).",
   "No published releases for ShkarpetTube yet": "Для ShkarpetTube ще не опубліковано жодного релізу.",
-  "Playing in {0}. Keep ShkarpetTube open while it plays": "Відтворюється у {0}. Не закривайте ShkarpetTube, поки триває відтворення."
+  "Playing in {0}. Keep ShkarpetTube open while it plays": "Відтворюється у {0}. Не закривайте ShkarpetTube, поки триває відтворення.",
+  "Mark A (start)": "Позначити A (початок)",
+  "Mark B (end)": "Позначити B (кінець)",
+  "Clear A-B repeat": "Скинути повтор A–B",
+  "Muted": "Без звуку",
+  "Accounts": "Облікові записи",
+  "Video information is still loading": "Інформація про відео ще завантажується",
+  "Move up": "Перемістити вище",
+  "Move down": "Перемістити нижче",
+  "Loop playlist": "Повторювати плейлист"
+
 }

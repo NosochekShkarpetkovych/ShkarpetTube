@@ -1112,5 +1112,15 @@
   "Mark B ({0})": "Mark B ({0})",
   "ShkarpetTube {0} is the latest version": "ShkarpetTube {0} هو أحدث إصدار",
   "No published releases for ShkarpetTube yet": "No published releases for ShkarpetTube yet",
-  "Playing in {0}. Keep ShkarpetTube open while it plays": "التشغيل جارٍ في {0}. أبقِ ShkarpetTube مفتوحاً أثناء التشغيل"
+  "Playing in {0}. Keep ShkarpetTube open while it plays": "التشغيل جارٍ في {0}. أبقِ ShkarpetTube مفتوحاً أثناء التشغيل",
+  "Mark A (start)": "تحديد A (البداية)",
+  "Mark B (end)": "تحديد B (النهاية)",
+  "Clear A-B repeat": "إلغاء تكرار المقطع A–B",
+  "Muted": "مكتوم",
+  "Accounts": "الحسابات",
+  "Video information is still loading": "لا تزال معلومات الفيديو قيد التحميل",
+  "Move up": "نقل إلى أعلى",
+  "Move down": "نقل إلى أسفل",
+  "Loop playlist": "تكرار قائمة التشغيل"
+
 }

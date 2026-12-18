@@ -199,7 +199,7 @@ pub fn check_now(manual: bool, cx: &mut App) {
             Ok(None) => {
                 set_status(Status::UpToDate, cx);
                 if manual {
-                    toast(cx, tf!("Stream Tube {0} is the latest version", current_version()));
+                    toast(cx, tf!("ShkarpetTube {0} is the latest version", current_version()));
                 }
             }
             Err(e) => {

@@ -1112,5 +1112,15 @@
   "Mark B ({0})": "Mark B ({0})",
   "ShkarpetTube {0} is the latest version": "ShkarpetTube {0} es la última versión",
   "No published releases for ShkarpetTube yet": "No published releases for ShkarpetTube yet",
-  "Playing in {0}. Keep ShkarpetTube open while it plays": "Reproduciendo en {0}. Mantén ShkarpetTube abierto mientras se reproduce"
+  "Playing in {0}. Keep ShkarpetTube open while it plays": "Reproduciendo en {0}. Mantén ShkarpetTube abierto mientras se reproduce",
+  "Mark A (start)": "Marcar A (inicio)",
+  "Mark B (end)": "Marcar B (final)",
+  "Clear A-B repeat": "Quitar repetición A–B",
+  "Muted": "Silenciado",
+  "Accounts": "Cuentas",
+  "Video information is still loading": "La información del video todavía se está cargando",
+  "Move up": "Mover arriba",
+  "Move down": "Mover abajo",
+  "Loop playlist": "Repetir lista de reproducción"
+
 }
