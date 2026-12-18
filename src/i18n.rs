@@ -332,6 +332,11 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
+        assert_eq!(AppLanguage::Ukrainian.translate("Remove watched videos?"), "Вилучити переглянуті відео?");
+        assert_eq!(AppLanguage::Ukrainian.translate("No watched videos in {0}"), "У плейлисті «{0}» немає переглянутих відео.");
+        assert_eq!(AppLanguage::Ukrainian.translate("The watched video will be removed from {0}."), "Переглянуте відео буде вилучено з плейлиста «{0}».");
+        assert_eq!(AppLanguage::Ukrainian.translate("{0} watched videos will be removed from {1}."), "Із плейлиста «{1}» буде вилучено {0} переглянутих відео.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Removed watched video"), "Переглянуте відео вилучено.");
         assert_eq!(AppLanguage::Ukrainian.translate("Mark A (start)"), "Позначити A (початок)");
         assert_eq!(AppLanguage::Ukrainian.translate("Mark B (end)"), "Позначити B (кінець)");
         assert_eq!(AppLanguage::Ukrainian.translate("Clear A-B repeat"), "Скинути повтор A–B");

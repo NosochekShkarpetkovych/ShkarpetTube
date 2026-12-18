@@ -1121,6 +1121,11 @@
   "Video information is still loading": "Video bilgileri hâlâ yükleniyor",
   "Move up": "Yukarı taşı",
   "Move down": "Aşağı taşı",
-  "Loop playlist": "Oynatma listesini tekrarla"
+  "Loop playlist": "Oynatma listesini tekrarla",
+  "Remove watched videos?": "İzlenen videolar kaldırılsın mı?",
+  "No watched videos in {0}": "“{0}” oynatma listesinde izlenen video yok.",
+  "The watched video will be removed from {0}.": "İzlenen video “{0}” oynatma listesinden kaldırılacak.",
+  "{0} watched videos will be removed from {1}.": "“{1}” oynatma listesinden {0} izlenen video kaldırılacak.",
+  "Removed watched video": "İzlenen video kaldırıldı."
 
 }

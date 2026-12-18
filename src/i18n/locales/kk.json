@@ -1121,6 +1121,11 @@
   "Video information is still loading": "Бейне туралы ақпарат әлі жүктеліп жатыр",
   "Move up": "Жоғары жылжыту",
   "Move down": "Төмен жылжыту",
-  "Loop playlist": "Ойнату тізімін қайталау"
+  "Loop playlist": "Ойнату тізімін қайталау",
+  "Remove watched videos?": "Көрілген бейнелер жойылсын ба?",
+  "No watched videos in {0}": "«{0}» ойнату тізімінде көрілген бейнелер жоқ.",
+  "The watched video will be removed from {0}.": "Көрілген бейне «{0}» ойнату тізімінен жойылады.",
+  "{0} watched videos will be removed from {1}.": "«{1}» ойнату тізімінен {0} көрілген бейне жойылады.",
+  "Removed watched video": "Көрілген бейне жойылды."
 
 }

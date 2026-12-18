@@ -1121,6 +1121,11 @@
   "Video information is still loading": "لا تزال معلومات الفيديو قيد التحميل",
   "Move up": "نقل إلى أعلى",
   "Move down": "نقل إلى أسفل",
-  "Loop playlist": "تكرار قائمة التشغيل"
+  "Loop playlist": "تكرار قائمة التشغيل",
+  "Remove watched videos?": "إزالة الفيديوهات التي تمت مشاهدتها؟",
+  "No watched videos in {0}": "لا توجد فيديوهات تمت مشاهدتها في قائمة التشغيل «{0}».",
+  "The watched video will be removed from {0}.": "ستتم إزالة الفيديو الذي تمت مشاهدته من قائمة التشغيل «{0}».",
+  "{0} watched videos will be removed from {1}.": "ستتم إزالة {0} من الفيديوهات التي تمت مشاهدتها من قائمة التشغيل «{1}».",
+  "Removed watched video": "تمت إزالة الفيديو الذي تمت مشاهدته."
 
 }

@@ -1121,6 +1121,11 @@
   "Video information is still loading": "Информация о видео ещё загружается",
   "Move up": "Переместить вверх",
   "Move down": "Переместить вниз",
-  "Loop playlist": "Повторять плейлист"
+  "Loop playlist": "Повторять плейлист",
+  "Remove watched videos?": "Удалить просмотренные видео?",
+  "No watched videos in {0}": "В плейлисте «{0}» нет просмотренных видео.",
+  "The watched video will be removed from {0}.": "Просмотренное видео будет удалено из плейлиста «{0}».",
+  "{0} watched videos will be removed from {1}.": "Из плейлиста «{1}» будет удалено {0} просмотренных видео.",
+  "Removed watched video": "Просмотренное видео удалено."
 
 }

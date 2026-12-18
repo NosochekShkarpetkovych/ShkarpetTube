@@ -929,7 +929,7 @@ pub fn open_dialog(d: Dialog, window: &mut Window, cx: &mut App) {
 
 pub fn prompt_text(title: &str, placeholder: &str, window: &mut Window, cx: &mut App, f: impl Fn(String, &mut Window, &mut App) + 'static) {
     open_dialog(
-        Dialog::TextPrompt { title: title.into(), placeholder: placeholder.into(), on_submit: Arc::new(f) },
+        Dialog::TextPrompt { title: t(title).into(), placeholder: t(placeholder).into(), on_submit: Arc::new(f) },
         window,
         cx,
     );
@@ -937,7 +937,7 @@ pub fn prompt_text(title: &str, placeholder: &str, window: &mut Window, cx: &mut
 
 pub fn confirm(title: &str, body: &str, confirm: &str, window: &mut Window, cx: &mut App, f: impl Fn(&mut Window, &mut App) + 'static) {
     open_dialog(
-        Dialog::Confirm { title: title.into(), body: body.into(), confirm: confirm.into(), on_confirm: Arc::new(f) },
+        Dialog::Confirm { title: t(title).into(), body: t(body).into(), confirm: t(confirm).into(), on_confirm: Arc::new(f) },
         window,
         cx,
     );

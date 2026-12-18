@@ -1121,6 +1121,11 @@
   "Video information is still loading": "動画情報を読み込み中です",
   "Move up": "上へ移動",
   "Move down": "下へ移動",
-  "Loop playlist": "プレイリストをリピート"
+  "Loop playlist": "プレイリストをリピート",
+  "Remove watched videos?": "視聴済みの動画を削除しますか？",
+  "No watched videos in {0}": "プレイリスト「{0}」に視聴済みの動画はありません。",
+  "The watched video will be removed from {0}.": "視聴済みの動画をプレイリスト「{0}」から削除します。",
+  "{0} watched videos will be removed from {1}.": "プレイリスト「{1}」から視聴済みの動画を {0} 件削除します。",
+  "Removed watched video": "視聴済みの動画を削除しました。"
 
 }

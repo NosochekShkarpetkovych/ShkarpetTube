@@ -567,11 +567,15 @@ impl PlaylistPage {
                 cx.notify();
                 let watched: Vec<String> = this.videos.ready().map(|v| v.iter().filter(|v| is_watched(&v.id, cx)).map(|v| v.id.clone()).collect()).unwrap_or_default();
                 if watched.is_empty() {
-                    toast(cx, format!("No watched videos in {}", this.title));
+                    toast(cx, tf!("No watched videos in {0}", this.title));
                     return;
                 }
                 let n = watched.len();
-                let body = format!("{n} watched {} will be removed from {}.", if n == 1 { "video" } else { "videos" }, this.title);
+                let body = if n == 1 {
+                    tf!("The watched video will be removed from {0}.", this.title)
+                } else {
+                    tf!("{0} watched videos will be removed from {1}.", n, this.title)
+                };
                 let page = cx.entity().downgrade();
                 confirm("Remove watched videos?", &body, "Remove", window, cx, move |_, cx| {
                     let ids = watched.clone();
@@ -584,7 +588,11 @@ impl PlaylistPage {
 
     fn do_remove_watched(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
         let n = ids.len();
-        let done = format!("Removed {n} watched {}", if n == 1 { "video" } else { "videos" });
+        let done = if n == 1 {
+            t("Removed watched video").to_string()
+        } else {
+            tf!("Removed {0} watched videos", n)
+        };
         match &self.source {
             Source::Local(lid) => {
                 store::playlist_remove_many(*lid, &ids);

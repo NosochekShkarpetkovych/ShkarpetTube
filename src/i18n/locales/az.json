@@ -1121,6 +1121,11 @@
   "Video information is still loading": "Video məlumatları hələ yüklənir",
   "Move up": "Yuxarı köçür",
   "Move down": "Aşağı köçür",
-  "Loop playlist": "Pleylisti təkrarla"
+  "Loop playlist": "Pleylisti təkrarla",
+  "Remove watched videos?": "İzlənmiş videolar silinsin?",
+  "No watched videos in {0}": "“{0}” pleylistində izlənmiş video yoxdur.",
+  "The watched video will be removed from {0}.": "İzlənmiş video “{0}” pleylistindən silinəcək.",
+  "{0} watched videos will be removed from {1}.": "“{1}” pleylistindən {0} izlənmiş video silinəcək.",
+  "Removed watched video": "İzlənmiş video silindi."
 
 }

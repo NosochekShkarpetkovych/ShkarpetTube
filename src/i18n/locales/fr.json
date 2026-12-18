@@ -1121,6 +1121,11 @@
   "Video information is still loading": "Les informations de la vidéo sont encore en cours de chargement",
   "Move up": "Déplacer vers le haut",
   "Move down": "Déplacer vers le bas",
-  "Loop playlist": "Répéter la playlist"
+  "Loop playlist": "Répéter la playlist",
+  "Remove watched videos?": "Supprimer les vidéos regardées ?",
+  "No watched videos in {0}": "Aucune vidéo regardée dans la playlist « {0} ».",
+  "The watched video will be removed from {0}.": "La vidéo regardée sera supprimée de la playlist « {0} ».",
+  "{0} watched videos will be removed from {1}.": "{0} vidéos regardées seront supprimées de la playlist « {1} ».",
+  "Removed watched video": "Vidéo regardée supprimée."
 
 }

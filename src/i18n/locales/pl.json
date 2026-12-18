@@ -1121,6 +1121,11 @@
   "Video information is still loading": "Informacje o filmie są nadal ładowane",
   "Move up": "Przenieś wyżej",
   "Move down": "Przenieś niżej",
-  "Loop playlist": "Zapętl playlistę"
+  "Loop playlist": "Zapętl playlistę",
+  "Remove watched videos?": "Usunąć obejrzane filmy?",
+  "No watched videos in {0}": "Brak obejrzanych filmów na playliście „{0}”.",
+  "The watched video will be removed from {0}.": "Obejrzany film zostanie usunięty z playlisty „{0}”.",
+  "{0} watched videos will be removed from {1}.": "{0} obejrzanych filmów zostanie usuniętych z playlisty „{1}”.",
+  "Removed watched video": "Obejrzany film został usunięty."
 
 }

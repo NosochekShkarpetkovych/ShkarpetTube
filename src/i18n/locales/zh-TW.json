@@ -1121,6 +1121,11 @@
   "Video information is still loading": "影片資訊仍在載入",
   "Move up": "上移",
   "Move down": "下移",
-  "Loop playlist": "循環播放清單"
+  "Loop playlist": "循環播放清單",
+  "Remove watched videos?": "移除已觀看的影片？",
+  "No watched videos in {0}": "播放清單「{0}」中沒有已觀看的影片。",
+  "The watched video will be removed from {0}.": "已觀看的影片將從播放清單「{0}」中移除。",
+  "{0} watched videos will be removed from {1}.": "將從播放清單「{1}」中移除 {0} 部已觀看的影片。",
+  "Removed watched video": "已移除已觀看的影片。"
 
 }
