@@ -52,8 +52,12 @@ pub struct ChannelItem {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct ChannelExternalLink {
     pub title: String,
+    /// The short destination text shown by YouTube (for example, a vanity URL).
+    pub display: String,
+    /// The unwrapped, validated HTTP(S) destination.
     pub url: String,
 }
 

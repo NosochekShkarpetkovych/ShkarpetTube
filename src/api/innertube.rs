@@ -876,16 +876,77 @@ fn channel_info_text(root: &Value, keys: &[&str]) -> Option<String> {
 
 fn channel_url(value: &str) -> Option<String> {
     let value = value.trim();
-    let value = if value.starts_with("//") { format!("https:{value}") } else { value.to_string() };
-    (value.starts_with("https://") || value.starts_with("http://")).then_some(value)
+    let value = if value.starts_with("//") {
+        format!("https:{value}")
+    } else if value.starts_with('/') {
+        format!("https://www.youtube.com{value}")
+    } else {
+        value.to_string()
+    };
+    let parsed = url::Url::parse(&value).ok()?;
+    let is_youtube_redirect = parsed.path() == "/redirect"
+        && parsed.host_str().is_some_and(|host| host == "youtube.com" || host.ends_with(".youtube.com"));
+    let destination = if is_youtube_redirect {
+        parsed.query_pairs().find_map(|(key, value)| (key == "q").then(|| value.into_owned()))?
+    } else {
+        value
+    };
+    let parsed = url::Url::parse(&destination).ok()?;
+    matches!(parsed.scheme(), "http" | "https")
+        .then_some(parsed)
+        .and_then(|url| url.host_str().map(|_| url.to_string()))
+}
+
+fn external_link_command_url(link: &Value) -> Option<String> {
+    for run in link.get("commandRuns").and_then(Value::as_array).into_iter().flatten() {
+        let Some(command) = run.pointer("/onTap/innertubeCommand") else { continue };
+        if let Some(url) = command.pointer("/commandMetadata/webCommandMetadata/url").and_then(Value::as_str) {
+            return Some(url.to_string());
+        }
+        if let Some(url) = command.pointer("/urlEndpoint/url").and_then(Value::as_str) {
+            return Some(url.to_string());
+        }
+    }
+    link.get("url").and_then(Value::as_str).map(str::to_string)
+}
+
+fn external_link_from_view_model(value: &Value) -> Option<ChannelExternalLink> {
+    let view_model = value.get("channelExternalLinkViewModel").unwrap_or(value);
+    let link_node = view_model.get("link");
+    let title = opt_text(view_model.get("title")).unwrap_or_default();
+    let display = opt_text(link_node).unwrap_or_default();
+    let raw_url = link_node
+        .and_then(external_link_command_url)
+        .or_else(|| view_model.get("url").and_then(Value::as_str).map(str::to_string))
+        .or_else(|| {
+            let display_url = display.trim();
+            (display_url.starts_with("https://") || display_url.starts_with("http://"))
+                .then(|| display_url.to_string())
+        })
+        .or_else(|| {
+            let display_url = display.trim();
+            (!display_url.is_empty()
+                && display_url.contains('.')
+                && !display_url.chars().any(char::is_whitespace))
+                .then(|| format!("https://{display_url}"))
+        })?;
+    let url = channel_url(&raw_url)?;
+    let title = if title.is_empty() {
+        if !display.is_empty() { display.clone() } else { url.clone() }
+    } else {
+        title
+    };
+    Some(ChannelExternalLink { title, display, url })
 }
 
 fn parse_channel_external_links(root: &Value) -> Vec<ChannelExternalLink> {
+    let mut links = Vec::new();
+
+    // Older channel metadata exposes owner URLs as strings or simple objects.
     let mut nodes = Vec::new();
     for key in ["ownerUrls", "externalLinks"] {
         find_all(root, key, &mut nodes);
     }
-    let mut links: Vec<ChannelExternalLink> = Vec::new();
     for node in nodes {
         let values: Vec<&Value> = node.as_array().map(|items| items.iter().collect()).unwrap_or_else(|| vec![node]);
         for value in values {
@@ -896,9 +957,10 @@ fn parse_channel_external_links(root: &Value) -> Vec<ChannelExternalLink> {
                 .or_else(|| value.pointer("/urlEndpoint/url").and_then(Value::as_str).map(str::to_string))
                 .or_else(|| value.pointer("/navigationEndpoint/urlEndpoint/url").and_then(Value::as_str).map(str::to_string));
             let Some(url) = raw_url.as_deref().and_then(channel_url) else { continue };
-            if links.iter().any(|link| link.url == url) {
-                continue;
-            }
+            let display = opt_text(value.get("display"))
+                .or_else(|| opt_text(value.get("link")))
+                .or(raw_url.clone())
+                .unwrap_or_else(|| url.clone());
             let title = opt_text(value.get("title"))
                 .or_else(|| opt_text(value.get("label")))
                 .or_else(|| opt_text(value.get("displayName")))
@@ -908,10 +970,26 @@ fn parse_channel_external_links(root: &Value) -> Vec<ChannelExternalLink> {
                         .unwrap_or(&url)
                         .to_string()
                 });
-            links.push(ChannelExternalLink { title, url });
+            links.push(ChannelExternalLink { title, display, url });
         }
     }
+
+    // The current About panel sends titled channelExternalLinkViewModel entries;
+    // their command run points to a temporary youtube.com/redirect URL.
+    if let Some(values) = root.get("links").and_then(Value::as_array) {
+        for value in values {
+            if let Some(link) = external_link_from_view_model(value) {
+                links.push(link);
+            }
+        }
+    }
+    deduplicate_channel_external_links(&mut links);
     links
+}
+
+fn deduplicate_channel_external_links(links: &mut Vec<ChannelExternalLink>) {
+    let mut seen = std::collections::HashSet::new();
+    links.retain(|link| !link.url.is_empty() && seen.insert(link.url.clone()));
 }
 
 fn parse_channel_header(channel_id: &str, response: &Value) -> (ChannelItem, Option<String>) {
@@ -1011,14 +1089,75 @@ fn parse_channel_header(channel_id: &str, response: &Value) -> (ChannelItem, Opt
         info.external_links.extend(parse_channel_external_links(about));
     }
 
-    let mut seen = std::collections::HashSet::new();
-    info.external_links.retain(|link| seen.insert(link.url.clone()));
+    deduplicate_channel_external_links(&mut info.external_links);
     (info, banner)
 }
 
+/// Finds the About-panel continuation only inside the channel header. A channel
+/// page can contain other engagement panels for shelves; those are not About.
+fn find_about_panel_token(root: &Value) -> Option<String> {
+    let mut panels = Vec::new();
+    find_all(root, "showEngagementPanelEndpoint", &mut panels);
+    for panel in panels {
+        let mut commands = Vec::new();
+        find_all(panel, "continuationCommand", &mut commands);
+        if let Some(token) = commands
+            .into_iter()
+            .find_map(|command| command.get("token").and_then(Value::as_str).filter(|token| !token.is_empty()))
+        {
+            return Some(token.to_string());
+        }
+    }
+    None
+}
+
+fn channel_about_token(response: &Value) -> Option<String> {
+    response
+        .pointer("/header/pageHeaderRenderer/content/pageHeaderViewModel")
+        .and_then(find_about_panel_token)
+        // Older channel headers expose the same panel under a legacy header.
+        .or_else(|| response.get("header").and_then(find_about_panel_token))
+}
+
+/// Folds the separate About-panel response into the channel record.
+fn apply_channel_about(info: &mut ChannelItem, response: &Value) -> bool {
+    let Some(about) = find(response, "aboutChannelViewModel") else { return false };
+    if let Some(description) = opt_text(about.get("description")) {
+        info.description = Some(description);
+        // About descriptions contain their full URL text; the rich-text tokenizer
+        // links those URLs directly. Header preview offsets no longer apply.
+        info.description_links.clear();
+    }
+    info.subscribers_text = opt_text(about.get("subscriberCountText")).or_else(|| info.subscribers_text.clone());
+    info.video_count_text = opt_text(about.get("videoCountText")).or_else(|| info.video_count_text.clone());
+    info.view_count_text = opt_text(about.get("viewCountText")).or_else(|| info.view_count_text.clone());
+    info.country_text = opt_text(about.get("country")).or_else(|| info.country_text.clone());
+    info.joined_text = opt_text(about.get("joinedDateText")).or_else(|| info.joined_text.clone());
+    info.external_links.extend(parse_channel_external_links(about));
+    deduplicate_channel_external_links(&mut info.external_links);
+    true
+}
+
 pub fn channel(channel_id: &str, tab_params: Option<&str>) -> Result<ChannelPage> {
+    channel_page(channel_id, tab_params, false)
+}
+
+/// Loads channel details and its expanded About panel in one additional
+/// continuation request. Used only for the initial channel-page load.
+pub fn channel_with_about(channel_id: &str, tab_params: Option<&str>) -> Result<ChannelPage> {
+    channel_page(channel_id, tab_params, true)
+}
+
+fn channel_page(channel_id: &str, tab_params: Option<&str>, load_about: bool) -> Result<ChannelPage> {
     let r = browse(channel_id, tab_params)?;
-    let (info, banner) = parse_channel_header(channel_id, &r);
+    let (mut info, banner) = parse_channel_header(channel_id, &r);
+    if load_about {
+        if let Some(token) = channel_about_token(&r) {
+            if let Ok(response) = call("browse", json!({ "continuation": token })) {
+                apply_channel_about(&mut info, &response);
+            }
+        }
+    }
     let mut tabs = Vec::new();
     let mut page = Page::default();
     let mut sort_chips = Vec::new();
@@ -2594,3 +2733,120 @@ mod channel_metadata_tests {
     }
 }
 
+
+#[cfg(test)]
+mod channel_about_panel_tests {
+    use super::*;
+
+    #[test]
+    fn about_panel_token_is_scoped_to_the_channel_header() {
+        let response = json!({
+            "contents": { "engagementPanels": [{
+                "engagementPanelSectionListRenderer": {
+                    "showEngagementPanelEndpoint": {
+                        "continuationCommand": { "token": "SHELF_TOKEN" }
+                    }
+                }
+            }]},
+            "header": { "pageHeaderRenderer": { "content": { "pageHeaderViewModel": {
+                "descriptionPreviewViewModel": { "description": {
+                    "showEngagementPanelEndpoint": {
+                        "continuationCommand": { "token": "ABOUT_TOKEN" }
+                    }
+                }}
+            }}}}
+        });
+        assert_eq!(channel_about_token(&response).as_deref(), Some("ABOUT_TOKEN"));
+    }
+
+    #[test]
+    fn about_panel_token_supports_legacy_header_fallback() {
+        let response = json!({
+            "header": { "c4TabbedHeaderRenderer": {
+                "description": { "showEngagementPanelEndpoint": {
+                    "continuationCommand": { "token": "LEGACY_ABOUT_TOKEN" }
+                }}
+            }}
+        });
+        assert_eq!(channel_about_token(&response).as_deref(), Some("LEGACY_ABOUT_TOKEN"));
+    }
+
+    #[test]
+    fn about_panel_reads_facts_and_unwraps_titled_external_links() {
+        let response = json!({
+            "onResponseReceivedEndpoints": [{
+                "appendContinuationItemsAction": {
+                    "continuationItems": [{
+                        "aboutChannelRenderer": { "metadata": {
+                            "aboutChannelViewModel": {
+                                "description": "Full channel description\nhttps://author.example/",
+                                "subscriberCountText": "12.3K subscribers",
+                                "videoCountText": "345 videos",
+                                "viewCountText": "1,234,567 views",
+                                "country": "Ukraine",
+                                "joinedDateText": { "content": "Joined Mar 2020" },
+                                "links": [{
+                                    "channelExternalLinkViewModel": {
+                                        "title": { "content": "Official website" },
+                                        "link": {
+                                            "content": "author.example",
+                                            "commandRuns": [{
+                                                "startIndex": 0,
+                                                "length": 14,
+                                                "onTap": { "innertubeCommand": {
+                                                    "commandMetadata": { "webCommandMetadata": {
+                                                        "url": "https://www.youtube.com/redirect?event=channel_description&redir_token=expired&q=https%3A%2F%2Fauthor.example%2F"
+                                                    }}
+                                                }}
+                                            }]
+                                        }
+                                    }
+                                }, {
+                                    "channelExternalLinkViewModel": {
+                                        "title": { "content": "Unsafe" },
+                                        "link": {
+                                            "content": "javascript:alert(1)",
+                                            "commandRuns": [{
+                                                "startIndex": 0, "length": 20,
+                                                "onTap": { "innertubeCommand": { "urlEndpoint": { "url": "javascript:alert(1)" } } }
+                                            }]
+                                        }
+                                    }
+                                }]
+                            }
+                        }}
+                    }]
+                }
+            }]
+        });
+        let mut info = ChannelItem { id: "UCexample".into(), ..Default::default() };
+        assert!(apply_channel_about(&mut info, &response));
+        assert_eq!(info.description.as_deref(), Some("Full channel description\nhttps://author.example/"));
+        assert!(info.description_links.is_empty());
+        assert_eq!(info.subscribers_text.as_deref(), Some("12.3K subscribers"));
+        assert_eq!(info.video_count_text.as_deref(), Some("345 videos"));
+        assert_eq!(info.view_count_text.as_deref(), Some("1,234,567 views"));
+        assert_eq!(info.country_text.as_deref(), Some("Ukraine"));
+        assert_eq!(info.joined_text.as_deref(), Some("Joined Mar 2020"));
+        assert_eq!(info.external_links.len(), 1);
+        assert_eq!(info.external_links[0].title, "Official website");
+        assert_eq!(info.external_links[0].display, "author.example");
+        assert_eq!(info.external_links[0].url, "https://author.example/");
+    }
+
+    #[test]
+    fn external_channel_urls_reject_non_web_schemes_and_unwrap_youtube_redirects() {
+        assert_eq!(
+            channel_url("https://www.youtube.com/redirect?event=channel_description&q=https%3A%2F%2Fexample.com%2F"),
+            Some("https://example.com/".to_string())
+        );
+        assert!(channel_url("javascript:alert(1)").is_none());
+        assert!(channel_url("file:///private").is_none());
+    }
+
+    #[test]
+    fn channel_external_link_snapshots_default_the_new_display_field() {
+        let link: ChannelExternalLink = serde_json::from_str(r#"{"title":"Website","url":"https://example.com/"}"#).unwrap();
+        assert_eq!(link.display, "");
+    }
+}

@@ -20,6 +20,7 @@ enum Section {
     Downloads,
     Data,
     About,
+    Features,
 }
 
 const SECTIONS: &[(Section, &str, &str)] = &[
@@ -36,6 +37,7 @@ const SECTIONS: &[(Section, &str, &str)] = &[
     (Section::Downloads, "Downloads", "download"),
     (Section::Data, "Import / export", "database"),
     (Section::About, "About", "info"),
+    (Section::Features, "Features", "sparkles"),
 ];
 
 pub struct SettingsPage {
@@ -1770,11 +1772,103 @@ impl SettingsPage {
             )
     }
 
+    fn open_section_button(&self, id: &'static str, target: Section, cx: &mut Context<Self>) -> Stateful<Div> {
+        pill(id, Some("arrow-right"), "Open", cx).on_click(cx.listener(move |this, _, _, cx| {
+            this.section = target;
+            cx.notify();
+        }))
+    }
+
+    fn features(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        card(cx)
+            .child(div().py_2().text_sm().text_color(p.text2).child(t("Explore the built-in tools in ShkarpetTube and open their settings.")))
+            .child(row(
+                "Player",
+                "Adjust playback speed and quality, audio, subtitles, theater mode and picture-in-picture.",
+                self.open_section_button("features-player", Section::Player, cx),
+                cx,
+            ))
+            .child(row(
+                "Premium features",
+                "Captions, background playback, audio-only mode and more built-in player tools.",
+                self.open_section_button("features-premium", Section::Premium, cx),
+                cx,
+            ))
+            .child(row(
+                "SponsorBlock & DeArrow",
+                "Skip sponsor segments and use community-picked titles and thumbnails.",
+                self.open_section_button("features-sponsorblock", Section::SponsorBlock, cx),
+                cx,
+            ))
+            .child(row(
+                "Quick Comments",
+                "Save reusable comments in groups and insert them while writing comments.",
+                self.open_section_button("features-comments", Section::Comments, cx),
+                cx,
+            ))
+            .child(row(
+                "Content filters",
+                "Filter Shorts, live streams, watched videos, blocked channels and keywords.",
+                self.open_section_button("features-filters", Section::Content, cx),
+                cx,
+            ))
+            .child(row(
+                "Subscriptions",
+                "Sync channels and choose the subscription feed shown on the home page.",
+                self.open_section_button("features-subscriptions", Section::Subscriptions, cx),
+                cx,
+            ))
+            .child(row(
+                "Downloads",
+                "Download video or audio, fetch subtitles and transcripts, and set file names and folders.",
+                self.open_section_button("features-downloads", Section::Downloads, cx),
+                cx,
+            ))
+            .child(row(
+                "Privacy",
+                "Pause history and hide account data while browsing in Incognito mode.",
+                self.open_section_button("features-privacy", Section::Privacy, cx),
+                cx,
+            ))
+            .child(row(
+                "Import / export",
+                "Back up local data and transfer subscriptions, history and playlists between clients.",
+                self.open_section_button("features-data", Section::Data, cx),
+                cx,
+            ))
+            .child(row(
+                "Appearance",
+                "Customize the theme, accent, interface size, logo and top-bar buttons.",
+                self.open_section_button("features-general", Section::General, cx),
+                cx,
+            ))
+            .child(row(
+                "Playlist memory",
+                "Large playlists and playback queues keep only the visible window of full video models in memory.",
+                div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text2).child(t("Built in")),
+                cx,
+            ))
+            .child(row(
+                "Channel pages",
+                "Show subscriber counts, channel views, expanded descriptions and links when YouTube provides them.",
+                div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text2).child(t("Built in")),
+                cx,
+            ))
+    }
+
     fn about(&self, cx: &mut Context<Self>) -> Div {
         let s = store::settings_snapshot();
         let mpv = crate::player::mpv::available();
+        let build = format!(
+            "{} · {} · {}",
+            option_env!("SHKARPET_BUILD_COMMIT").unwrap_or("local"),
+            option_env!("SHKARPET_BUILD_REF").unwrap_or("local"),
+            option_env!("SHKARPET_BUILD_RUN").unwrap_or("local"),
+        );
         card(cx)
             .child(row("ShkarpetTube", &tf!("Version {0}", env!("CARGO_PKG_VERSION")), div(), cx))
+            .child(row("Build", &build, div(), cx))
             .child(row("Video engine", if mpv { "libmpv" } else if cfg!(windows) { "libmpv-2.dll not found" } else { "libmpv not found (install the libmpv package)" }, div(), cx))
             .child(row("yt-dlp", self.ytdlp_version.as_deref().unwrap_or("not installed"), div(), cx))
             .child({
@@ -1903,6 +1997,7 @@ impl Render for SettingsPage {
             Section::Downloads => this.downloads(cx),
             Section::Data => this.data(cx),
             Section::About => this.about(cx),
+            Section::Features => this.features(cx),
         };
         if !query.is_empty() {
             // search: matching rows from every section
@@ -1941,6 +2036,7 @@ impl Render for SettingsPage {
             Section::Downloads => self.downloads(cx),
             Section::Data => self.data(cx),
             Section::About => self.about(cx),
+            Section::Features => self.features(cx),
         };
         let title = SECTIONS.iter().find(|s| s.0 == self.section).map(|s| t(s.1)).unwrap_or("");
         page_scroll("settings-scroll", &self.scroll).child(

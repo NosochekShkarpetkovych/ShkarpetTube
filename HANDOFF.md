@@ -471,3 +471,13 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Test summary: 293 passed, 1 failed, 41 ignored. Only failure was `api::innertube::channel_metadata_tests::channel_video_lockup_recovers_a_localized_view_count`, panicking at `src/api/innertube.rs:2590` because `parse_lockup(&lockup)` returned None.
 - Root cause is test fixture shape, not parser behavior: `walk_items` unwraps the outer `lockupViewModel` before calling `parse_lockup`, while the test passed the wrapper itself. Correct test call is `parse_lockup(&lockup["lockupViewModel"])`. No production parsing code change and no recursion-limit change.
 - Fix and this HANDOFF are committed together; the new Windows Test must confirm.
+
+
+## Windows green baseline and next combined feature batch (18.12.2026)
+- Confirmed current source HEAD before this batch: `8d84e50bf7ef3f4089ba64b1020efa967cbd9361`; PR #2 remains draft and unmerged, `main` unchanged.
+- Windows run `50283452138`: Build SUCCESS, Test SUCCESS. Linux run `50283452214`: Build SUCCESS. This closes the previous lockup test fixture fix; the Windows test suite passed on `8d84e50bf7ef3f4089ba64b1020efa967cbd9361`.
+- The next source batch adds the actual channel About-panel continuation request. It is deliberately called only by the initial ChannelPage load through `channel_with_about`; tab changes continue using the normal `channel` method, so switching Videos/Shorts/Live does not issue another About request. Failures to fetch the panel are non-fatal to the page.
+- About-panel parsing reads the full owner description, subscriber/video/view totals, country, joined date and titled outbound links. YouTube redirect URLs are unwrapped to their final HTTP(S) target; non-web schemes are rejected. The business-email sign-in prompt is not treated as an email address.
+- Channel cache schema is bumped to v3 to keep the new destination-display text and enriched About data. Tab-cache hits no longer replace the initial channel header with a less-complete tab snapshot.
+- Adds a Settings > Features catalog with direct navigation to existing setting sections, plus a Build identifier in About (short commit, branch/tag and Actions run). Build metadata is sourced from GitHub Actions variables and falls back to local git metadata for local builds; values are sanitized before Cargo directives.
+- Manual UI testing has not been performed. New Windows Build/Test required for this batch.

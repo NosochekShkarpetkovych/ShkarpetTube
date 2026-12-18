@@ -87,7 +87,7 @@ impl ChannelPage {
         }
         cx.spawn(async move |this, cx| {
             // Videos tab first (most useful), header comes with it
-            let res = blocking(move || innertube::channel(&id, Some(crate::feed::VIDEOS_TAB))).await;
+            let res = blocking(move || innertube::channel_with_about(&id, Some(crate::feed::VIDEOS_TAB))).await;
             let _ = this.update(cx, |this, cx| {
                 match res {
                     Ok(cp) => {
@@ -135,7 +135,8 @@ impl ChannelPage {
             self.tab_items = Load::Ready(cached.items);
             self.continuation = cached.continuation;
             self.sort_chips = cached.sort_chips;
-            self.data = Load::Ready(ChannelPage0 { info: cached.info, banner: cached.banner, tabs: cached.tabs });
+            // Keep the initial page header: its About-panel metadata was loaded
+            // once during the first channel request and is richer than tab caches.
             cx.notify();
             return;
         }
@@ -393,13 +394,19 @@ impl Render for ChannelPage {
                                                     .gap_3()
                                                     .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t("Links")))
                                                     .children(d.info.external_links.iter().enumerate().map(|(index, link)| {
-                                                        let label = link.title.clone();
-                                                        let span = DescriptionLink { range: 0..label.len(), url: link.url.clone() };
-                                                        rich_text_with_links(
-                                                            SharedString::from(format!("ch-external-link-{}-{index}", d.info.id)),
-                                                            label,
-                                                            &[span],
-                                                        )
+                                                        let title = link.title.clone();
+                                                        let display = if link.display.is_empty() { link.url.clone() } else { link.display.clone() };
+                                                        let span = DescriptionLink { range: 0..display.len(), url: link.url.clone() };
+                                                        div()
+                                                            .flex()
+                                                            .flex_col()
+                                                            .gap_0p5()
+                                                            .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text).child(title))
+                                                            .child(div().text_xs().text_color(p.text2).child(rich_text_with_links(
+                                                                SharedString::from(format!("ch-external-link-{}-{index}", d.info.id)),
+                                                                display,
+                                                                &[span],
+                                                            )))
                                                     })),
                                             );
                                         }

@@ -334,6 +334,10 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Channel views"), "Перегляди каналу");
         assert_eq!(AppLanguage::Ukrainian.translate("Country"), "Країна");
         assert_eq!(AppLanguage::Ukrainian.translate("Joined"), "На YouTube з");
+        assert_eq!(AppLanguage::Ukrainian.translate("Features"), "Можливості");
+        assert_eq!(AppLanguage::Ukrainian.translate("Build"), "Збірка");
+        assert_eq!(AppLanguage::Ukrainian.translate("Quick Comments"), "Швидкі коментарі");
+        assert_eq!(AppLanguage::Ukrainian.translate("Playlist memory"), "Пам’ять плейлистів");
     }
 
 }
