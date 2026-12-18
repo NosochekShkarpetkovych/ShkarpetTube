@@ -417,3 +417,6 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Player previously copied every current full VideoItem into the bounded `played_before` history even when advancing through a playlist-backed queue. That queue already holds compact stubs for every previous position, so the full-model history copy was redundant and could retain up to 50 extra full VideoItems alongside the PlaylistPage's resident window.
 - `remember_played` now skips this duplicate retention when a backed queue advances to an index greater than zero. Previous/Next still uses the queue stubs and rehydrates only the selected model. The first queue item and all ordinary non-backed playback retain the previous-history behavior.
 - Added pure tests for backed queue advancement, first-item behavior and non-backed playback.
+
+
+- Refined the played-before guard to check whether the *current video ID* is already present in the backed queue, rather than inspecting the next queue index. This avoids recording a playlist item as a separate history entry when navigating from queue index 1 back to index 0, while still remembering a video that was playing before a new playlist queue was installed.

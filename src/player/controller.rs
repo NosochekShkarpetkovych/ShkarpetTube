@@ -275,10 +275,10 @@ pub(crate) fn tab_players(cx: &App) -> Vec<Entity<Player>> {
 /// How many videos back "previous" can go for playback without a queue.
 const PLAYED_BEFORE_LIMIT: usize = 50;
 
-/// A backed playlist queue already retains every previous video as a compact
-/// queue stub, so don't keep a second full-model copy in played_before.
-fn should_remember_played(queue_is_backed: bool, next_queue_pos: Option<usize>) -> bool {
-    !(queue_is_backed && next_queue_pos.is_some_and(|position| position > 0))
+/// A backed playlist queue already retains its current video as a compact stub.
+/// Don't keep a second full-model copy in played_before when stepping within it.
+fn should_remember_played(queue_is_backed: bool, current_is_in_queue: bool) -> bool {
+    !(queue_is_backed && current_is_in_queue)
 }
 
 pub fn enqueue(v: VideoItem, cx: &mut App) {
@@ -1078,10 +1078,11 @@ impl Player {
     /// Remembers the video being left for `next`, unless "previous" is going back.
     fn remember_played(&mut self, next: &VideoItem) {
         let going_back = self.going_back.take().is_some_and(|id| id == next.id);
-        if !should_remember_played(self.queue_backing.is_some(), self.queue_pos) {
+        let Some(current) = self.video.clone() else { return };
+        let current_is_in_queue = self.queue.iter().any(|video| video.id == current.id);
+        if !should_remember_played(self.queue_backing.is_some(), current_is_in_queue) {
             return;
         }
-        let Some(current) = self.video.clone() else { return };
         // Shorts are swiped through, not watched one after another
         if going_back || current.id == next.id || current.is_short || next.is_short {
             return;
@@ -3361,17 +3362,15 @@ mod played_before_queue_tests {
     use super::should_remember_played;
 
     #[test]
-    fn backed_queue_uses_its_previous_stub_instead_of_retaining_another_full_model() {
-        assert!(!should_remember_played(true, Some(1)));
-        assert!(!should_remember_played(true, Some(250)));
+    fn a_video_already_in_a_backed_queue_is_not_copied_to_history() {
+        assert!(!should_remember_played(true, true));
     }
 
     #[test]
-    fn first_queue_item_and_non_backed_playback_keep_previous_history() {
-        assert!(should_remember_played(true, Some(0)));
-        assert!(should_remember_played(true, None));
-        assert!(should_remember_played(false, Some(1)));
-        assert!(should_remember_played(false, None));
+    fn a_video_outside_the_backed_queue_and_ordinary_playback_keep_history() {
+        assert!(should_remember_played(true, false));
+        assert!(should_remember_played(false, true));
+        assert!(should_remember_played(false, false));
     }
 }
 
