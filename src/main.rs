@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![recursion_limit = "1024"]
 mod api;
+mod comment_owner;
 mod assets;
 mod display;
 mod downloads;

@@ -1226,7 +1226,8 @@ mod devtools_pipe_tests {
 
 #[cfg(test)]
 mod comment_owner_identity_tests {
-    use super::*;
+    use super::{account_header_channel_handle, account_header_channel_id};
+    use serde_json::Value;
 
     #[test]
     fn account_menu_exposes_channel_handle_and_channel_id() {

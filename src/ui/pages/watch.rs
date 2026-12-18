@@ -43,46 +43,6 @@ pub(crate) struct CommentDraft {
     pub(crate) edit_comment: Option<String>,
 }
 
-fn normalize_comment_identity(value: &str) -> String {
-    value.trim().trim_start_matches('@').trim().to_lowercase()
-}
-
-fn comment_owned_by_account(
-    comment: &Comment,
-    channel_id: Option<&str>,
-    account_name: Option<&str>,
-    channel_handle: Option<&str>,
-) -> bool {
-    if let Some(channel_id) = channel_id {
-        return comment.author_id.as_deref() == Some(channel_id);
-    }
-    let author = normalize_comment_identity(&comment.author);
-    [account_name, channel_handle]
-        .into_iter()
-        .flatten()
-        .any(|name| normalize_comment_identity(name) == author)
-}
-
-#[cfg(test)]
-mod comment_owner_tests {
-    use super::*;
-
-    #[test]
-    fn channel_id_takes_precedence_over_different_google_account_name() {
-        let comment = Comment { author: "My public channel".into(), author_id: Some("UC-owner".into()), ..Default::default() };
-        assert!(comment_owned_by_account(&comment, Some("UC-owner"), Some("Google account name"), None));
-        assert!(!comment_owned_by_account(&comment, Some("UC-other"), Some("My public channel"), None));
-    }
-
-    #[test]
-    fn legacy_account_identity_falls_back_to_normalized_handle_or_name() {
-        let comment = Comment { author: "My public channel".into(), ..Default::default() };
-        assert!(comment_owned_by_account(&comment, None, Some(" my PUBLIC channel "), None));
-        assert!(comment_owned_by_account(&comment, None, None, Some("@My-Public-Channel")));
-        assert!(!comment_owned_by_account(&comment, None, Some("Someone else"), None));
-    }
-}
-
 pub struct WatchPage {
     id: String,
     player: Entity<Player>,
@@ -1231,7 +1191,7 @@ impl WatchPage {
 
     fn can_manage_comment(&self, comment: &Comment) -> bool {
         let Some(account) = self.comment_account() else { return false };
-        comment_owned_by_account(
+        crate::comment_owner::comment_owned_by_account(
             comment,
             crate::api::web::account_channel_id_for_session(&account).as_deref(),
             crate::api::web::account_name().as_deref(),
