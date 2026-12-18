@@ -1570,6 +1570,61 @@ pub fn playlist_items(id: i64) -> Vec<VideoItem> {
         .collect()
 }
 
+/// Loads one local playlist video without deserializing every item in the playlist.
+pub fn playlist_item(id: i64, video_id: &str) -> Option<VideoItem> {
+    let conn = db().lock();
+    let json: String = conn
+        .query_row(
+            "SELECT json FROM playlist_items WHERE playlist_id=?1 AND video_id=?2",
+            params![id, video_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .ok()?;
+    serde_json::from_str(&json).ok()
+}
+
+#[derive(Serialize, Deserialize)]
+struct CachedPlaylistVideo {
+    cached_at: i64,
+    video: VideoItem,
+}
+
+/// Reads a remote playlist item from its account-scoped backing cache.
+/// Callers must bypass this cache in Incognito; the guard here is a second barrier.
+pub fn playlist_remote_video_get(namespace: &str, playlist_id: &str, video_id: &str) -> Option<VideoItem> {
+    if crate::incognito::active() {
+        return None;
+    }
+    let key = playlist_remote_video_key(namespace, playlist_id, video_id);
+    let cached: CachedPlaylistVideo = serde_json::from_str(&kv_get(&key)?).ok()?;
+    let age = chrono::Utc::now().timestamp().saturating_sub(cached.cached_at);
+    (0..=3 * 24 * 60 * 60).contains(&age).then_some(cached.video)
+}
+
+/// Persists one remote playlist item for later window rehydration.
+/// The namespace must identify the account (or an explicit public-feed namespace).
+pub fn playlist_remote_video_set(namespace: &str, playlist_id: &str, video: &VideoItem) {
+    if crate::incognito::active() {
+        return;
+    }
+    let key = playlist_remote_video_key(namespace, playlist_id, &video.id);
+    let cached = CachedPlaylistVideo {
+        cached_at: chrono::Utc::now().timestamp(),
+        video: video.clone(),
+    };
+    if let Ok(json) = serde_json::to_string(&cached) {
+        kv_set(&key, &json);
+    }
+}
+
+fn playlist_remote_video_key(namespace: &str, playlist_id: &str, video_id: &str) -> String {
+    format!(
+        "playlist_video_v1:{}:{}:{}:{}:{}:{}",
+        namespace.len(), namespace, playlist_id.len(), playlist_id, video_id.len(), video_id
+    )
+}
+
 pub fn playlist_add(id: i64, v: &VideoItem) {
     let conn = db().lock();
     let pos: i64 = conn

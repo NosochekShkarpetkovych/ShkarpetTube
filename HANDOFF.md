@@ -231,3 +231,10 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Actual log diagnosis: the previous automated replacement correctly added `pub(super)` to `CachedChannel` fields but incorrectly also added it to parameters of `save(...)`. Rust rejected these parameter declarations at `channel_cache.rs:50-56` with parser errors, followed by unresolved parameter names. This was a patching mistake, not a new cache design issue.
 - Corrected `src/ui/pages/channel_cache.rs`: retained `pub(super)` only on the `CachedChannel` struct fields; restored ordinary function parameters in `save`. Commit: `d29749f948509f82e735ec82875585f60c3c6683`.
 - Next: Windows Build/Test for this new source commit must finish successfully before proceeding. Do not change recursion_limit. No manual UI test has been performed.
+
+
+## Playlist RAM window — backing-store groundwork (18.12.2026)
+- Current confirmed issue: playlist virtualization limits constructed UI rows, but PlaylistPage still retains every fetched full VideoItem in RAM. Reducing overscan alone does not solve this.
+- Added store::playlist_item(playlist_id, video_id) to hydrate one local playlist item directly from SQLite, avoiding full-list deserialization for window reloads.
+- Added account/namespace-scoped per-video remote backing-cache helpers: playlist_remote_video_get/set. Cache keys use length-prefixed namespace/playlist/video identifiers; entries expire after 3 days; Incognito is guarded on both read and write. The caller must provide a stable account namespace for private/account playlists and an explicit public namespace where appropriate.
+- This is storage groundwork only; it does NOT yet bound PlaylistPage RAM. Do not claim the memory issue is fixed until the page uses compact metadata entries plus a bounded Option<VideoItem> resident window and can rehydrate rows when scrolling back. Preserve Incognito's no-persistent-write rule. Next step: integrate the metadata/resident-window model into playlist.rs, then Windows Build/Test.
