@@ -1597,13 +1597,21 @@ pub fn playlist_remote_video_get(namespace: &str, playlist_id: &str, video_id: &
         return None;
     }
     let key = playlist_remote_video_key(namespace, playlist_id, video_id);
-    let cached: CachedPlaylistVideo = serde_json::from_str(&kv_get(&key)?).ok()?;
+    let raw = kv_get(&key)?;
+    let cached: CachedPlaylistVideo = match serde_json::from_str(&raw) {
+        Ok(cached) => cached,
+        Err(_) => {
+            let _ = db().lock().execute("DELETE FROM kv WHERE key=?1", params![key]);
+            return None;
+        }
+    };
     let now = chrono::Utc::now().timestamp();
-    if cached.cached_at > now {
+    let age = now.saturating_sub(cached.cached_at);
+    if cached.cached_at > now || age > 3 * 24 * 60 * 60 {
+        let _ = db().lock().execute("DELETE FROM kv WHERE key=?1", params![key]);
         return None;
     }
-    let age = now - cached.cached_at;
-    (0..=3 * 24 * 60 * 60).contains(&age).then_some(cached.video)
+    Some(cached.video)
 }
 
 /// Persists one remote playlist item for later window rehydration.
@@ -1620,6 +1628,15 @@ pub fn playlist_remote_video_set(namespace: &str, playlist_id: &str, video: &Vid
     if let Ok(json) = serde_json::to_string(&cached) {
         kv_set(&key, &json);
     }
+}
+
+/// Removes a backing entry after its video is removed from the playlist.
+pub fn playlist_remote_video_remove(namespace: &str, playlist_id: &str, video_id: &str) {
+    if crate::incognito::active() {
+        return;
+    }
+    let key = playlist_remote_video_key(namespace, playlist_id, video_id);
+    let _ = db().lock().execute("DELETE FROM kv WHERE key=?1", params![key]);
 }
 
 fn playlist_remote_video_key(namespace: &str, playlist_id: &str, video_id: &str) -> String {
@@ -2021,5 +2038,17 @@ mod progress_queue_tests {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         assert_eq!(read(), Some(77.0));
+    }
+}
+
+
+#[cfg(test)]
+mod playlist_remote_cache_key_tests {
+    use super::playlist_remote_video_key;
+
+    #[test]
+    fn length_prefixed_cache_keys_do_not_collide_on_delimiters() {
+        assert_ne!(playlist_remote_video_key("a:b", "c", "d"), playlist_remote_video_key("a", "b:c", "d"));
+        assert_ne!(playlist_remote_video_key("namespace", "playlist", "video"), playlist_remote_video_key("namespace", "play", "list:video"));
     }
 }

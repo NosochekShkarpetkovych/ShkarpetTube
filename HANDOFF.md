@@ -259,3 +259,14 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Remote per-video cache now rejects future timestamps as well as expired entries.
 - Added a test asserting a middle virtual window remains within 40–50 rows (for the current 880px viewport and 110px row height).
 - Windows run `50193256896` for prior source SHA `478eafb195a612c3c2ed4a6d829317e6b3e44a4c` was still in progress at the time of this follow-up; its result must be recorded separately. This follow-up needs its own Windows Build/Test run.
+
+
+## Playlist RAM window — CI diagnosis and integrated hardening (18.12.2026)
+- Windows #212 / run `50193256896`, source SHA `478eafb195a612c3c2ed4a6d829317e6b3e44a4c`, failed in Build; Test was skipped. Windows #213 / run `50193421733`, source SHA `51875c228e0e0ba3b5d9e419778bcbccd015c445`, failed in Build; Test was skipped.
+- Both logs identify the same E0382 at `src/ui/pages/playlist.rs:58`: playlist `id` was moved into the blocking request closure, then used by the async response closure for backing-cache writes. A separate `request_id` clone now belongs to the blocking request. No recursion-limit change.
+- Remote backing namespace is captured from the initial account identity and region/language settings and remains fixed for the page lifetime; Incognito bypasses reads, writes and eviction.
+- Added metadata fallback reconstruction when a local/remote backing item is missing or expired, so a row never disappears just because its full-model cache entry is unavailable.
+- Play-from-row resolves the queue position by video ID rather than a possibly compacted index. Bulk Play/Shuffle and Download keep hydrated models in temporary vectors only.
+- Removed remote videos now have their per-video backing entries deleted. Corrupt, future-dated and expired cache records are cleaned up on read.
+- Virtual window caps overscan at 50 full models on tall screens while retaining every actually visible row. Tests cover tall viewport bounds, fallback models, queue identity mapping and length-prefixed cache-key collisions.
+- Integrated changes require a fresh Windows Build/Test run before validation. Manual UI testing remains unperformed.
