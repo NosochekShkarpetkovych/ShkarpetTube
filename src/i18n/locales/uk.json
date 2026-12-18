@@ -123,7 +123,7 @@
   "Always show scrollbars": "Завжди показувати смуги прокручування",
   "Smooth scrolling": "Плавне прокручування",
   "Glide the page after each mouse-wheel notch or scroll key. Turn off if the motion is uncomfortable": "Прокручувати сторінку з плавним уповільненням після кожного кроку колеса або клавіші прокрутки. Вимкніть, якщо рух викликає дискомфорт",
-  "Minimize to tray": "Згортати в область сповіщень",
+  "Minimize to tray": "Згортати в трей",
   "Otherwise they appear when the pointer is over a page. Drag one, or click its track, to scroll": "Якщо вимкнути цей параметр, смуги прокручування з’являтимуться лише тоді, коли вказівник наведено на сторінку. Перетягніть смугу або клацніть її доріжку, щоб прокрутити сторінку.",
   "Density": "Щільність",
   "Compact": "Компактна",
@@ -1050,7 +1050,7 @@
   "Hold the middle button and move the pointer to scroll, then release to stop. You can also middle-click to start and click again to stop.": "Утримуйте середню кнопку миші й переміщуйте вказівник, щоб прокручувати сторінку. Відпустіть кнопку, щоб зупинити прокручування. Також можна клацнути середньою кнопкою для початку й клацнути ще раз для зупинки.",
   "Always show tab bar": "Завжди показувати панель вкладок",
   "Keep the tab bar visible even when only one tab is open": "Показувати панель вкладок, навіть якщо відкрита лише одна вкладка.",
-  "Keep ShkarpetTube open in the Windows notification area when you minimize or close it": "Згортати ShkarpetTube в область сповіщень Windows, коли ви згортаєте або закриваєте вікно.",
+  "Keep ShkarpetTube open in the Windows notification area when you minimize or close it": "Залишати ShkarpetTube запущеним у системному треї Windows під час згортання або закриття вікна.",
   "Use the wider player layout when opening a video": "Відкривати відео в розширеному режимі програвача.",
   "Show video title in player": "Показувати назву відео у програвачі",
   "Display the title in the upper-left corner of the player": "Показувати назву у верхньому лівому куті програвача.",
@@ -1117,5 +1117,11 @@
   "The watched video will be removed from {0}.": "Переглянуте відео буде вилучено з плейлиста «{0}».",
   "{0} watched videos will be removed from {1}.": "Із плейлиста «{1}» буде вилучено {0} переглянутих відео.",
   "Removed watched video": "Переглянуте відео вилучено.",
-  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "Файл libmpv-2.dll не знайдено. Повністю розпакуйте ZIP-архів ShkarpetTube для Windows перед запуском streamtube.exe або скористайтеся інсталятором Windows."
+  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "Файл libmpv-2.dll не знайдено. Повністю розпакуйте ZIP-архів ShkarpetTube для Windows перед запуском streamtube.exe або скористайтеся інсталятором Windows.",
+  "Home feed cache": "Кеш головної сторінки",
+  "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.": "Повторно використовувати свіжу стрічку головної сторінки протягом 45 хвилин; ручне оновлення оминає кеш.",
+  "Image memory": "Пам’ять зображень",
+  "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Завантаження зображень, кешовані мініатюри й кадри анімації мають суворі обмеження пам’яті.",
+  "Recent changes": "Останні зміни",
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, швидкі коментарі, обмеження пам’яті плейлистів і зображень, кеш головної сторінки та вкладок, розширені сторінки каналів і безпечніші оновлення."
 }

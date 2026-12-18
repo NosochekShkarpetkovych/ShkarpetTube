@@ -1117,5 +1117,11 @@
   "The watched video will be removed from {0}.": "視聴済みの動画をプレイリスト「{0}」から削除します。",
   "{0} watched videos will be removed from {1}.": "プレイリスト「{1}」から視聴済みの動画を {0} 件削除します。",
   "Removed watched video": "視聴済みの動画を削除しました。",
-  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "libmpv-2.dll が見つかりません。streamtube.exe を起動する前に ShkarpetTube の Windows ZIP 全体を展開するか、Windows インストーラーを使用してください。"
+  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "libmpv-2.dll が見つかりません。streamtube.exe を起動する前に ShkarpetTube の Windows ZIP 全体を展開するか、Windows インストーラーを使用してください。",
+  "Home feed cache": "ホームフィードのキャッシュ",
+  "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.": "最新のホームフィードを45分間再利用します。手動更新ではキャッシュを使用しません。",
+  "Image memory": "画像メモリ",
+  "Image downloads, cached thumbnails and animated frames have strict memory limits.": "画像のダウンロード、キャッシュされたサムネイル、アニメーションのフレームには厳格なメモリ上限があります。",
+  "Recent changes": "最近の変更",
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU、Quick Comments、プレイリストと画像メモリの上限、ホームとタブのキャッシュ、詳細なチャンネルページ、安全性を高めたアップデート。"
 }

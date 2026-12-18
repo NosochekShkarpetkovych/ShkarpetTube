@@ -1117,5 +1117,11 @@
   "The watched video will be removed from {0}.": "Video đã xem sẽ được xóa khỏi danh sách phát “{0}”.",
   "{0} watched videos will be removed from {1}.": "{0} video đã xem sẽ được xóa khỏi danh sách phát “{1}”.",
   "Removed watched video": "Đã xóa video đã xem.",
-  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "Không tìm thấy libmpv-2.dll. Hãy giải nén toàn bộ tệp ZIP ShkarpetTube dành cho Windows trước khi mở streamtube.exe hoặc sử dụng trình cài đặt Windows."
+  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "Không tìm thấy libmpv-2.dll. Hãy giải nén toàn bộ tệp ZIP ShkarpetTube dành cho Windows trước khi mở streamtube.exe hoặc sử dụng trình cài đặt Windows.",
+  "Home feed cache": "Bộ nhớ đệm trang chủ",
+  "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.": "Tái sử dụng nguồn cấp Trang chủ mới trong 45 phút; thao tác làm mới thủ công sẽ bỏ qua bộ nhớ đệm.",
+  "Image memory": "Bộ nhớ hình ảnh",
+  "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Tải hình ảnh, hình thu nhỏ được lưu trong bộ nhớ đệm và khung hình động đều có giới hạn bộ nhớ nghiêm ngặt.",
+  "Recent changes": "Thay đổi gần đây",
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, giới hạn bộ nhớ cho danh sách phát và hình ảnh, bộ nhớ đệm Trang chủ và thẻ, trang kênh đầy đủ hơn và cập nhật an toàn hơn."
 }

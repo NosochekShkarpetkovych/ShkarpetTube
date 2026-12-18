@@ -1771,6 +1771,7 @@ pub fn comments(token: &str) -> Result<CommentPage> {
 
 pub(crate) fn account_comments(token: &str) -> Result<CommentPage> {
     if let Some(account) = super::web::session_identity() {
+        super::web::refresh_channel_identity(&account);
         if let Ok(response) = super::web::web_call_for_session(&account, "next", json!({ "continuation": token })) {
             let mut page = parse_comments(&response);
             page.account = Some(account);
@@ -2054,6 +2055,7 @@ mod tests {
             "frameworkUpdates": { "entityBatchUpdate": { "mutations": [
                 { "entityKey": "comment", "payload": { "commentEntityPayload": {
                     "properties": { "commentId": "id", "content": { "content": "hello" } },
+                    "author": { "displayName": "My channel", "channelId": "UC-owner-channel" },
                     "toolbar": { "likeCountNotliked": "1", "likeCountLiked": "2" }
                 } } },
                 { "entityKey": "state", "payload": { "engagementToolbarStateEntityPayload": { "likeState": "TOOLBAR_LIKE_STATE_LIKED" } } },
@@ -2072,6 +2074,7 @@ mod tests {
         assert_eq!(page.create_params.as_deref(), Some("new-comment"));
         let comment = &page.comments[0];
         assert_eq!(comment.id, "id");
+        assert_eq!(comment.author_id.as_deref(), Some("UC-owner-channel"));
         assert_eq!(comment.likes, "2");
         assert!(comment.actions.liked);
         assert_eq!(comment.actions.like, ["like"]);

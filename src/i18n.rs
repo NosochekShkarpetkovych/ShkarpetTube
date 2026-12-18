@@ -383,6 +383,14 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Country"), "Країна");
         assert_eq!(AppLanguage::Ukrainian.translate("Joined"), "На YouTube з");
         assert_eq!(AppLanguage::Ukrainian.translate("Features"), "Можливості");
+        assert_eq!(AppLanguage::Ukrainian.translate("Minimize to tray"), "Згортати в трей");
+        assert_eq!(AppLanguage::Ukrainian.translate("Keep ShkarpetTube open in the Windows notification area when you minimize or close it"), "Залишати ShkarpetTube запущеним у системному треї Windows під час згортання або закриття вікна.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Home feed cache"), "Кеш головної сторінки");
+        assert_eq!(AppLanguage::Ukrainian.translate("Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache."), "Повторно використовувати свіжу стрічку головної сторінки протягом 45 хвилин; ручне оновлення оминає кеш.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Image memory"), "Пам’ять зображень");
+        assert_eq!(AppLanguage::Ukrainian.translate("Image downloads, cached thumbnails and animated frames have strict memory limits."), "Завантаження зображень, кешовані мініатюри й кадри анімації мають суворі обмеження пам’яті.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Recent changes"), "Останні зміни");
+        assert_eq!(AppLanguage::Ukrainian.translate("StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates."), "StopRU, швидкі коментарі, обмеження пам’яті плейлистів і зображень, кеш головної сторінки та вкладок, розширені сторінки каналів і безпечніші оновлення.");
         assert_eq!(AppLanguage::Ukrainian.translate("Build"), "Збірка");
         assert_eq!(AppLanguage::Ukrainian.translate("Quick Comments"), "Швидкі коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Playlist memory"), "Пам’ять плейлистів");

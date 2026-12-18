@@ -1117,5 +1117,11 @@
   "The watched video will be removed from {0}.": "已观看的视频将从播放列表“{0}”中移除。",
   "{0} watched videos will be removed from {1}.": "将从播放列表“{1}”中移除 {0} 个已观看的视频。",
   "Removed watched video": "已移除观看过的视频。",
-  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "缺少 libmpv-2.dll。请先完整解压 ShkarpetTube 的 Windows ZIP，再打开 streamtube.exe，或使用 Windows 安装程序。"
+  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "缺少 libmpv-2.dll。请先完整解压 ShkarpetTube 的 Windows ZIP，再打开 streamtube.exe，或使用 Windows 安装程序。",
+  "Home feed cache": "首页动态缓存",
+  "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.": "45 分钟内重复使用最新的首页动态；手动刷新会绕过缓存。",
+  "Image memory": "图像内存",
+  "Image downloads, cached thumbnails and animated frames have strict memory limits.": "图像下载、缓存的缩略图和动画帧均有严格的内存限制。",
+  "Recent changes": "近期更改",
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU、Quick Comments、播放列表和图像内存限制、首页和标签页缓存、更丰富的频道页面，以及更安全的更新。"
 }

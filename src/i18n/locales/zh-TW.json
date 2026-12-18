@@ -1117,5 +1117,11 @@
   "The watched video will be removed from {0}.": "已觀看的影片將從播放清單「{0}」中移除。",
   "{0} watched videos will be removed from {1}.": "將從播放清單「{1}」中移除 {0} 部已觀看的影片。",
   "Removed watched video": "已移除已觀看的影片。",
-  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "找不到 libmpv-2.dll。請先完整解壓縮 ShkarpetTube 的 Windows ZIP，再開啟 streamtube.exe，或使用 Windows 安裝程式。"
+  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "找不到 libmpv-2.dll。請先完整解壓縮 ShkarpetTube 的 Windows ZIP，再開啟 streamtube.exe，或使用 Windows 安裝程式。",
+  "Home feed cache": "首頁動態快取",
+  "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.": "45 分鐘內重複使用最新的首頁動態；手動重新整理會略過快取。",
+  "Image memory": "圖片記憶體",
+  "Image downloads, cached thumbnails and animated frames have strict memory limits.": "圖片下載、快取的縮圖和動畫影格都有嚴格的記憶體限制。",
+  "Recent changes": "近期變更",
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU、Quick Comments、播放清單與圖片記憶體限制、首頁與分頁快取、更完整的頻道頁面，以及更安全的更新。"
 }

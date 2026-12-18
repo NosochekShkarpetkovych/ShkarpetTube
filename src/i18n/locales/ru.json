@@ -1117,5 +1117,11 @@
   "The watched video will be removed from {0}.": "Просмотренное видео будет удалено из плейлиста «{0}».",
   "{0} watched videos will be removed from {1}.": "Из плейлиста «{1}» будет удалено {0} просмотренных видео.",
   "Removed watched video": "Просмотренное видео удалено.",
-  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "Файл libmpv-2.dll не найден. Полностью распакуйте ZIP-архив ShkarpetTube для Windows перед запуском streamtube.exe или воспользуйтесь установщиком Windows."
+  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "Файл libmpv-2.dll не найден. Полностью распакуйте ZIP-архив ShkarpetTube для Windows перед запуском streamtube.exe или воспользуйтесь установщиком Windows.",
+  "Home feed cache": "Кэш главной ленты",
+  "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.": "Повторно используйте свежую главную ленту в течение 45 минут; ручное обновление обходит кэш.",
+  "Image memory": "Память изображений",
+  "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Для загрузки изображений, кэшированных миниатюр и кадров анимации действуют строгие ограничения памяти.",
+  "Recent changes": "Последние изменения",
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, ограничения памяти плейлистов и изображений, кэш главной страницы и вкладок, расширенные страницы каналов и более безопасные обновления."
 }

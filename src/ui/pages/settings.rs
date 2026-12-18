@@ -129,8 +129,8 @@ impl SettingsPage {
         }));
         let quick_data = crate::quickcomment::load();
         let quick_selected_group = quick_data.groups.first().map(|g| g.id.clone()).unwrap_or_default();
-        // Open every comment group by default so all saved comments are immediately visible.
-        let quick_expanded_groups = quick_data.groups.iter().map(|group| group.id.clone()).collect();
+        // Start with every group collapsed so saved comments remain out of the way.
+        let quick_expanded_groups: Vec<String> = Vec::new();
         let quick_group_title_value = quick_data.groups.first().map(|g| g.title.clone()).unwrap_or_default();
         let quick_group_letter_value = quick_data.groups.first().map(|g| g.letter.clone()).unwrap_or_else(|| "А".to_string());
         let quick_comment = cx.new(|cx| InputState::new(window, cx).placeholder(t("Edit comment")));
@@ -809,7 +809,6 @@ impl SettingsPage {
             })
             .child(row("Remember last quality", "Use the quality you picked last as the default", switch("rq", s.remember_quality, |s, v| s.remember_quality = v, cx), cx))
             .child(row("Double-click for fullscreen", "", switch("dcf", s.double_click_fullscreen, |s, v| s.double_click_fullscreen = v, cx), cx))
-            .child(row("Scroll over video to change volume", "", switch("video-wheel-volume", s.video_wheel_volume, |s, v| s.video_wheel_volume = v, cx), cx))
             .child(row("Exit fullscreen when a video ends", "", switch("efe", s.exit_fullscreen_at_end, |s, v| s.exit_fullscreen_at_end = v, cx), cx))
             .child(row(
                 "Controls shade",
@@ -1436,8 +1435,9 @@ impl SettingsPage {
                     .child(div().flex_1().min_w_0().text_sm().font_weight(FontWeight::MEDIUM)
                         .child(if title.is_empty() { t("Unnamed group").to_string() } else { title }));
             }
-            header = header
-                .child(div().text_xs().text_color(p.text2).child(tf!("Comments: {0}", count)));
+            if is_expanded {
+                header = header.child(div().text_xs().text_color(p.text2).child(tf!("Comments: {0}", count)));
+            }
             let toggle_id = group.id.clone();
             header = header.child(
                 div().id(SharedString::from(format!("quick-enabled-{toggle_id}")))
@@ -1463,7 +1463,6 @@ impl SettingsPage {
                             let next = crate::quickcomment::load().groups[0].clone();
                             this.quick_selected_group = next.id.clone();
                             this.quick_expanded_groups.retain(|group| group != &delete_id);
-                            if !this.quick_expanded_groups.contains(&next.id) { this.quick_expanded_groups.push(next.id.clone()); }
                             this.quick_group_title.update(cx, |i, cx| i.set_value(next.title, window, cx));
                             this.quick_group_letter.update(cx, |i, cx| i.set_value(next.letter, window, cx));
                             this.quick_editing_comment = None;
@@ -1563,7 +1562,6 @@ impl SettingsPage {
             let id = crate::quickcomment::update(|data| data.add_group());
             let group = crate::quickcomment::load().groups.into_iter().find(|g| g.id == id).unwrap();
             this.quick_selected_group = id.clone();
-            this.quick_expanded_groups.push(id);
             this.quick_editing_comment = None;
             this.quick_group_title.update(cx, |i, cx| i.set_value(group.title, window, cx));
             this.quick_group_letter.update(cx, |i, cx| i.set_value(group.letter, window, cx));
@@ -1773,32 +1771,43 @@ impl SettingsPage {
     }
 
     fn open_section_button(&self, id: &'static str, target: Section, cx: &mut Context<Self>) -> Stateful<Div> {
-        pill(id, Some("arrow-right"), "Open", cx).on_click(cx.listener(move |this, _, _, cx| {
+        pill(id, Some("arrow-right"), "Open", cx).on_click(cx.listener(move |this, _, window, cx| {
+            this.search.update(cx, |input, cx| input.set_value("", window, cx));
             this.section = target;
+            cx.notify();
+        }))
+    }
+
+    /// Searches for one exact, translated setting title rather than opening a generic section.
+    fn open_setting_button(&self, id: &'static str, setting: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
+        pill(id, Some("arrow-right"), "Open", cx).on_click(cx.listener(move |this, _, window, cx| {
+            let query = t(setting).to_string();
+            this.search.update(cx, |input, cx| input.set_value(query, window, cx));
             cx.notify();
         }))
     }
 
     fn features(&self, cx: &mut Context<Self>) -> Div {
         let p = pal(cx);
+        let built_in = || div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text2).child(t("Built in"));
         card(cx)
             .child(div().py_2().text_sm().text_color(p.text2).child(t("Explore the built-in tools in ShkarpetTube and open their settings.")))
             .child(row(
-                "Player",
-                "Adjust playback speed and quality, audio, subtitles, theater mode and picture-in-picture.",
-                self.open_section_button("features-player", Section::Player, cx),
+                "Hide Russian-language videos",
+                "Hide videos whose title or channel name contains ы, ъ, э or ё.",
+                self.open_setting_button("features-stopru-hide", "Hide Russian-language videos", cx),
                 cx,
             ))
             .child(row(
-                "Premium features",
-                "Captions, background playback, audio-only mode and more built-in player tools.",
-                self.open_section_button("features-premium", Section::Premium, cx),
+                "Tell YouTube “Not interested”",
+                "Send feedback for Russian-language videos in your signed-in Home feed.",
+                self.open_setting_button("features-stopru-feedback", "Tell YouTube “Not interested”", cx),
                 cx,
             ))
             .child(row(
-                "SponsorBlock & DeArrow",
-                "Skip sponsor segments and use community-picked titles and thumbnails.",
-                self.open_section_button("features-sponsorblock", Section::SponsorBlock, cx),
+                "Tell YouTube “Don't recommend channel”",
+                "Only after two Russian-language videos from a channel, or a Russian-only letter in its name. Subscribed channels are left alone.",
+                self.open_setting_button("features-stopru-channel", "Tell YouTube “Don't recommend channel”", cx),
                 cx,
             ))
             .child(row(
@@ -1808,53 +1817,92 @@ impl SettingsPage {
                 cx,
             ))
             .child(row(
-                "Content filters",
-                "Filter Shorts, live streams, watched videos, blocked channels and keywords.",
-                self.open_section_button("features-filters", Section::Content, cx),
+                "Show comment before sending",
+                "When enabled, the text is placed in the comment box for review. When disabled, it is sent automatically.",
+                self.open_setting_button("features-comments-confirm", "Show comment before sending", cx),
                 cx,
             ))
             .child(row(
-                "Subscriptions",
-                "Sync channels and choose the subscription feed shown on the home page.",
-                self.open_section_button("features-subscriptions", Section::Subscriptions, cx),
+                "Show Fill Window button",
+                "Show or hide the Fill Window control in the player toolbar",
+                self.open_setting_button("features-fill-window", "Show Fill Window button", cx),
                 cx,
             ))
             .child(row(
-                "Downloads",
-                "Download video or audio, fetch subtitles and transcripts, and set file names and folders.",
-                self.open_section_button("features-downloads", Section::Downloads, cx),
+                "Automatic picture-in-picture",
+                "Open picture-in-picture when you minimize the window while a video plays, and close it when you bring the window back",
+                self.open_setting_button("features-auto-pip", "Automatic picture-in-picture", cx),
                 cx,
             ))
             .child(row(
-                "Privacy",
-                "Pause history and hide account data while browsing in Incognito mode.",
-                self.open_section_button("features-privacy", Section::Privacy, cx),
+                "Full-resolution rendering",
+                "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU",
+                self.open_setting_button("features-full-resolution", "Full-resolution rendering", cx),
                 cx,
             ))
             .child(row(
-                "Import / export",
-                "Back up local data and transfer subscriptions, history and playlists between clients.",
-                self.open_section_button("features-data", Section::Data, cx),
+                "Enable SponsorBlock",
+                "",
+                self.open_setting_button("features-sponsorblock", "Enable SponsorBlock", cx),
                 cx,
             ))
             .child(row(
-                "Appearance",
-                "Customize the theme, accent, interface size, logo and top-bar buttons.",
-                self.open_section_button("features-general", Section::General, cx),
+                "DeArrow titles",
+                "",
+                self.open_setting_button("features-dearrow-titles", "DeArrow titles", cx),
                 cx,
             ))
+            .child(row(
+                "DeArrow thumbnails",
+                "",
+                self.open_setting_button("features-dearrow-thumbnails", "DeArrow thumbnails", cx),
+                cx,
+            ))
+            .child(row(
+                "Feed source",
+                "",
+                self.open_setting_button("features-feed-source", "Feed source", cx),
+                cx,
+            ))
+            .child(row(
+                "App icon",
+                "Choose the icon used by the window and taskbar",
+                self.open_setting_button("features-app-icon", "App icon", cx),
+                cx,
+            ))
+            .when(cfg!(windows), |d| d.child(row(
+                "Minimize to tray",
+                "Keep ShkarpetTube open in the Windows notification area when you minimize or close it",
+                self.open_setting_button("features-tray", "Minimize to tray", cx),
+                cx,
+            )))
             .child(row(
                 "Playlist memory",
                 "Large playlists and playback queues keep only the visible window of full video models in memory.",
-                div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text2).child(t("Built in")),
+                built_in(),
+                cx,
+            ))
+            .child(row(
+                "Home feed cache",
+                "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.",
+                built_in(),
+                cx,
+            ))
+            .child(row(
+                "Image memory",
+                "Image downloads, cached thumbnails and animated frames have strict memory limits.",
+                built_in(),
                 cx,
             ))
             .child(row(
                 "Channel pages",
                 "Show subscriber counts, channel views, expanded descriptions and links when YouTube provides them.",
-                div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text2).child(t("Built in")),
+                built_in(),
                 cx,
             ))
+            .child(div().pt_3().flex().flex_col().gap_1()
+                .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Recent changes")))
+                .child(div().text_xs().text_color(p.text2).child(t("StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates."))))
     }
 
     fn about(&self, cx: &mut Context<Self>) -> Div {

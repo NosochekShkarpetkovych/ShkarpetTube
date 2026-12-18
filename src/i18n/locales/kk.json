@@ -1117,5 +1117,11 @@
   "The watched video will be removed from {0}.": "Көрілген бейне «{0}» ойнату тізімінен жойылады.",
   "{0} watched videos will be removed from {1}.": "«{1}» ойнату тізімінен {0} көрілген бейне жойылады.",
   "Removed watched video": "Көрілген бейне жойылды.",
-  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "libmpv-2.dll табылмады. streamtube.exe файлын ашпас бұрын ShkarpetTube Windows ZIP мұрағатын толық шығарыңыз немесе Windows орнатушысын пайдаланыңыз."
+  "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.": "libmpv-2.dll табылмады. streamtube.exe файлын ашпас бұрын ShkarpetTube Windows ZIP мұрағатын толық шығарыңыз немесе Windows орнатушысын пайдаланыңыз.",
+  "Home feed cache": "Басты бет таспасының кэші",
+  "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.": "Басты беттің жаңартылған таспасын 45 минут бойы қайта пайдалану; қолмен жаңарту кэшті айналып өтеді.",
+  "Image memory": "Кескін жады",
+  "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Кескіндерді жүктеу, кэштелген миниатюралар және анимация кадрлары қатаң жад шектеулерімен басқарылады.",
+  "Recent changes": "Соңғы өзгерістер",
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, плейлист пен кескін жадының шектеулері, басты бет пен қойындылар кэші, кеңейтілген арна беттері және қауіпсіз жаңартулар."
 }

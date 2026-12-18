@@ -16,10 +16,10 @@
 
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- Поточний code HEAD: `0511d99980f99103e5e87932759d6d6b69be56fa` (`fix(memory): bound image decode peak allocations`). PR #2 залишається Draft; цей HEAD ще проходить Windows CI.
+- Поточний code HEAD перед UI/player/comments pass — `67dce8d4ccaf7795df52740a7f92ca4be45f72dd`; новий коміт містить усі зміни, описані в останніх записах нижче. PR #2 залишається Draft, base `main`.
 - PR #2: відкритий Draft, base `main`, не злитий. Поточний branch/PR HEAD потрібно повторно перевіряти перед кожною новою правкою. `main` не змінювати.
-- Останні перевірені Windows runs: #280 (`50355104477`, commit `da67b23`) — Build SUCCESS, Test SUCCESS; Package/Upload Artifact SKIPPED. Раніше #276 (`50351121256`) і #277 (`50351619354`) також Build/Test SUCCESS; Package/Upload Artifact SKIPPED.
-- Поточні Windows runs: #281 (`50356437881`): Build SUCCESS, Test in_progress. #283 (`50357322989`): Build in_progress, Test pending. #280 (`50355104477`) повністю SUCCESS Build/Test. Не робити висновок про #281/#283 до завершення обох кроків.
+- Останні перевірені Windows runs: #280 (`50355104477`), #281 (`50356437881`) і #283 (`50357322989`) — Build SUCCESS і Test SUCCESS; Package/Upload Artifact SKIPPED. Новий UI/player/comments коміт очікує окремої Windows перевірки.
+- Поточний UI/player/comments коміт: Windows Build/Test ще не завершені; не оголошувати успіх до завершення обох кроків. #280/#281/#283 повністю Build/Test SUCCESS.
 - Workflow `.github/workflows/windows.yml` має `workflow_dispatch` input `package` (boolean, default `false`). Звичайний PR CI не перевіряє створення інсталятора/ZIP.
 - Windows packaging та фактичний installer/portable ZIP досі **не перевірені**. Build/Test green не дорівнює package green.
 - Не аналізувати й не використовувати Linux CI як критерій роботи: його повністю ігнорувати, не виправляти, не запускати вручну й не змінювати Linux workflow.
@@ -51,6 +51,11 @@
 Статичний аудит локалізації перенесено до «Реалізовано»: він завершений. Пакування, ручні UI-перевірки та RAM-аудит залишаються відкритими; CI не замінює жоден із цих пунктів.
 
 ## Останній запис
+- 18.12.2026: Player wheel volume — у звичайному програвачі колесо змінює гучність лише над іконкою звуку або повзунком. Глобальну зміну гучності над усім відео прибрано разом зі старим параметром. Поверхня всього відео реагує на колесо лише в окремому плаваючому PiP-вікні (коли основне вікно згорнуте); обробник зупиняє поширення з групи гучності, щоб уникнути подвійного кроку.
+- 18.12.2026: Features catalogue перероблено: додано прямий пошук конкретного перекладеного налаштування для StopRU, Quick Comments, Fill Window, automatic PiP, full-resolution rendering, SponsorBlock, DeArrow, feed source, app icon і Windows tray. Додано вбудовані пункти Playlist memory, Home feed cache, Image memory, Channel pages та короткий підсумок змін форку внизу. Наявний перемикач Show Fill Window button не дублювався — Features веде прямо до нього.
+- 18.12.2026: Quick Comments — групи стартують згорнутими після перезапуску та створення; видалення групи більше не розгортає іншу. Кількість коментарів показується лише для розгорнутої групи.
+- 18.12.2026: Власні коментарі YouTube — у browser Session зберігаються channel ID і handle активного каналу; канал визначається через account menu, а за потреби — resolve_url. Edit/Delete перевіряються за точним channel ID, із fallback на нормалізовані ім’я/handle для старих відповідей. Додано parser та ownership regression-тести. Ручне тестування у UI ще потрібне.
+- 18.12.2026: Локалізація — шість нових ключів Home feed cache, Image memory і Recent changes додано в усі 15 каталогів (по 1 125 ключів). Українське Minimize to tray виправлено на «Згортати в трей», опис — на «системний трей».
 - 18.12.2026: RAM/image-cache hardening — `src/ui/image_cache.rs`: bounded HTTP queue (8 workers + at most 64 waiting requests), hard 256-entry cap with synchronous LRU eviction before insertion (including pending/failed loads), stale off-screen trimming based on elapsed time, and a 10-second retry cooldown for failed image loads. Added unit tests for byte/entry pressure and LRU victim selection. Playlist audit confirmed the normal-mode full `VideoItem` window is bounded to about 50 rows; this change targets the separate shared image cache. Windows #280 Build/Test SUCCESS; #281: Build SUCCESS, Test in_progress; #283: Build in_progress, Test pending.
 - 18.12.2026: handoff синхронізовано з live PR #2. Останній code HEAD до документаційного оновлення — `fe5d57bdd2122930ec8437ab50bfb7f85185877f`; PR #2 відкритий Draft і не злитий. Windows #276/#277 Build і Test успішні; Package/Upload Artifact пропущені. Статичний аудит локалізації завершений (15 мов, по 1,119 однакових ключів). Наступні пріоритети: Windows package/artifact, ручні UI-перевірки, RAM/performance audit. Цей commit змінює лише HANDOFF, не код.
 
@@ -110,10 +115,11 @@
 - 18.12.2026: Updater fail-closed asset selection — `pick_asset` now rejects missing/malformed SHA-256 digests before presenting the update as installable; added tests for missing and invalid digest. Download metadata read failures now also remove the partial installer. This complements the existing size cap, byte-count checks and mandatory digest verification. HANDOFF updated in the same commit; validate Windows Build/Test.
 
 ## Поточна контрольна точка (18.12.2026)
-- PR #2: Draft, base `main`, не злитий. Поточний code HEAD — `0511d99980f99103e5e87932759d6d6b69be56fa`.
-- Windows #280 (`50355104477`, `da67b23`) — Build/Test SUCCESS. Windows #281 (`50356437881`, `64ceabb`) — Build SUCCESS, Test in_progress. Windows #283 (`50357322989`, `0511d99`) — Build in_progress, Test pending. Package/Upload Artifact не виконувалися в цих PR runs.
-- `src/ui/image_cache.rs`: bounded queue (8 workers + 64 pending), hard cap 256 entries with synchronous LRU eviction, retry cooldown, off-screen trim, 8 MiB image response limit, pre-decode dimensions/allocation limits, streaming GIF/WebP frame downscaling. `src/api/http.rs`: bounded response reader.
-- Після кожної наступної правки коду, конфігурації або документації оновлювати цей файл у тому самому коміті.
+- PR #2: відкритий Draft, base `main`, не злитий. Новий UI/player/comments commit побудований на `67dce8d4ccaf7795df52740a7f92ca4be45f72dd`; після commit синхронізувати цей рядок з точним новим HEAD.
+- Windows #280 (`50355104477`), #281 (`50356437881`) і #283 (`50357322989`) — Build/Test SUCCESS. Package/Upload Artifact не виконувалися. Новий UI/player/comments commit очікує власного Windows Build/Test.
+- Image cache залишається обмеженим: 8 workers + 64 pending, 256 записів із синхронним LRU, 8 MiB на зображення, pre-decode limits і streaming GIF/WebP scaling.
+- Нові UI зміни: колесо гучності лише на контролах звуку у звичайному плеєрі й на всій поверхні окремого PiP; Features з точними setting links та коротким fork-change summary; Quick Comments згорнуті за замовчуванням; власні коментарі керуються за channel ID. Manual UI tests ще не виконані.
+- Після кожної наступної правки коду, конфігурації або документації оновлювати цей файл у тому самому коміті. Окремо записувати фактичні Windows Build/Test run IDs; Linux CI повністю ігнорувати.
 
 - 18.12.2026: RAM follow-up — кеш зображень тепер синхронно витісняє найдавніший LRU-запис перед новою вставкою, тому кількість записів фізично не може перевищити 256 під час швидкого гортання. Додано regression-тест пріоритету старих сторінок і найстарішого запису поточної сторінки. Windows Build/Test для цього коміту очікуються окремо.
 

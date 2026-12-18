@@ -199,7 +199,6 @@ pub struct Settings {
     /// "light" | "default" | "strong": gradient behind the player controls
     pub controls_shade: String,
     pub double_click_fullscreen: bool,
-    pub video_wheel_volume: bool,
     pub original_audio: bool,
     /// play a muted preview when the pointer rests on a thumbnail
     pub hover_preview: bool,
@@ -387,7 +386,6 @@ impl Default for Settings {
             exit_fullscreen_at_end: true,
             controls_shade: "default".into(),
             double_click_fullscreen: true,
-            video_wheel_volume: false,
             original_audio: true,
             hover_preview: true,
         }
@@ -2127,14 +2125,6 @@ mod settings_tests {
         assert_eq!(s.blocked_keywords, vec!["spoiler".to_string()]);
         assert_eq!(s.sb_actions.get("sponsor").map(String::as_str), Some("ask"));
         assert_eq!(s.default_quality, Settings::default().default_quality);
-    }
-
-    #[test]
-    fn video_wheel_volume_is_opt_in() {
-        let old = settings_from_value(serde_json::json!({}));
-        assert!(!old.video_wheel_volume);
-        let enabled = Settings { video_wheel_volume: true, ..old };
-        assert!(settings_from_value(serde_json::to_value(enabled).unwrap()).video_wheel_volume);
     }
 
     #[test]
