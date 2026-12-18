@@ -16,7 +16,7 @@
 
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- Останній перевірений **code HEAD** перед цим HANDOFF-only оновленням: `fe5d57bdd2122930ec8437ab50bfb7f85185877f` (`security(updater): reject assets without a valid digest`).
+- Останній перевірений code HEAD перед RAM/image-cache зміною: `d909d2690debece727cab66e007fa72bea86e579` (попередній HANDOFF sync); у цьому ж коміті оновлюється і цей файл.
 - PR #2: відкритий Draft, base `main`, не злитий. Поточний branch/PR HEAD потрібно повторно перевіряти перед кожною новою правкою. `main` не змінювати.
 - Останні перевірені Windows runs: #274 і #275 — Build/Test SUCCESS (попередня перевірка); #276, run `50351121256`, — Build SUCCESS, Test SUCCESS; #277, run `50351619354`, — Build SUCCESS, Test SUCCESS. Для #276/#277 Package та Upload Artifact SKIPPED.
 - Workflow `.github/workflows/windows.yml` має `workflow_dispatch` input `package` (boolean, default `false`). Звичайний PR CI не перевіряє створення інсталятора/ZIP.
@@ -50,6 +50,7 @@
 Статичний аудит локалізації перенесено до «Реалізовано»: він завершений. Пакування, ручні UI-перевірки та RAM-аудит залишаються відкритими; CI не замінює жоден із цих пунктів.
 
 ## Останній запис
+- 18.12.2026: RAM/image-cache hardening — `src/ui/image_cache.rs`: bounded HTTP queue (8 workers + at most 64 waiting requests), 256-entry cap that counts pending/failed loads, stale off-screen trimming based on elapsed time, and a 10-second retry cooldown for failed image loads. Added unit tests for byte and entry pressure. Playlist audit confirmed the normal-mode full `VideoItem` window is bounded to about 50 rows; this change targets the separate shared image cache. Windows Build/Test pending for the combined source+HANDOFF commit.
 - 18.12.2026: handoff синхронізовано з live PR #2. Останній code HEAD до документаційного оновлення — `fe5d57bdd2122930ec8437ab50bfb7f85185877f`; PR #2 відкритий Draft і не злитий. Windows #276/#277 Build і Test успішні; Package/Upload Artifact пропущені. Статичний аудит локалізації завершений (15 мов, по 1,119 однакових ключів). Наступні пріоритети: Windows package/artifact, ручні UI-перевірки, RAM/performance audit. Цей commit змінює лише HANDOFF, не код.
 
 ## Updater provenance candidate review (18.12.2026)
@@ -110,4 +111,4 @@
 ## Поточна контрольна точка (18.12.2026)
 - Звірено PR #2 і його live HEAD, а також точні Windows job steps для #276 та #277: обидва містять успішні Build і Test; Package та Upload Artifact мають статус skipped.
 - Зміни після попередньої контрольної точки `989836f5e390f07e29ed14751c3e90b3d234a334`: `src/updater.rs` отримав bounded download/cleanup та fail-closed перевірку SHA-256; HANDOFF містить відповідні записи. Поточний code HEAD — `fe5d57bdd2122930ec8437ab50bfb7f85185877f`.
-- Після кожної наступної правки коду, конфігурації або документації оновлювати цей файл у тому самому коміті.
+- Після кожної наступної правки коду, конфігурації або документації оновлювати цей файл у тому самому коміті. RAM/image-cache зміна та її handoff-запис додані разом.

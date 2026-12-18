@@ -4,6 +4,7 @@
 //! browsing for a while grows memory without limit. This cache keeps recently
 //! shown images and frees the rest whenever the user moves to another page, and
 //! while one long page is scrolled, the images that went off screen.
+//! Pending requests and failed/unfinished entries are bounded too.
 use gpui_kit::*;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -81,13 +82,17 @@ impl Slot {
 
 type ImageRequest = (String, oneshot::Sender<anyhow::Result<Arc<RenderImage>>>);
 
-/// Keep blocking HTTP off GPUI's workers and bound concurrent downloads.
+/// Eight workers may be busy at once; keep at most this many requests waiting.
+const IMAGE_WORKERS: usize = 8;
+const PENDING_IMAGE_LOADS: usize = 64;
+
+/// Keep blocking HTTP off GPUI's workers and bound both active and queued downloads.
 async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
-    static QUEUE: OnceLock<mpsc::Sender<ImageRequest>> = OnceLock::new();
+    static QUEUE: OnceLock<mpsc::SyncSender<ImageRequest>> = OnceLock::new();
     let queue = QUEUE.get_or_init(|| {
-        let (sender, receiver) = mpsc::channel::<ImageRequest>();
+        let (sender, receiver) = mpsc::sync_channel::<ImageRequest>(PENDING_IMAGE_LOADS);
         let receiver = Arc::new(Mutex::new(receiver));
-        for _ in 0..8 {
+        for _ in 0..IMAGE_WORKERS {
             let receiver = receiver.clone();
             std::thread::spawn(move || loop {
                 let job = receiver.lock().unwrap().recv();
@@ -100,7 +105,10 @@ async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
         sender
     });
     let (send, receive) = oneshot::channel();
-    queue.send((url, send)).map_err(|_| anyhow::anyhow!("image workers unavailable"))?;
+    queue.try_send((url, send)).map_err(|error| match error {
+        mpsc::TrySendError::Full(_) => anyhow::anyhow!("image load queue is full"),
+        mpsc::TrySendError::Disconnected(_) => anyhow::anyhow!("image workers unavailable"),
+    })?;
     receive.await?
 }
 
@@ -183,9 +191,19 @@ fn animated(bytes: &[u8]) -> Option<smallvec::SmallVec<[image::Frame; 1]>> {
 
 /// Decoded images above this are freed, least recently shown first.
 const BUDGET_BYTES: usize = 48 * 1024 * 1024;
+/// Count loading and failed entries too: they have no decoded-byte cost yet.
+const MAX_CACHE_ENTRIES: usize = 256;
+const FAILED_IMAGE_RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// On the current page, an image last drawn this long before the newest draw has
-/// scrolled off screen (everything on screen is drawn in the same frame).
+fn cache_over_limit(total_bytes: usize, entry_count: usize) -> bool {
+    total_bytes > BUDGET_BYTES || entry_count > MAX_CACHE_ENTRIES
+}
+
+fn cache_trimmed(total_bytes: usize, entry_count: usize) -> bool {
+    total_bytes <= BUDGET_BYTES * 3 / 4 && entry_count <= MAX_CACHE_ENTRIES
+}
+
+/// On the current page, an image not drawn for this long is considered off screen.
 const OFF_SCREEN_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 
 struct Entry {
@@ -197,6 +215,8 @@ struct Entry {
     /// when it was last drawn
     used_at: std::time::Instant,
     bytes: usize,
+    /// Failed requests are retried after a short cooldown instead of being cached forever.
+    retry_after: Option<std::time::Instant>,
 }
 
 pub struct LruImageCache {
@@ -258,7 +278,20 @@ impl ImageCache for LruImageCache {
     fn load(&mut self, resource: &Resource, window: &mut Window, cx: &mut App) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
         self.tick += 1;
         let (g, t, now) = (self.gen_, self.tick, std::time::Instant::now());
-        let e = self.items.entry(key(resource)).or_insert_with(|| Entry { item: Slot::new(resource, cx), used_gen: g, used_tick: t, used_at: now, bytes: 0 });
+        let resource_key = key(resource);
+        if self.items.get(&resource_key).is_some_and(|entry| {
+            entry.retry_after.is_some_and(|retry_at| now >= retry_at)
+        }) {
+            self.items.remove(&resource_key);
+        }
+        let e = self.items.entry(resource_key).or_insert_with(|| Entry {
+            item: Slot::new(resource, cx),
+            used_gen: g,
+            used_tick: t,
+            used_at: now,
+            bytes: 0,
+            retry_after: None,
+        });
         e.used_gen = g;
         e.used_tick = t;
         e.used_at = now;
@@ -269,14 +302,17 @@ impl ImageCache for LruImageCache {
                 self.total += e.bytes;
             }
         }
+        if matches!(&r, Some(Err(_))) {
+            e.retry_after.get_or_insert(now + FAILED_IMAGE_RETRY_AFTER);
+        }
         // Scrolling a long page draws new images without navigating, so nothing
         // else would bring the cache back within budget: free what went off screen
         // shortly after (once the scroll has settled into a frame).
-        if self.total > BUDGET_BYTES && !self.trim_pending {
+        if cache_over_limit(self.total, self.items.len()) && !self.trim_pending {
             if let Some(images) = cx.try_global::<Images>().map(|i| i.0.clone()) {
                 self.trim_pending = true;
                 cx.spawn(async move |cx| {
-                    cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+                    cx.background_executor().timer(std::time::Duration::from_millis(1200)).await;
                     let _ = cx.update(|cx| {
                         let freed = images.update(cx, |c, cx| {
                             c.trim_pending = false;
@@ -305,22 +341,22 @@ impl LruImageCache {
     /// Like `trim`, and also frees images of the current page that were scrolled
     /// off screen (not drawn in the newest frame).
     fn trim_off_screen(&mut self, cx: &mut App) -> bool {
-        let Some(newest) = self.items.values().map(|e| e.used_at).max() else { return false };
+        let now = std::time::Instant::now();
         let gen_ = self.gen_;
-        self.trim_where(|e| e.used_gen < gen_ || e.used_at + OFF_SCREEN_AFTER < newest, cx)
+        self.trim_where(|e| e.used_gen < gen_ || e.used_at + OFF_SCREEN_AFTER < now, cx)
     }
 
     /// Frees the images `may_free` allows, least recently shown first, until the
     /// cache is a quarter under budget. Nothing happens while it is within budget.
     fn trim_where(&mut self, may_free: impl Fn(&Entry) -> bool, cx: &mut App) -> bool {
-        if self.total <= BUDGET_BYTES {
+        if !cache_over_limit(self.total, self.items.len()) {
             return false;
         }
         let mut old: Vec<(u64, u64, u64)> = self.items.iter().filter(|(_, e)| may_free(e)).map(|(k, e)| (e.used_gen, e.used_tick, *k)).collect();
         old.sort_unstable();
         let mut freed = false;
         for (_, _, k) in old {
-            if self.total <= BUDGET_BYTES * 3 / 4 {
+            if cache_trimmed(self.total, self.items.len()) {
                 break;
             }
             if let Some(e) = self.items.remove(&k) {
@@ -351,4 +387,23 @@ pub fn on_navigate(cx: &mut App) {
         });
     })
     .detach();
+}
+
+
+#[cfg(test)]
+mod memory_bound_tests {
+    use super::{cache_over_limit, cache_trimmed, BUDGET_BYTES, MAX_CACHE_ENTRIES};
+
+    #[test]
+    fn pending_and_failed_entries_count_toward_the_cache_limit() {
+        assert!(!cache_over_limit(0, MAX_CACHE_ENTRIES));
+        assert!(cache_over_limit(0, MAX_CACHE_ENTRIES + 1));
+    }
+
+    #[test]
+    fn decoded_bytes_and_entry_count_are_both_required_to_be_trimmed() {
+        assert!(cache_over_limit(BUDGET_BYTES + 1, 0));
+        assert!(cache_trimmed(BUDGET_BYTES * 3 / 4, MAX_CACHE_ENTRIES));
+        assert!(!cache_trimmed(BUDGET_BYTES * 3 / 4, MAX_CACHE_ENTRIES + 1));
+    }
 }
