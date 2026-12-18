@@ -125,6 +125,9 @@ pub struct PlaylistPage {
     videos: Load<Vec<PlaylistVideoEntry>>,
     /// Immutable account/locale namespace captured when this remote playlist was fetched.
     cache_namespace: Option<String>,
+    /// Region/language captured for the fetch that produced this playlist snapshot.
+    cache_region: Option<String>,
+    cache_language: Option<String>,
     /// Account identity used for the cache namespace; prevents reusing old-account data.
     cache_account_key: Option<u64>,
     /// Set only after all current playlist models have been committed to remote backing.
@@ -177,6 +180,8 @@ impl PlaylistPage {
                     Ok((p, authed)) => {
                         this.authed = authed;
                         this.cache_account_key = if authed { account_key_at_request } else { None };
+                        this.cache_region = Some(cache_region.clone());
+                        this.cache_language = Some(cache_language.clone());
                         this.title = p.info.title.clone();
                         this.owner = p.info.channel_name.clone().map(|n| (n, p.info.channel_id.clone()));
                         this.count_text = p.info.video_count_text.clone();
@@ -255,6 +260,8 @@ impl PlaylistPage {
             description: None,
             videos: Load::Loading,
             cache_namespace: None,
+            cache_region: None,
+            cache_language: None,
             cache_account_key: None,
             cache_ready: false,
             resident_indices: std::collections::HashSet::new(),
@@ -293,6 +300,15 @@ impl PlaylistPage {
         if self.authed && self.cache_account_key != crate::api::auth::account_cache_key() {
             return None;
         }
+        let settings = store::settings_snapshot();
+        if !playlist_cache_locale_matches(
+            self.cache_region.as_deref()?,
+            self.cache_language.as_deref()?,
+            &settings.region,
+            &settings.language,
+        ) {
+            return None;
+        }
         self.cache_namespace.as_deref()
     }
 
@@ -324,9 +340,10 @@ impl PlaylistPage {
             } else {
                 false
             };
-            if !persisted && can_back {
-                // Once a page cannot guarantee durable backing, stop evicting any of its
-                // entries. Existing cached items are rehydrated below; new entries stay full.
+            if !persisted {
+                // Any context/write failure disables eviction for the entire page. This
+                // also prevents later account/locale changes from making new uncached
+                // entries look backed just because an older page had been persisted.
                 self.cache_ready = false;
             }
             let can_back = persisted;
@@ -971,6 +988,15 @@ fn playlist_virtual_range(total: usize, scroll_top: f32, viewport_height: f32) -
     start..end.max(start + 1)
 }
 
+fn playlist_cache_locale_matches(
+    captured_region: &str,
+    captured_language: &str,
+    current_region: &str,
+    current_language: &str,
+) -> bool {
+    captured_region == current_region && captured_language == current_language
+}
+
 fn playlist_can_evict(source: &Source, has_backing: bool, incognito: bool) -> bool {
     !incognito && (matches!(source, Source::Local(_)) || has_backing)
 }
@@ -1045,6 +1071,13 @@ mod playlist_virtualization_tests {
         assert_eq!(fallback.channel_name, "Channel");
         assert_eq!(fallback.thumbnail, "thumb");
         assert_eq!(fallback.duration_secs, Some(123));
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_remote_cache_is_disabled_when_region_or_language_changes() {
+        assert!(playlist_cache_locale_matches("US", "en", "US", "en"));
+        assert!(!playlist_cache_locale_matches("US", "en", "GB", "en"));
+        assert!(!playlist_cache_locale_matches("US", "en", "US", "uk"));
     }
 
     #[::core::prelude::v1::test]

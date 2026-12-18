@@ -351,3 +351,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Windows run `50196317683`, merge SHA `20c81c461eb02769cba9a2b8326a96a8c0ebefcc` (source head `2783c498cd575136da300d9a5ce458cbc6f9918`), failed in Build at `src/store.rs:1682`; Test was skipped.
 - Exact E0308: `.optional().ok().flatten()?` already unwraps the outer optional result via `?`, yielding the row tuple, but the binding incorrectly declared `Option<(i64, String)>`. Corrected to destructure the tuple directly and use `.optional().ok()??`, matching the established rusqlite/Option error propagation pattern.
 - This E0308 was still present in the newer dedicated-table implementation; it is corrected here before the next Windows validation. No recursion-limit change.
+
+
+## Playlist cache context changes cannot enable unsafe eviction (18.12.2026)
+- The remote cache namespace now validates both the captured account key and the region/language settings still active when a page reads or writes backing data. A settings change while the page is open therefore disables backing access for that page instead of mixing responses from different locales.
+- A failed backing transaction or unavailable cache context permanently marks the current page's backing as not ready. Later switching back to the previous account/locale cannot accidentally make newly appended, never-persisted models eligible for eviction.
+- Added a pure locale-context test for region and language isolation.
