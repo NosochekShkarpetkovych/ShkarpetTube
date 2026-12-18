@@ -111,26 +111,19 @@ impl PlaylistQueueBacking {
 
 /// Compact queue model for playlist entries. Keep all fields used by the queue row,
 /// while dropping the description and other full-model-only payload.
-pub fn playlist_queue_stub(video: &VideoItem) -> VideoItem {
+pub fn playlist_queue_stub(video: VideoItem) -> VideoItem {
+    // Move the card/playback fields into the queue and drop full-model-only payload
+    // immediately, rather than cloning retained fields while the source is alive.
+    let VideoItem {
+        id, title, channel_name, channel_id, channel_avatar, thumbnail, compact_thumbnail,
+        duration_text, duration_secs, views_text, published_text, published_ts, is_live,
+        is_short, is_upcoming, playlist_id, is_members_only, feedback_token,
+        ..
+    } = video;
     VideoItem {
-        id: video.id.clone(),
-        title: video.title.clone(),
-        channel_name: video.channel_name.clone(),
-        channel_id: video.channel_id.clone(),
-        channel_avatar: video.channel_avatar.clone(),
-        thumbnail: video.thumbnail.clone(),
-        compact_thumbnail: video.compact_thumbnail.clone(),
-        duration_text: video.duration_text.clone(),
-        duration_secs: video.duration_secs,
-        views_text: video.views_text.clone(),
-        published_text: video.published_text.clone(),
-        published_ts: video.published_ts,
-        is_live: video.is_live,
-        is_short: video.is_short,
-        is_upcoming: video.is_upcoming,
-        playlist_id: video.playlist_id.clone(),
-        is_members_only: video.is_members_only,
-        feedback_token: video.feedback_token.clone(),
+        id, title, channel_name, channel_id, channel_avatar, thumbnail, compact_thumbnail,
+        duration_text, duration_secs, views_text, published_text, published_ts, is_live,
+        is_short, is_upcoming, playlist_id, is_members_only, feedback_token,
         ..Default::default()
     }
 }
@@ -1052,14 +1045,12 @@ impl Player {
                         if p.queue_serial != serial {
                             return false;
                         }
-                        // Persist each continuation page atomically, then retain only compact
-                        // queue stubs. On failed writes/context changes keep the full page.
-                        let queue_items = match backing_for_page.as_ref() {
-                            Some(backing) if backing.persist_page(&videos) => {
-                                videos.iter().map(playlist_queue_stub).collect()
-                            }
-                            _ => videos,
-                        };
+                        // Persistence is best-effort; the playback queue never retains full
+                        // continuation models, including Incognito and failed-cache paths.
+                        if let Some(backing) = backing_for_page.as_ref() {
+                            let _ = backing.persist_page(&videos);
+                        }
+                        let queue_items = videos.into_iter().map(playlist_queue_stub).collect();
                         if extend_queue(&mut p.queue, p.queue_pos, queue_items, p.queue_shuffle, &mut rand::rng()) > 0 {
                             cx.emit(PlayerEvent::QueueChanged);
                             cx.notify();
@@ -3386,6 +3377,7 @@ mod playlist_queue_backing_tests {
             title: "Title".into(),
             channel_name: "Channel".into(),
             channel_id: Some("UC123".into()),
+            channel_avatar: Some("avatar.png".into()),
             thumbnail: "full-thumb".into(),
             compact_thumbnail: Some("compact-thumb".into()),
             duration_text: Some("1:23".into()),
@@ -3393,22 +3385,31 @@ mod playlist_queue_backing_tests {
             views_text: Some("1K views".into()),
             published_text: Some("yesterday".into()),
             description_snippet: Some("long description".into()),
+            feedback_token: Some("session-feedback".into()),
             is_live: true,
+            is_short: true,
+            is_upcoming: true,
             playlist_id: Some("PL123".into()),
             is_members_only: true,
             ..Default::default()
         };
-        let stub = playlist_queue_stub(&full);
+        let stub = playlist_queue_stub(full.clone());
         assert_eq!(stub.id, full.id);
         assert_eq!(stub.title, full.title);
         assert_eq!(stub.channel_name, full.channel_name);
         assert_eq!(stub.channel_id, full.channel_id);
+        assert_eq!(stub.channel_avatar, full.channel_avatar);
         assert_eq!(stub.thumbnail, full.thumbnail);
         assert_eq!(stub.compact_thumbnail, full.compact_thumbnail);
+        assert_eq!(stub.duration_text, full.duration_text);
         assert_eq!(stub.duration_secs, full.duration_secs);
         assert_eq!(stub.views_text, full.views_text);
+        assert_eq!(stub.published_text, full.published_text);
+        assert_eq!(stub.feedback_token, full.feedback_token);
         assert!(stub.description_snippet.is_none());
         assert!(stub.is_live);
+        assert!(stub.is_short);
+        assert!(stub.is_upcoming);
         assert_eq!(stub.playlist_id, full.playlist_id);
         assert!(stub.is_members_only);
     }

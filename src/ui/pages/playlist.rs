@@ -372,27 +372,6 @@ impl PlaylistPage {
         }
     }
 
-    /// Bulk actions use one backing query and a temporary queue; the page stays window-bounded.
-    fn rehydrate_all(&self) -> Vec<VideoItem> {
-        match &self.source {
-            Source::Local(id) => store::playlist_items(*id),
-            Source::Remote(playlist_id) => {
-                let mut cached = self.remote_cache_namespace()
-                    .map(|namespace| store::playlist_remote_videos_get(namespace, playlist_id))
-                    .unwrap_or_default();
-                self.videos.ready().map(|entries| {
-                    entries.iter().map(|entry| {
-                        let mut video = entry.resident.as_ref().map(|resident| resident.as_ref().clone())
-                            .or_else(|| cached.remove(&entry.id))
-                            .unwrap_or_else(|| entry.fallback_video());
-                        // VideoItem intentionally omits this session-bound token from SQLite.
-                        video.feedback_token = entry.feedback_token.clone();
-                        video
-                    }).collect()
-                }).unwrap_or_default()
-            }
-        }
-    }
 
     fn invalidate_remote_backing(&self, video_ids: &[String]) {
         let (Source::Remote(playlist_id), Some(namespace)) = (&self.source, self.remote_cache_namespace()) else {
@@ -685,8 +664,8 @@ impl PlaylistPage {
 
     fn play(&mut self, shuffle: bool, start_idx: usize, window: &mut Window, cx: &mut Context<Self>) {
         let selected_id = self.videos.ready().and_then(|entries| entries.get(start_idx)).map(|entry| entry.id.clone());
-        // The Player queue retains compact metadata whenever a safe backing source exists.
-        // Only Incognito/cache-failure paths materialize the old full-model queue.
+        // The playback queue always keeps compact card metadata. The selected video is
+        // restored from backing when available or hydrated by stream lookup using its ID.
         let backing = if crate::incognito::active() {
             None
         } else {
@@ -705,11 +684,9 @@ impl PlaylistPage {
                 Source::Remote(_) => None,
             }
         };
-        let mut q = if backing.is_some() {
-            self.videos.ready().map(|entries| entries.iter().map(PlaylistVideoEntry::fallback_video).collect()).unwrap_or_default()
-        } else {
-            self.rehydrate_all()
-        };
+        let mut q = self.videos.ready()
+            .map(|entries| entries.iter().map(PlaylistVideoEntry::fallback_video).collect())
+            .unwrap_or_default();
         if q.is_empty() {
             return;
         }
