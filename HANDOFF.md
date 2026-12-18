@@ -238,3 +238,10 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Added store::playlist_item(playlist_id, video_id) to hydrate one local playlist item directly from SQLite, avoiding full-list deserialization for window reloads.
 - Added account/namespace-scoped per-video remote backing-cache helpers: playlist_remote_video_get/set. Cache keys use length-prefixed namespace/playlist/video identifiers; entries expire after 3 days; Incognito is guarded on both read and write. The caller must provide a stable account namespace for private/account playlists and an explicit public namespace where appropriate.
 - This is storage groundwork only; it does NOT yet bound PlaylistPage RAM. Do not claim the memory issue is fixed until the page uses compact metadata entries plus a bounded Option<VideoItem> resident window and can rehydrate rows when scrolling back. Preserve Incognito's no-persistent-write rule. Next step: integrate the metadata/resident-window model into playlist.rs, then Windows Build/Test.
+
+
+### Windows CI #2 failure and correction (18.12.2026)
+- Run #2 / run ID 50190958042 failed in Windows Build (Test skipped) at src/store.rs:1576.
+- Exact compiler error E0308: assigning the result of `.optional().ok()?` to `String` yielded `Option<String>`; the outer Result conversion had been unwrapped, but the optional row itself had not.
+- Correct fix: use `.optional().ok()??` to propagate both query errors and a missing row from the Option-returning helper. No recursion-limit change.
+- The failing run was on PR merge SHA deba228211e3dccb9bc63f8721746e3150fbdbe2; source head at the time was 4278330b1ad950f57400a5398a860e71b0d20336.

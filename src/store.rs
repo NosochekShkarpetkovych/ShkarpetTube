@@ -1580,7 +1580,7 @@ pub fn playlist_item(id: i64, video_id: &str) -> Option<VideoItem> {
             |row| row.get(0),
         )
         .optional()
-        .ok()?;
+        .ok()??;
     serde_json::from_str(&json).ok()
 }
 
