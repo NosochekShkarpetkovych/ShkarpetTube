@@ -1936,27 +1936,28 @@ impl WatchPage {
             list = list.child(div().h(px(QUEUE_ROW_HEIGHT * range.start as f32)));
         }
         for (i, v) in &visible_queue {
+            let index = *i;
             let mut extra = Vec::new();
-            if *i > 0 {
+            if index > 0 {
                 let plm = pl.clone();
                 extra.push(crate::ui::app::MenuItem::new("arrow-up", translate("Move up"), move |_, cx| {
-                    plm.update(cx, |p, cx| p.move_queue_item(*i, *i - 1, cx));
+                    plm.update(cx, |p, cx| p.move_queue_item(index, index - 1, cx));
                 }));
             }
-            if *i + 1 < queue_len {
+            if index + 1 < queue_len {
                 let plm = pl.clone();
                 extra.push(crate::ui::app::MenuItem::new("arrow-down", translate("Move down"), move |_, cx| {
-                    plm.update(cx, |p, cx| p.move_queue_item(*i, *i + 1, cx));
+                    plm.update(cx, |p, cx| p.move_queue_item(index, index + 1, cx));
                 }));
             }
             // The playing video stays: removing it would leave the queue without a position.
-            if pos != Some(*i) {
+            if pos != Some(index) {
                 let plr = pl.clone();
                 extra.push(crate::ui::app::MenuItem::new("list-x", translate("Remove from queue"), move |_, cx| {
                     plr.update(cx, |p, cx| {
-                        if *i < p.queue.len() {
-                            p.queue.remove(*i);
-                            if let Some(cur) = p.queue_pos.filter(|c| *c > *i) {
+                        if index < p.queue.len() {
+                            p.queue.remove(index);
+                            if let Some(cur) = p.queue_pos.filter(|c| *c > index) {
                                 p.queue_pos = Some(cur - 1);
                             }
                             cx.notify();
@@ -1972,17 +1973,17 @@ impl WatchPage {
                     .items_center()
                     .gap_1()
                     .px_2()
-                    .child(div().w_5().text_xs().text_color(p.text2).text_center().child(if pos == Some(*i) { "▶".to_string() } else { (i + 1).to_string() }))
+                    .child(div().w_5().text_xs().text_color(p.text2).text_center().child(if pos == Some(index) { "▶".to_string() } else { (index + 1).to_string() }))
                     .child(compact_row_with(
                         v,
-                        pos == Some(*i),
+                        pos == Some(index),
                         Some(Arc::new(move |_, cx: &mut App| {
                             let y = page.upgrade().map(|e| e.read(cx).queue_scroll.offset().y);
                             plc.update(cx, |p, cx| {
                                 if let Some(y) = y {
                                     p.save_queue_scroll(y);
                                 }
-                                p.play_queue_index(*i, cx);
+                                p.play_queue_index(index, cx);
                             });
                         })),
                         extra,
@@ -1993,7 +1994,6 @@ impl WatchPage {
         if range.end < queue_len {
             list = list.child(div().h(px(QUEUE_ROW_HEIGHT * (queue_len - range.end) as f32)));
         }
-        let plc2 = pl.clone();
         let plc2 = pl.clone();
         let plc3 = pl.clone();
         let plc4 = pl.clone();

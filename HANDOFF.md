@@ -383,3 +383,6 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Queue item actions and numbering retain the original absolute indices. When Next/Previous, shuffle or queue reordering changes the active position, the scroll handle moves to the active row before calculating the virtual range; saved/restored scroll positions remain unchanged.
 - Added tests for top/middle queue windows, end clamping, empty queues and short queues.
 - Windows run `50201837467` for SHA `7159917f4e5a74c0b59df38cc5659a3b4210fc1c` was still running during this edit; its result is tracked separately from the next combined Windows validation.
+
+
+- Pre-CI source review corrected the virtual queue row callbacks to capture copied absolute indices rather than references into the temporary visible-row vector. Also removed a duplicated `plc2` binding introduced while restructuring the queue panel. These are included in the queue-virtualization commit below.
