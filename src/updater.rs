@@ -326,7 +326,7 @@ fn installer_command(path: &std::path::Path, executable: Option<&std::path::Path
     command.args(["/SP-", "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"]);
     if let Some(dir) = executable.and_then(portable_dir) {
         let mut destination = std::ffi::OsString::from("/DIR=");
-        destination.push(dir);
+        destination.push(&dir);
         command.arg("/PORTABLEUPDATE=1").arg(destination);
     }
     command
@@ -358,10 +358,41 @@ fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::{installer_command, is_newer, newest_release, pick_asset};
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// Unique, automatically cleaned test directory; never writes into the shared
+    /// application test-data directory or leaves fixtures behind.
+    struct TestTempDir(PathBuf);
+
+    impl TestTempDir {
+        fn new() -> Self {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            loop {
+                let path = std::env::temp_dir().join(format!(
+                    "shkarpettube-updater-test-{}-{}",
+                    std::process::id(),
+                    NEXT.fetch_add(1, Ordering::Relaxed)
+                ));
+                match std::fs::create_dir(&path) {
+                    Ok(()) => return Self(path),
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(error) => panic!("could not create updater test directory: {error}"),
+                }
+            }
+        }
+    }
+
+    impl Drop for TestTempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 
     #[test]
     fn portable_update_targets_the_running_copy() {
-        let dir = crate::store::data_dir().join("Папка Stream Tube");
+        let temp = TestTempDir::new();
+        let dir = temp.0.join("portable");
         std::fs::create_dir_all(&dir).unwrap();
         let executable = dir.join("streamtube.exe");
         let setup = std::path::Path::new("update-setup.exe");

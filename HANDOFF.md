@@ -17,7 +17,7 @@
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- Останній перевірений code HEAD: `a36b5ba36e4621e546f12e6554e17f3aced0ea73`.
+- Останній перевірений code HEAD до наступного тестового cleanup fix: `ff1d2e257455c13ab1f1508f933ad8f28e09703d`.
 - HANDOFF-only sync commit: `eed86ad6136cd3a5be10a9ae004e10d79e3d637b`. Він не змінював код.
 - PR #2 `head_sha` є остаточним джерелом актуального HEAD: перевіряй його перед кожною правкою; SHA в цьому файлі — контрольні точки, не заміна live-перевірки.
 - PR #2: відкритий Draft, base `main`; не злитий. `main` не змінювати.
@@ -99,6 +99,8 @@
 
 - 18.12.2026: Ukrainian terminology polish — replaced the Russian calque `Вступає в силу` with `Набуває чинності`; improved startup update-check wording and the >4K scaling explanation. Added three Ukrainian regression assertions. `HANDOFF.md` updated in the same commit.
 
-- 18.12.2026: Localization audit closeout — scanned all 70 Rust modules with multiline-aware literal key extraction; no missing production source keys. Verified every locale catalog has exactly 1,119 identical keys, no empty values, no placeholder mismatches and no stale `Stream Tube` source/value strings. Raw UI labels and tooltip, menu, toast, empty-state, confirm and prompt paths checked. Remaining identical English values are intentional brand/product/format/license labels. Manual UI verification remains pending-user-test. Windows #269 and #270 Build/Test SUCCESS; #271 still running. HANDOFF-only synchronization.
+- 18.12.2026: Localization audit closeout — scanned all 70 Rust modules with multiline-aware literal key extraction; no missing production source keys. Verified every locale catalog has exactly 1,119 identical keys, no empty values, no placeholder mismatches and no stale `Stream Tube` source/value strings. Raw UI labels and tooltip, menu, toast, empty-state, confirm and prompt paths checked. Remaining identical English values are intentional brand/product/format/license labels. Manual UI verification remains pending-user-test. Windows #269, #270, #271, #272 and #273 Build/Test SUCCESS.
 
 - 18.12.2026: Windows installer data-safety fix — replaced `[UninstallDelete] filesandordirs: {app}` with `dirifempty: {app}`. The old rule recursively deleted user-created files/subdirectories, including a portable `Data` profile when `portable.txt` is present. New rule removes the install folder only if empty; installed files remain handled by Inno Setup's normal uninstall log. Package build is still required to verify the script on Windows. HANDOFF updated in the same commit.
+
+- 18.12.2026: Updater test isolation — `portable_update_targets_the_running_copy` now uses a unique temporary directory with RAII cleanup instead of the shared `store::data_dir()` test profile. This prevents fixture residue between tests and keeps the assertion independent of other tests. No runtime updater behavior or dependencies changed. HANDOFF updated in the same commit; validate Windows Build/Test.
