@@ -324,3 +324,6 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Every successful batch write prunes expired/future-dated rows globally under the three-day retention policy using the cached_at index. Reads additionally delete corrupt, expired or ID-mismatched rows for the requested playlist.
 - Existing databases receive the new table/index through the regular CREATE TABLE IF NOT EXISTS schema initialization and database repair schema. The old experimental kv keys are no longer read by this feature.
 - Windows Build/Test is required for this schema/storage migration and the current resident-window implementation.
+
+
+- Final source review caught and removed a stray Serde derive attribute left above the TTL constant during the switch from the old key/value cache struct to the dedicated SQLite table. This correction is included before the current Windows validation.

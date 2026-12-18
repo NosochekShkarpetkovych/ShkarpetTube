@@ -1667,7 +1667,6 @@ pub fn playlist_item(id: i64, video_id: &str) -> Option<VideoItem> {
     serde_json::from_str(&json).ok()
 }
 
-#[derive(Serialize, Deserialize)]
 const PLAYLIST_REMOTE_VIDEO_MAX_AGE_SECS: i64 = 3 * 24 * 60 * 60;
 
 fn playlist_remote_video_is_fresh(cached_at: i64, now: i64) -> bool {
