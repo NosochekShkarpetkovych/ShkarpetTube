@@ -31,6 +31,15 @@ struct LiveChat {
 }
 
 const CHAT_KEEP: usize = 250;
+/// Prevent long Watch sessions from retaining an unbounded Up Next list.
+const RELATED_KEEP: usize = 500;
+
+fn compact_related_item(item: Item) -> Item {
+    match item {
+        Item::Video(video) => Item::Video(crate::player::controller::playlist_queue_stub(video)),
+        other => other,
+    }
+}
 
 /// A comment or reply being written (the Shorts panel uses it too).
 pub(crate) struct CommentDraft {
@@ -656,6 +665,16 @@ impl WatchPage {
                                     .collect();
                             }
                         }
+                        // Related videos are suggestions, not the user's saved playlist.
+                        // Keep a bounded window and retain only the fields used by cards.
+                        w.related = std::mem::take(&mut w.related)
+                            .into_iter()
+                            .take(RELATED_KEEP)
+                            .map(compact_related_item)
+                            .collect();
+                        if w.related.len() >= RELATED_KEEP {
+                            w.related_continuation = None;
+                        }
                         this.info = Load::Ready(w);
                         if has_chat {
                             this.start_chat(cx);
@@ -836,8 +855,9 @@ impl WatchPage {
             let _ = this.update(cx, |this, cx| {
                 this.related_more_loading = false;
                 if let (Ok(p), Some(w)) = (res, this.info.ready_mut()) {
-                    w.related.extend(p.items);
-                    w.related_continuation = p.continuation;
+                    let remaining = RELATED_KEEP.saturating_sub(w.related.len());
+                    w.related.extend(p.items.into_iter().take(remaining).map(compact_related_item));
+                    w.related_continuation = if w.related.len() < RELATED_KEEP { p.continuation } else { None };
                 } else if let Some(w) = this.info.ready_mut() {
                     w.related_continuation = None;
                 }
