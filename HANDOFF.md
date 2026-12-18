@@ -245,3 +245,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Exact compiler error E0308: assigning the result of `.optional().ok()?` to `String` yielded `Option<String>`; the outer Result conversion had been unwrapped, but the optional row itself had not.
 - Correct fix: use `.optional().ok()??` to propagate both query errors and a missing row from the Option-returning helper. No recursion-limit change.
 - The failing run was on PR merge SHA deba228211e3dccb9bc63f8721746e3150fbdbe2; source head at the time was 4278330b1ad950f57400a5398a860e71b0d20336.
+
+
+## Playlist RAM window — bounded resident model integration (18.12.2026)
+- Windows run `50191544412` on SHA `228e111ced9d30265f4a839bf0e8603a3db256e4` completed successfully; Windows Build and Test passed. Packaging steps were skipped.
+- Playlist page conversion started: compact `PlaylistVideoEntry` metadata with optional resident `VideoItem`; local rehydration via `store::playlist_item`, remote via account/public-scoped backing cache. Incognito and authenticated sessions without stable account key do not evict.
+- This source change requires Windows Build/Test and further review of rendering, scroll-back, bulk actions, watched removal, and local playlist ordering. Manual UI testing remains unperformed.

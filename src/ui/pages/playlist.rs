@@ -9,10 +9,9 @@ use crate::ui::widgets::*;
 use crate::ui::*;
 use gpui_kit::component::scroll::ScrollbarHandle;
 
-enum Source {
-    Remote(String),
-    Local(i64),
-}
+enum Source { Remote(String), Local(i64) }
+struct PlaylistVideoEntry { id:String, title:String, channel_name:String, duration_secs:Option<u64>, thumbnail:String, resident:Option<VideoItem> }
+impl PlaylistVideoEntry { fn new(video:VideoItem)->Self { Self { id:video.id.clone(), title:video.title.clone(), channel_name:video.channel_name.clone(), duration_secs:video.duration_secs, thumbnail:video.thumbnail.clone(), resident:Some(video) } } }
 
 pub struct PlaylistPage {
     source: Source,
@@ -20,7 +19,7 @@ pub struct PlaylistPage {
     owner: Option<(String, Option<String>)>,
     count_text: Option<String>,
     description: Option<String>,
-    videos: Load<Vec<VideoItem>>,
+    videos: Load<Vec<PlaylistVideoEntry>>,
     continuation: Option<String>,
     /// Continuation tokens already requested, preventing loops across lazy-loaded pages.
     seen_continuations: std::collections::HashSet<String>,
@@ -64,7 +63,8 @@ impl PlaylistPage {
                         this.owner = p.info.channel_name.clone().map(|n| (n, p.info.channel_id.clone()));
                         this.count_text = p.info.video_count_text.clone();
                         this.description = p.description.clone();
-                        this.videos = Load::Ready(p.videos);
+                        let namespace=this.remote_cache_namespace();
+                        this.videos=Load::Ready(p.videos.into_iter().map(|video|{if let Some(ns)=namespace.as_deref(){store::playlist_remote_video_set(ns,&id,&video);} PlaylistVideoEntry::new(video)}).collect());
                         this.continuation = p.continuation.filter(|token| !token.is_empty());
                         this.seen_continuations.clear();
                         this.pages_loaded = 0;
@@ -139,13 +139,18 @@ impl PlaylistPage {
             let pl = store::playlists().into_iter().find(|p| p.id == id);
             self.title = pl.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| "Playlist".into());
             self.protected = pl.as_ref().map(|p| p.protected).unwrap_or(false);
-            let items = store::playlist_items(id);
+            let items = store::playlist_items(id).into_iter().map(PlaylistVideoEntry::new).collect::<Vec<_>>();
             self.count_text = Some(tf!("{0} videos", items.len()));
             self.owner = Some(("You".into(), None));
             self.videos = Load::Ready(items);
         }
     }
 
+    fn remote_cache_namespace(&self)->Option<String>{if crate::incognito::active(){return None;} match &self.source{Source::Local(_)=>None,Source::Remote(_) if self.authed=>crate::api::auth::account_cache_key().map(|k|format!("account:{k}")),Source::Remote(_)=>Some("public".into())}}
+    fn append_videos(&mut self,videos:Vec<VideoItem>){let ns=self.remote_cache_namespace();let pid=match &self.source{Source::Remote(id)=>Some(id.clone()),_=>None};if let Some(items)=self.videos.ready_mut(){let mut ids:std::collections::HashSet<String>=items.iter().map(|v|v.id.clone()).collect();for video in videos{if !ids.insert(video.id.clone()){continue;}if let(Some(ns),Some(pid))=(ns.as_deref(),pid.as_deref()){store::playlist_remote_video_set(ns,pid,&video);}items.push(PlaylistVideoEntry::new(video));}}}
+    fn load_entry(entry:&mut PlaylistVideoEntry,source:&Source,ns:Option<&str>){if entry.resident.is_some(){return;}entry.resident=match source{Source::Local(id)=>store::playlist_item(*id,&entry.id),Source::Remote(id)=>ns.and_then(|n|store::playlist_remote_video_get(n,id,&entry.id))};}
+    fn rehydrate_all(&mut self)->Vec<VideoItem>{let source=match &self.source{Source::Remote(id)=>Source::Remote(id.clone()),Source::Local(id)=>Source::Local(*id)};let ns=self.remote_cache_namespace();self.videos.ready_mut().map(|v|{v.iter_mut().filter_map(|e|{Self::load_entry(e,&source,ns.as_deref());e.resident.clone()}).collect()}).unwrap_or_default()}
+    fn maintain_resident_window(&mut self,visible:&[usize]){let source=match &self.source{Source::Remote(id)=>Source::Remote(id.clone()),Source::Local(id)=>Source::Local(*id)};let ns=self.remote_cache_namespace();let can_evict=matches!(&source,Source::Local(_))||ns.is_some();if let Some(entries)=self.videos.ready_mut(){if !can_evict{return;}for(i,e)in entries.iter_mut().enumerate(){if visible.contains(&i){Self::load_entry(e,&source,ns.as_deref());}else{e.resident=None;}}}}
     /// Take ownership of the next continuation token, rejecting loops and page-limit overflow.
     fn take_continuation(&mut self) -> Option<String> {
         if self.pages_loaded >= innertube::MAX_PLAYLIST_PAGES {
@@ -198,9 +203,7 @@ impl PlaylistPage {
                 }
                 match res {
                     Ok((videos, next)) => {
-                        if let Some(items) = this.videos.ready_mut() {
-                            innertube::append_unique_videos(items, videos);
-                        }
+                        this.append_videos(videos);
                         this.advance_continuation(next);
                         this.load_failed = false;
                     }
@@ -252,9 +255,7 @@ impl PlaylistPage {
                     return;
                 }
                 this.loading_more = false;
-                if let Some(v) = this.videos.ready_mut() {
-                    innertube::append_unique_videos(v, more);
-                }
+                this.append_videos(more);
                 cx.notify();
                 let watched: Vec<String> = this.videos.ready().map(|v| v.iter().filter(|v| is_watched(&v.id, cx)).map(|v| v.id.clone()).collect()).unwrap_or_default();
                 if watched.is_empty() {
@@ -354,7 +355,7 @@ impl PlaylistPage {
     }
 
     fn play(&mut self, shuffle: bool, start_idx: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut q) = self.videos.ready().cloned() else { return };
+        let mut q = self.rehydrate_all();
         if q.is_empty() {
             return;
         }
@@ -390,8 +391,8 @@ impl Render for PlaylistPage {
         if has_more && !self.loading_more && !self.load_failed && near_bottom(&self.scroll, 900.0) {
             cx.defer_in_entity(|this, cx| this.start_loading_remaining(cx));
         }
-        let videos = self.videos.ready().map(|v| v.as_slice()).unwrap_or(&[]);
-        let thumb = videos.first().map(|v| v.thumbnail.clone());
+        let count_entries=self.videos.ready().map(|v|v.len()).unwrap_or(0);
+        let thumb=self.videos.ready().and_then(|v|v.first()).map(|v|v.thumbnail.clone());
         let radius = rems(0.75 * thumbnail_corner_scale());
         let local_id = if let Source::Local(id) = self.source { Some(id) } else { None };
         let remote_info = self.info.clone();
@@ -448,8 +449,8 @@ impl Render for PlaylistPage {
                 )
             })
             .child({
-                let total: u64 = videos.iter().filter_map(|v| v.duration_secs).sum();
-                let count = self.count_text.clone().unwrap_or_else(|| tf!("{0} videos", videos.len()));
+                let total:u64=self.videos.ready().map(|v|v.iter().filter_map(|e|e.duration_secs).sum()).unwrap_or(0);
+                let count=self.count_text.clone().unwrap_or_else(||tf!("{0} videos",count_entries));
                 let dur = if total >= 3600 { tf!("{0} h {1} min", total / 3600, (total % 3600) / 60) } else if total > 0 { tf!("{0} min", total / 60) } else { String::new() };
                 selectable_text("pl-meta", if dur.is_empty() { count } else { format!("{count}, {dur}") }).text_xs().text_color(p.text2)
             })
@@ -458,7 +459,7 @@ impl Render for PlaylistPage {
                     .flex()
                     .gap_2()
                     .child(icon_button("pl-dl", "download", cx).bg(p.chip).on_click(cx.listener(|this, _, _, cx| {
-                        let vids = this.videos.ready().cloned().unwrap_or_default();
+                        let vids = this.rehydrate_all();
                         crate::downloads::start_many(vids, cx);
                     })))
                     .child(icon_button("pl-share", "share-2", cx).bg(p.chip).on_click(cx.listener(|this, _, _, cx| {
@@ -549,12 +550,14 @@ impl Render for PlaylistPage {
                 let in_watch_later = self.is_watch_later();
                 let scroll_top: f32 = (-self.scroll.offset().y).into();
                 let viewport_height: f32 = self.scroll.viewport_bounds().size.height.into();
-                let range = playlist_virtual_range(shown.len(), scroll_top, viewport_height);
+                let range=playlist_virtual_range(shown.len(),scroll_top,viewport_height);
+                let visible_indices:Vec<usize>=shown.iter().copied().skip(range.start).take(range.end-range.start).collect();
+                self.maintain_resident_window(&visible_indices);
                 if range.start > 0 {
                     col = col.child(div().h(px(PLAYLIST_ROW_HEIGHT * range.start as f32)));
                 }
                 for i in shown.iter().copied().take(range.end).skip(range.start) {
-                    let v = &videos[i];
+                    let Some(v)=self.videos.ready().and_then(|v|v.get(i)).and_then(|e|e.resident.as_ref()) else {continue};
                     let extra = if editable {
                         let (page, rid) = (cx.entity().downgrade(), v.id.clone());
                         let label = if in_watch_later { "Remove from Watch later" } else { "Remove from playlist" };
