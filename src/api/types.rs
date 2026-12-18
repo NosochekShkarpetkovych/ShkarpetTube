@@ -166,6 +166,50 @@ impl Item {
     }
 }
 
+/// Metadata-first representation of a Home row. Channel and playlist cards are
+/// already lightweight; video cards keep only their visible fields while the
+/// corresponding full VideoItem is backed by SQLite.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub enum HomeFeedEntry {
+    Video(FeedVideoMetadata),
+    Channel(ChannelItem),
+    Playlist(PlaylistItem),
+}
+
+impl HomeFeedEntry {
+    pub fn from_item(item: Item) -> Self {
+        match item {
+            Item::Video(video) => Self::Video(FeedVideoMetadata::from_video(&video)),
+            Item::Channel(channel) => Self::Channel(channel),
+            Item::Playlist(playlist) => Self::Playlist(playlist),
+        }
+    }
+
+    pub fn video_metadata(&self) -> Option<&FeedVideoMetadata> {
+        match self {
+            Self::Video(video) => Some(video),
+            _ => None,
+        }
+    }
+
+    /// Rebuild a card Item from compact metadata and, when present, its full
+    /// SQLite-backed model. Session feedback tokens always come from live metadata.
+    pub fn into_item(self, full_video: Option<VideoItem>) -> Item {
+        match self {
+            Self::Video(metadata) => {
+                let session_token = metadata.feedback_token.clone();
+                let mut video = full_video.unwrap_or_else(|| metadata.into_video());
+                if session_token.is_some() {
+                    video.feedback_token = session_token;
+                }
+                Item::Video(video)
+            }
+            Self::Channel(channel) => Item::Channel(channel),
+            Self::Playlist(playlist) => Item::Playlist(playlist),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Page {
     pub items: Vec<Item>,
@@ -479,5 +523,66 @@ mod feed_video_metadata_tests {
         assert_eq!(restored.title, video.title);
         assert_eq!(restored.description_snippet, None);
         assert_eq!(restored.feedback_token.as_deref(), Some("session token"));
+    }
+}
+
+
+#[cfg(test)]
+mod home_feed_entry_tests {
+    use super::{ChannelItem, HomeFeedEntry, Item, PlaylistItem, VideoItem};
+
+    #[test]
+    fn video_entry_omits_heavy_and_session_only_fields_but_restores_live_token() {
+        let video = VideoItem {
+            id: "home-video".into(),
+            title: "Home title".into(),
+            description_snippet: Some("long description".into()),
+            feedback_token: Some("live-session-token".into()),
+            ..Default::default()
+        };
+        let entry = HomeFeedEntry::from_item(Item::Video(video));
+        let json = serde_json::to_string(&entry).unwrap();
+        assert!(!json.contains("long description"));
+        assert!(!json.contains("live-session-token"));
+
+        let restored_entry: HomeFeedEntry = serde_json::from_str(&json).unwrap();
+        let full = VideoItem {
+            id: "home-video".into(),
+            description_snippet: Some("backed description".into()),
+            ..Default::default()
+        };
+        let Item::Video(restored) = restored_entry.into_item(Some(full)) else {
+            panic!("video entry changed card type");
+        };
+        assert_eq!(restored.description_snippet.as_deref(), Some("backed description"));
+        assert_eq!(restored.feedback_token, None);
+
+        let live_entry = HomeFeedEntry::from_item(Item::Video(VideoItem {
+            id: "home-video".into(),
+            feedback_token: Some("live-session-token".into()),
+            ..Default::default()
+        }));
+        let Item::Video(live) = live_entry.into_item(Some(VideoItem { id: "home-video".into(), ..Default::default() })) else {
+            panic!("video entry changed card type");
+        };
+        assert_eq!(live.feedback_token.as_deref(), Some("live-session-token"));
+    }
+
+    #[test]
+    fn channel_and_playlist_entries_keep_their_card_types() {
+        let channel = HomeFeedEntry::from_item(Item::Channel(ChannelItem {
+            id: "UC123".into(),
+            name: "Channel".into(),
+            ..Default::default()
+        }));
+        assert!(matches!(channel.clone().into_item(None), Item::Channel(_)));
+        let playlist = HomeFeedEntry::from_item(Item::Playlist(PlaylistItem {
+            id: "PL123".into(),
+            title: "Playlist".into(),
+            ..Default::default()
+        }));
+        assert!(matches!(playlist.clone().into_item(None), Item::Playlist(_)));
+        let restored: HomeFeedEntry = serde_json::from_str(&serde_json::to_string(&playlist).unwrap()).unwrap();
+        assert_eq!(restored, playlist);
     }
 }
