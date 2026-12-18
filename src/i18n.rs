@@ -338,6 +338,15 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Build"), "Збірка");
         assert_eq!(AppLanguage::Ukrainian.translate("Quick Comments"), "Швидкі коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Playlist memory"), "Пам’ять плейлистів");
+        assert_eq!(AppLanguage::Ukrainian.translate("Move to the next Short when one ends"), "Переходити до наступного відео Shorts після завершення поточного.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Include Shorts in feed"), "Показувати Shorts у стрічці");
+        assert_eq!(AppLanguage::Ukrainian.translate("Create new playlist"), "Створити новий плейлист");
+        assert_eq!(AppLanguage::Ukrainian.translate("Chat…"), "Чат…");
+        assert_eq!(AppLanguage::Ukrainian.translate("Podcasts"), "Подкасти");
+        assert_eq!(AppLanguage::Ukrainian.translate("Signed in as {0}"), "Ви ввійшли як {0}");
+        assert_eq!(AppLanguage::Ukrainian.translate("ShkarpetTube restarts by itself when it's done."), "Після завершення ShkarpetTube перезапуститься автоматично.");
+        assert_eq!(AppLanguage::Ukrainian.translate("A at {0}. Mark B to repeat."), "Початок A: {0}. Позначте B, щоб повторювати фрагмент.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Comments: {0}"), "Коментарі: {0}");
     }
 
 }

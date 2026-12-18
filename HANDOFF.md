@@ -481,3 +481,13 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Channel cache schema is bumped to v3 to keep the new destination-display text and enriched About data. Tab-cache hits no longer replace the initial channel header with a less-complete tab snapshot.
 - Adds a Settings > Features catalog with direct navigation to existing setting sections, plus a Build identifier in About (short commit, branch/tag and Actions run). Build metadata is sourced from GitHub Actions variables and falls back to local git metadata for local builds; values are sanitized before Cargo directives.
 - Manual UI testing has not been performed. New Windows Build/Test required for this batch.
+
+
+## Full Ukrainian UI terminology and missing-key audit (18.12.2026)
+- Baseline before this patch: `bdcf5e8a94609aa077142f0c54835390a64fd254`; PR #2 remains draft/unmerged and `main` remains unchanged.
+- Audited the main application UI sources for translation calls (`t()`, `tf!`, and labels/descriptions passed to common UI helpers such as `row` and `pill`). This exposed 78 user-facing English messages that were used by current source but absent from every locale catalog, despite all catalogs having matching key counts.
+- Added those 78 missing source keys to all 15 locale catalogs. Ukrainian contains contextual translations; other locales receive the unchanged English source as a fallback until translated. All 15 catalogues now contain exactly 1,112 keys.
+- Reworked 66 existing Ukrainian translations/terminology entries in the same pass: Shorts is kept as the product feature name (not translated as “короткі”), feed becomes “стрічка”, playlists use “плейлист”, chat is “чат”, podcasts are “подкасти”, and brand references use ShkarpetTube. Also corrected broken apostrophe spacing, awkward literal wording, login/subscription wording, FFmpeg/yt-dlp descriptions and several error messages.
+- Added Ukrainian strings for Quick Comments, A–B repeat controls, new player/settings controls, StopRU filters, tab behavior and tray behavior. Expanded `i18n.rs` regression assertions for Shorts/feed, playlists, chat, podcasts, sign-in, Quick Comments formatting and A–B repeat.
+- Validation performed before commit: all 15 catalogues have 1,112 keys, identical key sets and placeholder-index sequences matching each English source key. No broken spaces after apostrophes or hyphens remain in Ukrainian values. The only remaining match for “коротк” is the valid phrase “протягом короткого часу”.
+- Manual UI testing has not been performed. This localization batch requires its own Windows Build/Test CI validation.
