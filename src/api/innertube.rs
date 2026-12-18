@@ -530,6 +530,7 @@ fn parse_channel_renderer(r: &Value) -> Option<ChannelItem> {
         subscribers_text: subs,
         video_count_text: if a.as_deref().map(|x| x.starts_with('@')).unwrap_or(false) { None } else { b },
         description: opt_text(r.get("descriptionSnippet")),
+        ..Default::default()
     })
 }
 

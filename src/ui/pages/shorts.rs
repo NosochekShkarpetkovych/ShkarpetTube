@@ -1314,6 +1314,7 @@ impl Render for ShortsPage {
                         subscribers_text: None,
                         video_count_text: None,
                         description: None,
+                        ..Default::default()
                     })
                 });
             let subs_text = ch.as_ref().and_then(|c| c.subscribers_text.clone()).filter(|s| !s.is_empty() && !store::settings_snapshot().hide_subscriber_counts);

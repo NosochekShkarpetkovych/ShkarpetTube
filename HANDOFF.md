@@ -17,7 +17,7 @@
 ## Поточний стан репозиторію
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- HEAD перед поточним combined patch: `cdbc8a6c67051be455a7cecb254928a6370299d1` (PR #2, draft).
+- HEAD перед current CI fix: `4342cfe5eb52560eef7a41d867311b0a0ed20757` (PR #2, draft).
 - Попередній top-bar патч `cdbc8a6c67051be455a7cecb254928a6370299d1` перевірявся Windows run `50207036245` (#244): Build FAILURE, Test SKIPPED. Точна причина E0061: `src/ui/app.rs:3769` викликав `crate::ui::logo(px(28.), cx)`, хоча функція `logo` приймає лише один аргумент. Виправлення `logo(px(28.))` входить у цей combined patch.
 - Базовий HEAD `63e60b8ec4f1cdb870962453c683077f9c738fa0` мав Windows run `50203992297`: Build SUCCESS, Test SUCCESS; Package/Upload artifact skipped.
 - `src/main.rs`: `recursion_limit = "1024"`; не змінювати без конкретного доказу macro-expansion потреби.
@@ -457,3 +457,10 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Individual video views continue to flow through `VideoItem.views_text` into the shared card metadata line and remain subject to the user's `hide_view_counts` setting. Added a localized lockup regression test to ensure the video count is retained.
 - Added parser/cache compatibility tests and Ukrainian localization regression tests. Corrected 39 existing Ukrainian strings where terminology was misleading (including `Hide Shorts` → `Приховати Shorts`), and added four Channel About labels to all 15 locale catalogs.
 - The combined patch includes the previous top-bar compile fix. Windows Build/Test for the resulting commit are required; manual UI verification remains pending.
+
+
+## Windows Build diagnosis — ChannelItem initializers after metadata extension (18.12.2026)
+- Windows run `50208961846` (#245) for SHA `4342cfe5eb52560eef7a41d867311b0a0ed20757` failed in Build; Test was skipped.
+- Exact compiler diagnostics: E0063 at `src/ui/pages/shorts.rs:1309` and `src/api/innertube.rs:525`: two explicit `ChannelItem` literals did not provide the five newly-added metadata fields (`description_links`, `external_links`, `view_count_text`, `country_text`, `joined_text`).
+- Corrective change: append `..Default::default()` to the Shorts fallback ChannelItem and the search-result `parse_channel_renderer` initializer. This preserves their existing explicitly parsed values while defaulting the new optional metadata. No recursion-limit change.
+- These two fixes are committed together with this HANDOFF; rerun Windows Build/Test for the new HEAD. Package/artifact steps remain separate, and manual UI testing has not been performed.
