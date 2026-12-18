@@ -270,3 +270,7 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Removed remote videos now have their per-video backing entries deleted. Corrupt, future-dated and expired cache records are cleaned up on read.
 - Virtual window caps overscan at 50 full models on tall screens while retaining every actually visible row. Tests cover tall viewport bounds, fallback models, queue identity mapping and length-prefixed cache-key collisions.
 - Integrated changes require a fresh Windows Build/Test run before validation. Manual UI testing remains unperformed.
+
+
+- Incognito transition hardening: when a page enters Incognito (or loses a stable cache namespace), resident-window maintenance restores missing rows from compact metadata and switches to the all-models-resident behavior. It does not read or write the persistent remote backing cache in that mode.
+- Extracted the remote cache age predicate and added tests for fresh, exact-boundary, expired and future-dated entries.

@@ -1590,6 +1590,12 @@ struct CachedPlaylistVideo {
     video: VideoItem,
 }
 
+const PLAYLIST_REMOTE_VIDEO_MAX_AGE_SECS: i64 = 3 * 24 * 60 * 60;
+
+fn playlist_remote_video_is_fresh(cached_at: i64, now: i64) -> bool {
+    cached_at <= now && now.saturating_sub(cached_at) <= PLAYLIST_REMOTE_VIDEO_MAX_AGE_SECS
+}
+
 /// Reads a remote playlist item from its account-scoped backing cache.
 /// Callers must bypass this cache in Incognito; the guard here is a second barrier.
 pub fn playlist_remote_video_get(namespace: &str, playlist_id: &str, video_id: &str) -> Option<VideoItem> {
@@ -1606,8 +1612,7 @@ pub fn playlist_remote_video_get(namespace: &str, playlist_id: &str, video_id: &
         }
     };
     let now = chrono::Utc::now().timestamp();
-    let age = now.saturating_sub(cached.cached_at);
-    if cached.cached_at > now || age > 3 * 24 * 60 * 60 {
+    if !playlist_remote_video_is_fresh(cached.cached_at, now) {
         let _ = db().lock().execute("DELETE FROM kv WHERE key=?1", params![key]);
         return None;
     }
@@ -2050,5 +2055,23 @@ mod playlist_remote_cache_key_tests {
     fn length_prefixed_cache_keys_do_not_collide_on_delimiters() {
         assert_ne!(playlist_remote_video_key("a:b", "c", "d"), playlist_remote_video_key("a", "b:c", "d"));
         assert_ne!(playlist_remote_video_key("namespace", "playlist", "video"), playlist_remote_video_key("namespace", "play", "list:video"));
+    }
+}
+
+
+#[cfg(test)]
+mod playlist_remote_cache_freshness_tests {
+    use super::playlist_remote_video_is_fresh;
+
+    #[test]
+    fn accepts_recent_and_boundary_entries() {
+        assert!(playlist_remote_video_is_fresh(950, 1_000));
+        assert!(playlist_remote_video_is_fresh(1_000 - 3 * 24 * 60 * 60, 1_000));
+    }
+
+    #[test]
+    fn rejects_expired_and_future_entries() {
+        assert!(!playlist_remote_video_is_fresh(1_000 - 3 * 24 * 60 * 60 - 1, 1_000));
+        assert!(!playlist_remote_video_is_fresh(1_001, 1_000));
     }
 }

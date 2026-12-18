@@ -278,6 +278,12 @@ impl PlaylistPage {
         let keep: std::collections::HashSet<usize> = visible.iter().copied().collect();
         if let Some(entries) = self.videos.ready_mut() {
             if !can_evict {
+                // Incognito and unidentified account sessions preserve the historical
+                // all-models-resident behavior. Restore any entries evicted earlier
+                // before the session entered this mode; do not touch persistent cache.
+                for entry in entries {
+                    Self::load_entry(entry, &source, None);
+                }
                 return;
             }
             for (index, entry) in entries.iter_mut().enumerate() {
