@@ -40,7 +40,7 @@ jobs:
         id: pkg
         run: |
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          name="StreamTube-${version}-linux-x86_64"
+          name="ShkarpetTube-${version}-linux-x86_64"
           mkdir -p "dist/$name"
           cp target/release/streamtube "dist/$name/"
           strip "dist/$name/streamtube"
@@ -199,7 +199,7 @@ jobs:
           # plays video on any distribution without installing anything
           sudo apt-get install -y --no-install-recommends file desktop-file-utils appstream
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          out="dist/StreamTube-${version}-x86_64.AppImage"
+          out="dist/ShkarpetTube-${version}-x86_64.AppImage"
           wget -q -O linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           chmod +x linuxdeploy
 

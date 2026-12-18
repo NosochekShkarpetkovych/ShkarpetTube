@@ -1,4 +1,4 @@
-# Contributing to Stream Tube
+# Contributing to ShkarpetTube
 
 Thanks for wanting to help. Bug fixes, small improvements and translations are
 always welcome. For anything bigger, please open an issue first so we can agree
@@ -14,6 +14,13 @@ manager on Linux), then:
 cargo build --release
 cargo test --release
 ```
+
+## Working with upstream
+
+This is a fork with its own branding and release channel. Do not merge upstream
+release binaries or point the in-app updater at the parent repository.
+For source-only synchronization, follow [docs/UPSTREAM_SYNC.md](docs/UPSTREAM_SYNC.md).
+Keep the fork's HANDOFF.md in every source/configuration commit.
 
 ## Making a change
 

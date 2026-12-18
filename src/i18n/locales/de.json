@@ -787,7 +787,6 @@
   "Get FFmpeg ({0})": "FFmpeg installieren ({0})",
   "Downloading “{0}”": "Download “{0}” wird ausgeführt",
   "{0}{1}%, {2}, {3} left": "{0}{1} %, {2}, noch {3}",
-  "Playing in {0}. Keep Stream Tube open while it plays": "Spielt in {0}. Halte Stream Tube geöffnet während es spielt",
   "Couldn't open a video player: {0}": "Ein Videoplayer konnte nicht geöffnet werden: {0}",
   "Could not delete: {0}": "Konnte nicht gelöscht werden: {0}",
   "FFmpeg download failed: {0}": "FFmpeg-Download fehlgeschlagen: {0}",
@@ -1111,5 +1110,6 @@
   "Mark A ({0})": "Mark A ({0})",
   "Mark B ({0})": "Mark B ({0})",
   "ShkarpetTube {0} is the latest version": "ShkarpetTube {0} ist die neueste Version",
-  "No published releases for ShkarpetTube yet": "No published releases for ShkarpetTube yet"
+  "No published releases for ShkarpetTube yet": "No published releases for ShkarpetTube yet",
+  "Playing in {0}. Keep ShkarpetTube open while it plays": "Spielt in {0}. Halte ShkarpetTube geöffnet während es spielt"
 }

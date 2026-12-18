@@ -349,6 +349,7 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("ShkarpetTube restarts by itself when it's done."), "Після завершення ShkarpetTube перезапуститься автоматично.");
         assert_eq!(AppLanguage::Ukrainian.translate("A at {0}. Mark B to repeat."), "Початок A: {0}. Позначте B, щоб повторювати фрагмент.");
         assert_eq!(AppLanguage::Ukrainian.translate("Comments: {0}"), "Коментарі: {0}");
+        assert_eq!(AppLanguage::Ukrainian.translate("Playing in {0}. Keep ShkarpetTube open while it plays"), "Відтворюється у {0}. Не закривайте ShkarpetTube, поки триває відтворення.");
     }
 
 }
