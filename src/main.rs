@@ -2,6 +2,7 @@
 #![recursion_limit = "1024"]
 mod api;
 mod comment_owner;
+mod download_memory;
 mod assets;
 mod display;
 mod downloads;
