@@ -2041,7 +2041,7 @@ mod tests {
 
     #[test]
     fn comment_controls_use_the_commands_youtube_returns() {
-        let response = json!({
+        let mut response = json!({
             "onResponseReceivedEndpoints": [{
                 "reloadContinuationItemsCommand": { "continuationItems": [
                     { "commentsHeaderRenderer": { "createRenderer": { "commentSimpleboxRenderer": {
@@ -2055,7 +2055,6 @@ mod tests {
             "frameworkUpdates": { "entityBatchUpdate": { "mutations": [
                 { "entityKey": "comment", "payload": { "commentEntityPayload": {
                     "properties": { "commentId": "id", "content": { "content": "hello" } },
-                    "author": { "displayName": "My channel", "channelId": "UC-owner-channel" },
                     "toolbar": { "likeCountNotliked": "1", "likeCountLiked": "2" }
                 } } },
                 { "entityKey": "state", "payload": { "engagementToolbarStateEntityPayload": { "likeState": "TOOLBAR_LIKE_STATE_LIKED" } } },
@@ -2070,6 +2069,10 @@ mod tests {
                 } } }
             ] } }
         });
+        // Keep this deeply nested command fixture at its previously green macro depth.
+        // Add the author payload afterwards via runtime JSON parsing.
+        response["frameworkUpdates"]["entityBatchUpdate"]["mutations"][0]["payload"]["commentEntityPayload"]["author"] =
+            serde_json::from_str(r#"{"displayName":"My channel","channelId":"UC-owner-channel"}"#).unwrap();
         let page = parse_comments(&response);
         assert_eq!(page.create_params.as_deref(), Some("new-comment"));
         let comment = &page.comments[0];

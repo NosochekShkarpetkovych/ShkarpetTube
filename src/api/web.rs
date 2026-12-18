@@ -1230,18 +1230,18 @@ mod comment_owner_identity_tests {
 
     #[test]
     fn account_menu_exposes_channel_handle_and_channel_id() {
-        let header = json!({
-            "accountName": { "runs": [{ "text": "Google account" }] },
-            "channelHandle": { "runs": [{ "text": "@my-channel" }] },
-            "channelId": "UC-owner-channel"
-        });
+        let header: Value = serde_json::from_str(
+            r#"{"accountName":{"runs":[{"text":"Google account"}]},"channelHandle":{"runs":[{"text":"@my-channel"}]},"channelId":"UC-owner-channel"}"#,
+        ).unwrap();
         assert_eq!(account_header_channel_handle(&header).as_deref(), Some("@my-channel"));
         assert_eq!(account_header_channel_id(&header).as_deref(), Some("UC-owner-channel"));
     }
 
     #[test]
     fn account_menu_can_use_browse_id_when_direct_channel_id_is_missing() {
-        let header = json!({ "link": { "navigationEndpoint": { "browseEndpoint": { "browseId": "UC-owner-channel" } } } });
+        let header: Value = serde_json::from_str(
+            r#"{"link":{"navigationEndpoint":{"browseEndpoint":{"browseId":"UC-owner-channel"}}}}"#,
+        ).unwrap();
         assert_eq!(account_header_channel_id(&header).as_deref(), Some("UC-owner-channel"));
     }
 }
