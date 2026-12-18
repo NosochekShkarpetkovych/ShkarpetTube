@@ -17,7 +17,9 @@
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- Перевірений HEAD: `7bcd88b83f20bc234a757f42d58814f35df48fd3`
+- Останній перевірений code HEAD перед синхронізацією HANDOFF: `7bcd88b83f20bc234a757f42d58814f35df48fd3`.
+- HANDOFF-only sync commit: `eed86ad6136cd3a5be10a9ae004e10d79e3d637b`. Він не змінював код.
+- PR #2 `head_sha` є остаточним джерелом актуального HEAD: перевіряй його перед кожною правкою; SHA в цьому файлі — контрольні точки, не заміна live-перевірки.
 - PR #2: відкритий Draft, base `main`; не злитий. `main` не змінювати.
 - Windows workflow #251, run `50300171424`: Build SUCCESS, Test SUCCESS. Package та Upload Artifact SKIPPED.
 - Linux workflow #149, run `50300170958`: Build SUCCESS; Package, .deb/.rpm, AppImage, install check та Upload Artifact SUCCESS. Це лише зафіксований автоматичний результат; Linux workflow не редагувати.
@@ -48,4 +50,4 @@
 6. Перед кожним майбутнім upstream sync повторити ancestry/merge-base check; не переносити upstream release binaries.
 
 ## Останній запис
-- 18.12.2026: HANDOFF скорочено й звірено з PR #2 та його фактичним HEAD `7bcd88b83f20bc234a757f42d58814f35df48fd3`. Windows #251 Build/Test успішні; Linux #149 Build і package/artifact кроки успішні. Windows package/artifact залишаються неперевіреними. Наступний етап — аудит Windows packaging, потім provenance review. Код проєкту цим комітом не змінювався.
+- 18.12.2026: HANDOFF скорочено й звірено з PR #2; останній перевірений source HEAD перед doc-only sync — `7bcd88b83f20bc234a757f42d58814f35df48fd3`. Документаційний sync commit — `eed86ad6136cd3a5be10a9ae004e10d79e3d637b`; код не змінювався. Windows #251 Build/Test успішні; Linux #149 Build і package/artifact кроки успішні. Windows package/artifact залишаються неперевіреними. Перед наступною зміною повторно зчитати PR head_sha та CI.
