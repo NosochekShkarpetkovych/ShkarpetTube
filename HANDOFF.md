@@ -17,14 +17,14 @@
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- Останній перевірений code HEAD перед поточним пакетом локалізації: `36792b1bcc2bba8a8b8315ad8fda06c50e6f69da`.
+- Останній перевірений code HEAD перед поточним пакетом локалізації: `8bc3aa6a90ff544197f0101b7f3a258bf63e98ce`.
 - HANDOFF-only sync commit: `eed86ad6136cd3a5be10a9ae004e10d79e3d637b`. Він не змінював код.
 - PR #2 `head_sha` є остаточним джерелом актуального HEAD: перевіряй його перед кожною правкою; SHA в цьому файлі — контрольні точки, не заміна live-перевірки.
 - PR #2: відкритий Draft, base `main`; не злитий. `main` не змінювати.
 - Windows workflow #251, run `50300171424`: Build SUCCESS, Test SUCCESS. Package та Upload Artifact SKIPPED.
 - Windows #255, run `50312273846`: Build SUCCESS, Test SUCCESS.
 - Windows #256, run `50312605431`: Build FAILURE at `watch.rs:1044` (`t` not imported); corrected to existing alias `translate` in `0332fd1`.
-- Windows #257, run `50314201974`, #258, run `50314368793`, and #259, run `50317892103`: Build SUCCESS, Test SUCCESS. Package and artifact steps were SKIPPED; packaging is still unverified.
+- Windows #257, run `50314201974`, #258, run `50314368793`, #259, run `50317892103`, #261, run `50334633155`, #262, run `50335672334`, #263, run `50336425677`, #264, run `50337309774`, and #265, run `50339200096`: Build SUCCESS, Test SUCCESS. #266, #267 and #268 were in progress during the latest inspection. Package and artifact steps were SKIPPED; packaging is still unverified.
 - Windows installer/package та Windows artifact у PR ще не перевірені.
 - Попередні помилки macro recursion у Home tests були структурно виправлені винесенням cache/test у `src/ui/pages/home_cache.rs`; не повертати стару реалізацію й не піднімати recursion limit.
 
@@ -37,7 +37,7 @@
 - Channel/tab first-page cache: повторне використання знімків вкладок, захист від запису застарілих даних після зміни налаштувань; перевіряти call sites перед змінами.
 - Settings: Features catalog; незалежна видимість елементів top bar/sidebar; блокування Russian у language selector; player speed controls та окремі autoplay/fill settings.
 - About: build identity (commit/ref/Actions run).
-- Українська локалізація: 15 locale catalogs, 1,119 ключів після поточного коміту; контекстні терміни, Shorts не перекладати як «короткі». 18.12: виправлено 6 неточностей у `uk.json`; у Watch/Shorts прибрано 4 hardcoded «Комент» через ключ `Comments`; Settings перевірено (153 пари заголовків/описів), відсутній ключ `Logo` додано в усі 15 каталогів і покрито українським regression test. Повний аудит player/panels ще триває.
+- Українська локалізація: 15 locale catalogs, 1,119 ключів після поточного коміту; контекстні терміни, Shorts не перекладати як «короткі». 18.12: виправлено 6 неточностей у `uk.json`; у Watch/Shorts прибрано 4 hardcoded «Комент» через ключ `Comments`; Settings перевірено (153 пари заголовків/описів), відсутній ключ `Logo` додано в усі 15 каталогів і покрито українським regression test. Статично перевірено всі 70 Rust-модулів: усі production t/translate/tf! ключі присутні в українському каталозі; raw text у confirm/prompt, empty states, tooltips та toasts перевірено. 8 значень, ідентичних ключам, — це бренд/формати/назви ліцензій. Продовжити семантичну перевірку українських значень і ручне UI-тестування.
 - Fork-owned updater: перевіряє релізи лише `NosochekShkarpetkovych/ShkarpetTube`, ігнорує draft, не трактує порожній release feed як «актуально», перевіряє SHA-256 installer asset. Не приймає upstream/сторонні репозиторії.
 - Release workflow підписує артефакти GitHub build provenance; README має інструкцію ручної перевірки. **In-app updater НЕ перевіряє Sigstore provenance** — лише SHA-256. Не заявляти протилежне.
 - Брендинг ShkarpetTube у desktop UI, tray, protocol display name, userscript, docs та downloadable asset names. Збережені compatibility-sensitive ідентичності: `streamtube.exe`, `streamtube://`, Linux desktop/AppStream/package IDs, data/database paths, `STREAMTUBE_*`, portable marker, userscript filename/DOM ID/namespace.
@@ -92,3 +92,5 @@
 - 18.12.2026: Ukrainian wording polish — changed the awkward `Muted preview` translation to “Беззвучний попередній перегляд під час наведення вказівника на мініатюру.” and added a regression assertion. HANDOFF updated in the same commit.
 
 - 18.12.2026: Shorts terminology polish — retained the product name `Shorts` and clarified the Ukrainian labels for auto-next playback, YouTube-style layout and edge navigation. Added three Ukrainian regression assertions. HANDOFF updated in the same commit.
+
+- 18.12.2026: Ukrainian language-quality pass found one untranslated Russian sentence under `This hasn't started yet.` (`Это еще не началось.`); corrected it to `Це ще не почалося.` and added a regression assertion. Rechecked all 1,119 Ukrainian entries against common Russian-only wording; no other Russian sentence-level leftovers found. `HANDOFF.md` updated in the same commit.
