@@ -25,7 +25,7 @@ struct AccountFeed {
     continuation: Option<String>,
 }
 
-const ACCOUNT_FEED_CACHE_VERSION: u8 = 3;
+const ACCOUNT_FEED_CACHE_VERSION: u8 = 4;
 const ACCOUNT_FEED_CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 3600;
 
 #[derive(serde::Deserialize)]
@@ -61,6 +61,7 @@ fn cached_account_feed_is_valid(
         && cache.region == region
         && cache.language == language
         && (0..=ACCOUNT_FEED_CACHE_MAX_AGE_SECS).contains(&age)
+        && cache.videos.len() <= crate::feed::MAX_FEED_METADATA_ITEMS
         && (!cache.videos.is_empty() || cache.continuation.is_some())
 }
 
@@ -71,7 +72,7 @@ fn load_account_feed(account_key: u64, session: Arc<()>) -> Option<AccountFeed> 
     let settings = store::settings_snapshot();
     let key = format!("subscriptions_account_feed_{account_key}");
     let raw = store::kv_get(&key)?;
-    // Reject pre-v3 snapshots before reading their old full-model Vec.
+    // Reject pre-v4 snapshots before reading a potentially unbounded metadata Vec.
     let header: CachedAccountFeedHeader = serde_json::from_str(&raw).ok()?;
     let age = crate::api::json::now().saturating_sub(header.updated_at);
     if header.version != ACCOUNT_FEED_CACHE_VERSION
@@ -106,8 +107,12 @@ fn load_account_feed(account_key: u64, session: Arc<()>) -> Option<AccountFeed> 
 }
 
 fn persist_account_feed(feed: &AccountFeed) {
-    let videos = feed.snapshot.videos.to_vec();
-    let continuation = feed.continuation.clone();
+    let videos = crate::feed::bounded_feed_metadata(feed.snapshot.videos.to_vec());
+    let continuation = if videos.len() >= crate::feed::MAX_FEED_METADATA_ITEMS {
+        None
+    } else {
+        feed.continuation.clone()
+    };
     let cache = CachedAccountFeed {
         version: ACCOUNT_FEED_CACHE_VERSION,
         account_key: feed.account_key,
@@ -251,7 +256,10 @@ impl FeedPage {
         continuation: Option<String>,
     ) {
         self.resident_cache.lock().clear();
-        let snapshot = FeedSnapshot { videos: snapshot.videos, updated_at: snapshot.updated_at };
+        let videos = crate::feed::bounded_feed_metadata(snapshot.videos.to_vec());
+        let reached_limit = videos.len() >= crate::feed::MAX_FEED_METADATA_ITEMS;
+        let snapshot = FeedSnapshot { videos: videos.into(), updated_at: snapshot.updated_at };
+        let continuation = if reached_limit { None } else { continuation };
         if let (Some(session), Some(account_key)) = (session, account_key) {
             self.account_feed = Some(AccountFeed {
                 session,
@@ -313,7 +321,14 @@ impl FeedPage {
                             if let Some(namespace) = account_namespace.as_deref() {
                                 let _ = store::feed_video_cache_put(namespace, &full_videos);
                             }
-                            let metadata = full_videos.iter().map(FeedVideoMetadata::from_video).collect();
+                            let metadata = crate::feed::bounded_feed_metadata(
+                                full_videos.iter().map(FeedVideoMetadata::from_video).collect()
+                            );
+                            let continuation = if metadata.len() >= crate::feed::MAX_FEED_METADATA_ITEMS {
+                                None
+                            } else {
+                                continuation
+                            };
                             return (metadata, 0, true, continuation);
                         }
                     }
@@ -403,9 +418,14 @@ impl FeedPage {
                         metadata.extend(full_videos.iter()
                             .filter(|video| seen.insert(video.id.clone()))
                             .map(FeedVideoMetadata::from_video));
-                        crate::feed::sort_feed_metadata(&mut metadata);
+                        let metadata = crate::feed::bounded_feed_metadata(metadata);
+                        let reached_limit = metadata.len() >= crate::feed::MAX_FEED_METADATA_ITEMS;
                         feed.snapshot.videos = metadata.into();
-                        feed.continuation = next_continuation.filter(|next| next != &token);
+                        feed.continuation = if reached_limit {
+                            None
+                        } else {
+                            next_continuation.filter(|next| next != &token)
+                        };
                         persist_account_feed(feed);
                         if this.profile.is_none() {
                             this.feed = feed.snapshot.clone();
@@ -678,9 +698,23 @@ mod feed_selection_tests {
                 ..Default::default()
             })
             .collect();
-        let snapshot = FeedSnapshot { videos: metadata.into(), updated_at: Some(1) };
-        assert_eq!(snapshot.videos.len(), crate::feed::MAX_FEED_ITEMS + 20);
-        assert_eq!(snapshot.videos.first().and_then(|video| video.published_ts), Some(0));
+        let bounded = crate::feed::bounded_feed_metadata(metadata);
+        assert_eq!(bounded.len(), crate::feed::MAX_FEED_ITEMS + 20);
+        assert_eq!(bounded.first().and_then(|video| video.published_ts), Some((crate::feed::MAX_FEED_ITEMS + 19) as i64));
+    }
+
+    #[::core::prelude::v1::test]
+    fn account_feed_metadata_obeys_the_global_page_bound() {
+        let metadata: Vec<_> = (0..crate::feed::MAX_FEED_METADATA_ITEMS + 10)
+            .map(|index| FeedVideoMetadata {
+                id: format!("account-{index}"),
+                published_ts: Some(index as i64),
+                ..Default::default()
+            })
+            .collect();
+        let bounded = crate::feed::bounded_feed_metadata(metadata);
+        assert_eq!(bounded.len(), crate::feed::MAX_FEED_METADATA_ITEMS);
+        assert_eq!(bounded.first().and_then(|video| video.published_ts), Some((crate::feed::MAX_FEED_METADATA_ITEMS + 9) as i64));
     }
 
     #[::core::prelude::v1::test]

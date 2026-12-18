@@ -13,6 +13,8 @@ pub const LIVE_TAB: &str = "EgdzdHJlYW1z8gYECgJ6AA==";
 pub const MAX_FEED_ITEMS: usize = 500;
 /// Per-channel persisted feed bound.
 pub const MAX_CHANNEL_FEED_ITEMS: usize = 120;
+/// Maximum compact metadata rows retained by one Home/Subscriptions feed.
+pub const MAX_FEED_METADATA_ITEMS: usize = store::FEED_VIDEO_CACHE_MAX_ITEMS as usize;
 
 /// Sort, deduplicate, and retain the newest entries in a combined feed.
 pub fn bounded_feed(mut videos: Vec<VideoItem>) -> Vec<VideoItem> {
@@ -34,6 +36,13 @@ pub fn sort_feed_metadata(videos: &mut Vec<FeedVideoMetadata>) {
     videos.retain(|video| seen.insert(video.id.clone()));
 }
 
+/// Keep the newest metadata rows within a finite page-state bound.
+pub fn bounded_feed_metadata(mut videos: Vec<FeedVideoMetadata>) -> Vec<FeedVideoMetadata> {
+    sort_feed_metadata(&mut videos);
+    videos.truncate(MAX_FEED_METADATA_ITEMS);
+    videos
+}
+
 /// Compact aggregate for Subscriptions. It retains metadata for all cached channels.
 pub fn cached_feed_metadata(channel_filter: Option<&[String]>) -> (Vec<FeedVideoMetadata>, Option<i64>) {
     let mut all = Vec::new();
@@ -51,10 +60,14 @@ pub fn cached_feed_metadata(channel_filter: Option<&[String]>) -> (Vec<FeedVideo
             }
             videos.truncate(MAX_CHANNEL_FEED_ITEMS);
             all.extend(videos);
+            // Avoid allowing a very large subscription list to build an
+            // unbounded temporary metadata Vec before the final sort.
+            if all.len() > MAX_FEED_METADATA_ITEMS * 2 {
+                all = bounded_feed_metadata(all);
+            }
         }
     }
-    sort_feed_metadata(&mut all);
-    (all, oldest)
+    (bounded_feed_metadata(all), oldest)
 }
 
 pub fn cached_feed(channel_filter: Option<&[String]>) -> (Vec<VideoItem>, Option<i64>) {
@@ -215,8 +228,8 @@ pub fn refresh(
 
 #[cfg(test)]
 mod feed_memory_tests {
-    use super::{bounded_channel_feed, bounded_feed, MAX_CHANNEL_FEED_ITEMS, MAX_FEED_ITEMS};
-    use crate::api::types::VideoItem;
+    use super::{bounded_channel_feed, bounded_feed, bounded_feed_metadata, MAX_CHANNEL_FEED_ITEMS, MAX_FEED_ITEMS, MAX_FEED_METADATA_ITEMS};
+    use crate::api::types::{FeedVideoMetadata, VideoItem};
 
     fn videos(count: usize) -> Vec<VideoItem> {
         (0..count).map(|index| VideoItem {
@@ -243,5 +256,21 @@ mod feed_memory_tests {
         let bounded = bounded_channel_feed(videos(MAX_CHANNEL_FEED_ITEMS + 10));
         assert_eq!(bounded.len(), MAX_CHANNEL_FEED_ITEMS);
         assert_eq!(bounded.first().and_then(|video| video.published_ts), Some((MAX_CHANNEL_FEED_ITEMS + 9) as i64));
+    }
+
+    #[test]
+    fn metadata_page_is_globally_bounded_and_keeps_the_newest_unique_rows() {
+        let mut metadata: Vec<_> = (0..MAX_FEED_METADATA_ITEMS + 25)
+            .map(|index| FeedVideoMetadata {
+                id: format!("metadata-{index}"),
+                published_ts: Some(index as i64),
+                ..Default::default()
+            })
+            .collect();
+        metadata.push(metadata[MAX_FEED_METADATA_ITEMS - 1].clone());
+        let bounded = bounded_feed_metadata(metadata);
+        assert_eq!(bounded.len(), MAX_FEED_METADATA_ITEMS);
+        assert_eq!(bounded.first().and_then(|video| video.published_ts), Some((MAX_FEED_METADATA_ITEMS + 24) as i64));
+        assert_eq!(bounded.last().and_then(|video| video.published_ts), Some(25));
     }
 }

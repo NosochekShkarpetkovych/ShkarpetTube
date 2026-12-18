@@ -16,8 +16,8 @@
 
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- Поточний code HEAD перед browser cache identity fix: `eceada5f44e2680113acea2f30fd06895ff3064a`. PR #2 відкритий Draft, base `main`, не злитий; `main` не змінювати.
-- Windows #293 (`50381686002`), #294 (`50383205788`), #295 (`50384376141`) і #296 (`50385908033`) — Build/Test SUCCESS. #293: 316 passed; #294/#295: 318 passed; #302 (`50393652707`): 328 passed, усі з 0 failed та 41 ignored.
+- Поточний code HEAD перед Subscriptions metadata bound fix: `823372a31ac7698479c301b27c298e3fdd8e5d53`. PR #2 відкритий Draft, base `main`, не злитий; `main` не змінювати.
+- Windows #293 (`50381686002`), #294 (`50383205788`), #295 (`50384376141`), #296 (`50385908033`) і #302 (`50393652707`) — Build/Test SUCCESS. #302: 328 passed, 0 failed, 41 ignored. #303 (`50396216633`) перевіряє browser cache identity v6.
 - RAM stage 2 уже реалізований у Home і Subscriptions: compact metadata, SQLite backing, 3-day TTL, глобальний disk cap 20,000 full models, per-page resident LRU 64; UI гідратує повну модель лише для видимої картки. Home cache v5 відсікає старі v4 до читання повного списку. Windows #297/#298/#302 green; #299/#300 були test-only fixture/import failures, виправлені у #302.
 - Винесення comment-owner predicate/tests у `src/comment_owner.rs` усунуло rustc `STATUS_STACK_OVERFLOW`. Ownership fail-closed: channel ID authoritative; без ID дозволений лише literal @handle-to-handle match. `recursion_limit` лишається 1024.
 - Windows #291 E0502 у Features navigation виправлений і перевірений; #293 і #295 green.
@@ -35,7 +35,7 @@
 - Channel/tab first-page cache: повторне використання знімків вкладок, захист від запису застарілих даних після зміни налаштувань.
 - Settings: Features catalog із групами Player, Content filters, Subscriptions, Privacy, Import/export; прямі переходи до налаштувань швидкості, captions, аудіо/background, tab playback, content filters, feed grouping, history та backup. Також independent top-bar controls, language selector, Fill Window, autoplay controls та інші fork features.
 - Features catalogue використовує наявні переклади; усі додані setting/title keys перевірені у всіх 15 locale catalogs.
-- Home/Subscriptions RAM stage 2: page state тримає compact metadata (`FeedVideoMetadata` / `HomeFeedEntry`), повні `VideoItem` лежать у SQLite і гідратуються лише для видимого ListState-вікна. Resident LRU — 64 моделі на сторінку; SQLite backing — namespace isolation, TTL 3 дні, global cap 20,000 rows. Home metadata list — до 20,000; Home cache v5. Старий stage-1 cap 500 більше не зупиняє continuation. #302 Windows Build/Test green.
+- Home/Subscriptions RAM stage 2: page state тримає compact metadata (`FeedVideoMetadata` / `HomeFeedEntry`), повні `VideoItem` лежать у SQLite і гідратуються лише для видимого ListState-вікна. Resident LRU — 64 моделі на сторінку; SQLite backing — namespace isolation, TTL 3 дні, global cap 20,000 rows. Home metadata list — до 20,000; Subscriptions тепер також обмежує aggregate metadata і account pagination до 20,000. Home cache v6 uses browser session history_key rather than account-name FNV. Старий stage-1 cap 500 більше не зупиняє continuation. #302 Windows Build/Test green; наступний Subscriptions bound commit потребує окремої перевірки.
 - Shared image cache: черга HTTP обмежена (8 workers + 64 waiting), hard 256-entry LRU cap із синхронним eviction, failed-load cooldown, response/decode byte caps і streaming GIF/WebP scaling.
 - About: build identity (commit/ref/Actions run).
 - Локалізація: статичний аудит усіх 70 Rust-модулів завершено. Усі 15 locale catalogs мають однакові 1,119 ключів; перевірено missing/empty keys, placeholder mismatch і застарілий `Stream Tube`. Manual UI verification лишається за користувачем.
@@ -45,7 +45,7 @@
 - `docs/UPSTREAM_SYNC.md`: процедура безпечної source-only синхронізації. Android APK та unofficial macOS build позначені як upstream.
 
 ## Наступні кроки (актуальний порядок)
-1. **RAM/performance audit follow-up.** Перевірити реальний peak RAM і звільнення пам’яті після виходу зі сторінки/закриття вкладки; особливо великі Home/Subscriptions feeds, image cache, playlist queue і bulk actions. Перевірити metadata cap 20,000, SQLite cap/TTL і LRU 64 під тривалим гортанням. Не повертати stage-1 cap 500.
+1. **RAM/performance audit follow-up.** Перевірити реальний peak RAM і звільнення після виходу зі сторінки/закриття вкладки; особливо великі Home/Subscriptions feeds, image cache, playlist queue і bulk actions. Перевірити metadata cap 20,000, SQLite cap/TTL і LRU 64 під тривалим гортанням. Не повертати stage-1 cap 500.
 2. **Windows packaging/artifact (manual dispatch pending):** workflow потребує `package=true`; доступний GitHub toolset не має dispatch operation. Не позначати готовим, доки реальний installer і portable ZIP не зібрані та не перевірені.
 3. **Manual UI tests (pending-user-test):** великі плейлисти та довге гортання/RAM/queue; Home cache між вкладками й після restart, F5/incognito; channel About/links/cache; Quick Comments; player speed/subtitles/seeking/next; top bar/sidebar visibility; language selector; Features direct links. Це може виконати лише користувач; CI не замінює ручну перевірку.
 4. **Updater provenance — відкладено.** Залишити SHA-256 verification. Повернутися до `attestation-verify` лише після незалежного security review, плану оновлення/відкоту trust root, безпечного bounded fetch/decompression для GitHub `bundle_url` та тесту на реальному ShkarpetTube release fixture.
@@ -55,6 +55,7 @@
 Статичний аудит локалізації завершений. Пакування, ручні UI-перевірки та RAM stage 2 залишаються відкритими; CI не замінює жоден із цих пунктів.
 
 ## Останній запис
+- 18.12.2026: Subscriptions metadata hard bound — compact feed metadata now has a global 20,000-row cap for local aggregation and signed-in account pagination. The aggregate prunes intermediate growth at 40,000 rows, retains the newest unique entries, disables continuation at the cap, and persists only bounded snapshots. Bumped account-feed cache v3→v4 so older unbounded metadata snapshots are rejected from the small header before parsing their Vec. Added bound/newest-first tests. Windows Build/Test required.
 - 18.12.2026: Home browser-cache privacy fix — replace the non-cryptographic FNV hash of stored Google account name with the already persisted random browser-session history key. This avoids dictionary-reversible account-derived cache namespaces and prevents two accounts with the same display name from sharing Home backing data. Bump Home cache schema v5→v6 and reject the previous identity namespace before deserializing metadata. Windows Build/Test required.
 - 18.12.2026: LRU fixture ownership fix — clone the test video ID when constructing the VideoItem passed to FeedVideoResidentCache::remember, avoiding E0505 while the same ID is borrowed as the LRU key. The previous Arc import fix is retained. Windows Build/Test required.
 - 18.12.2026: RAM stage 2 Home migration — Home state/cache now stores `HomeFeedEntry` metadata for video cards while preserving Channel and Playlist cards. Full VideoItems from initial and continuation pages are persisted in an identity/locale/chip-scoped SQLite namespace and restored only from the visible virtualized row through the 64-entry LRU. Home cache v5 uses a hashed browser identity, TV account key, region/language and chip namespace; Incognito bypasses disk and clears resident models. Continuation is no longer stopped at 500; metadata is bounded at 20,000. Session feedback tokens are reattached from live metadata after hydration. Windows Build/Test required.
@@ -137,12 +138,12 @@
 - 18.12.2026: Updater fail-closed asset selection — `pick_asset` now rejects missing/malformed SHA-256 digests before presenting the update as installable; added tests for missing and invalid digest. Download metadata read failures now also remove the partial installer. This complements the existing size cap, byte-count checks and mandatory digest verification. HANDOFF updated in the same commit; validate Windows Build/Test.
 
 ## Поточна контрольна точка (18.12.2026)
-- PR #2 open Draft, base `main`, not merged. Code HEAD before browser cache identity privacy fix: `eceada5f44e2680113acea2f30fd06895ff3064a`.
-- Windows #293 (`50381686002`), #294 (`50383205788`), #295 (`50384376141`), #296 (`50385908033`) Build/Test SUCCESS. Latest #302 (`50393652707`) also Build/Test SUCCESS: 328 passed, 0 failed, 41 ignored.
-- RAM stage 2: Home + Subscriptions state stores compact metadata; full models are backed by SQLite with channel/account/chip/locale namespaces, 3-day TTL, global 20,000-row cap; 64-entry resident LRU hydrates rendered cards. Home metadata list is bounded at 20,000 and Home cache schema v5. Stage-1 500-model stop is removed.
-- Browser Home namespace currently uses FNV hash of stored account name; this is not cryptographically irreversible and can collide on duplicate display names. Current fix replaces it with the persisted random `history_key` from browser Session and bumps Home cache v5→v6. Validate new Windows Build/Test.
-- Comment ownership fail-closed; Features catalog grouped/localized; `recursion_limit=1024`.
-- Windows packaging/installer/ZIP and manual UI/peak-RAM tests remain pending. Do not merge PR or modify `main`. Ignore Linux CI completely.
+- PR #2 open Draft, base `main`, not merged. Code HEAD before Subscriptions metadata bound fix: `823372a31ac7698479c301b27c298e3fdd8e5d53`.
+- Windows #302 (`50393652707`) Build/Test SUCCESS: 328 passed, 0 failed, 41 ignored. #303 (`50396216633`) validates Home browser cache session-key namespace and cache v6. Subscriptions metadata bound commit requires its own Windows Build/Test.
+- RAM stage 2: Home + Subscriptions use compact metadata in UI state, full models in SQLite, namespace/account/locale isolation, 3-day TTL, global 20,000 full-model row cap and per-page resident LRU 64. Home metadata cap 20,000; this commit adds the same 20,000 metadata cap for local aggregate and account continuation, with cache v4 header rejection.
+- Browser Home cache uses persisted random browser-session history_key rather than FNV of account name; Home schema v6 rejects older namespace format.
+- Comment ownership fail-closed; Features catalog grouped/localized; recursion_limit=1024.
+- Windows packaging/installer/ZIP and manual UI/peak-RAM tests remain pending. Do not merge PR or modify main. Ignore Linux CI completely.
 - Update HANDOFF in the same commit after each code/config/docs change.
 
 - 18.12.2026: RAM follow-up — кеш зображень тепер синхронно витісняє найдавніший LRU-запис перед новою вставкою, тому кількість записів фізично не може перевищити 256 під час швидкого гортання. Додано regression-тест пріоритету старих сторінок і найстарішого запису поточної сторінки. Windows Build/Test для цього коміту очікуються окремо.
