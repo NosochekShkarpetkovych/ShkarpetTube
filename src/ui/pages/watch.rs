@@ -12,7 +12,7 @@ use crate::ui::*;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::tooltip::Tooltip;
 use rand::Rng;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 /// Live chat of a running stream, polled while the page is open.
@@ -31,6 +31,8 @@ struct LiveChat {
 }
 
 const CHAT_KEEP: usize = 250;
+const REPLY_THREAD_LIMIT: usize = 20;
+const REPLIES_PER_THREAD_LIMIT: usize = 100;
 /// Prevent long Watch sessions from retaining an unbounded Up Next list.
 const RELATED_KEEP: usize = 500;
 
@@ -81,6 +83,8 @@ pub struct WatchPage {
     /// How many timed comments were last shown (repaint only when it changes)
     timed_shown: usize,
     replies: HashMap<String, Load<(Vec<Comment>, Option<String>)>>,
+    /// Least-recently-used order for expanded reply threads.
+    reply_order: VecDeque<String>,
     related_more_loading: bool,
     scroll: ScrollHandle,
     /// Only display metadata stays on WatchPage; the playlist models live in the player queue.
@@ -274,6 +278,7 @@ impl WatchPage {
             timed_ticker: None,
             timed_shown: 0,
             replies: HashMap::new(),
+            reply_order: VecDeque::new(),
             related_more_loading: false,
             scroll: ScrollHandle::new(),
             local_playlist,
@@ -783,6 +788,9 @@ impl WatchPage {
         if !append {
             self.comments_generation += 1;
             self.comments = Some(Load::Loading);
+            // Replies belong to the previous top-level comment ordering.
+            self.replies.clear();
+            self.reply_order.clear();
         }
         let generation = self.comments_generation;
         cx.spawn(async move |this, cx| {
@@ -818,21 +826,40 @@ impl WatchPage {
         .detach();
     }
 
+    fn touch_reply_thread(&mut self, comment_id: &str) {
+        self.reply_order.retain(|id| id != comment_id);
+        self.reply_order.push_back(comment_id.to_owned());
+        while self.reply_order.len() > REPLY_THREAD_LIMIT {
+            if let Some(evicted) = self.reply_order.pop_front() {
+                self.replies.remove(&evicted);
+            }
+        }
+    }
+
     fn load_replies(&mut self, comment_id: String, token: String, cx: &mut Context<Self>) {
         let append = matches!(self.replies.get(&comment_id), Some(Load::Ready(_)));
+        self.touch_reply_thread(&comment_id);
         if !append {
             self.replies.insert(comment_id.clone(), Load::Loading);
         }
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::account_comments(&token)).await;
             let _ = this.update(cx, |this, cx| {
+                // A reply thread may have been collapsed or evicted while the request ran.
+                if !this.replies.contains_key(&comment_id) {
+                    return;
+                }
                 match res {
                     Ok(p) => {
                         if let Some(Load::Ready((list, cont))) = this.replies.get_mut(&comment_id) {
-                            list.extend(p.comments);
-                            *cont = p.continuation;
+                            let remaining = REPLIES_PER_THREAD_LIMIT.saturating_sub(list.len());
+                            list.extend(p.comments.into_iter().take(remaining));
+                            *cont = if list.len() < REPLIES_PER_THREAD_LIMIT { p.continuation } else { None };
                         } else {
-                            this.replies.insert(comment_id, Load::Ready((p.comments, p.continuation)));
+                            let mut comments: Vec<Comment> = p.comments.into_iter().take(REPLIES_PER_THREAD_LIMIT).collect();
+                            let continuation = if comments.len() < REPLIES_PER_THREAD_LIMIT { p.continuation } else { None };
+                            comments.shrink_to_fit();
+                            this.replies.insert(comment_id, Load::Ready((comments, continuation)));
                         }
                     }
                     Err(e) => {
@@ -1577,6 +1604,7 @@ impl WatchPage {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if this.replies.contains_key(&cid2) {
                                         this.replies.remove(&cid2);
+                                        this.reply_order.retain(|id| id != &cid2);
                                         cx.notify();
                                     } else {
                                         this.load_replies(cid2.clone(), tok.clone(), cx);
