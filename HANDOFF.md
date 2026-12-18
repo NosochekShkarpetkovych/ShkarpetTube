@@ -420,3 +420,13 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 
 
 - Refined the played-before guard to check whether the *current video ID* is already present in the backed queue, rather than inspecting the next queue index. This avoids recording a playlist item as a separate history entry when navigating from queue index 1 back to index 0, while still remembering a video that was playing before a new playlist queue was installed.
+
+
+## Windows CI results — integrated playlist/queue work (18.12.2026)
+- Windows run `50201837467` for SHA `7159917f4e5a74c0b59df38cc5659a3b4210fc1c`: Build SUCCESS, Test SUCCESS. Covers the metadata-backed Player queue and selected-model restoration on Watch entry.
+- Windows run `50202312792` for SHA `ab958bb10c1fcada651c35c43ac40ceaba9ba3c2`: Build SUCCESS, Test SUCCESS. Confirms the queue-panel virtualization callback ownership fix (`E0597` from earlier #f2cc4c1 was resolved by copying each absolute index into the closure).
+- Windows run `50202400484` for SHA `1456ef397ea2a1e7575184698b65e5e05fdcb597`: Build SUCCESS, Test SUCCESS. Covers fixed-height queue rows/spacers and virtualization range tests.
+- The most recent prior checks also show Build SUCCESS while Test was still running: `50202532093` (SHA `8337235a49e116091fd1fc7fc19d4d79e6559ea6`), `50202655359` (SHA `00751ea30e70742a8e00ac377efa30f8ea344e7d`), and `50202733035` (SHA `56aa74793af1b6b0dbc0159aa9e625d54980fa4d`).
+- Windows run `50203209823` (SHA `46f5483d4220bea0efe5e9adc9f41ce8deddf1fe`) and `50203527848` (SHA `8511cecc606e8442fb98aac665d2901bad486014`) were still building when checked.
+- Current code SHA before this documentation-only update: `6482fb59683c234200dde7a5e1ebbdad3639bf20`; Windows run `50203616433` was still in Build, Test pending. Re-run/complete validation for the resulting documentation HEAD as well.
+- All of these are Windows job results; Linux workflows are not used as the acceptance gate. No recursion-limit change was made. Manual UI testing remains unperformed.
