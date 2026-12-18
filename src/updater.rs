@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// binary as an app update: that would replace this fork's features and branding.
 const REPO: &str = "NosochekShkarpetkovych/ShkarpetTube";
 const RELEASE_REPOS: [&str; 1] = [REPO];
+/// Reject unexpectedly large release assets before they can consume the user's disk.
+const MAX_RELEASE_ASSET_SIZE: u64 = 2 * 1024 * 1024 * 1024;
 pub const RELEASES_PAGE: &str = "https://github.com/NosochekShkarpetkovych/ShkarpetTube/releases";
 
 #[derive(Clone, Debug)]
@@ -105,13 +107,17 @@ fn pick_asset(assets: &[Value]) -> Option<Asset> {
         if !plain || !ours {
             return None;
         }
+        let size = a.get("size").and_then(Value::as_u64)?;
+        if size == 0 || size > MAX_RELEASE_ASSET_SIZE {
+            return None;
+        }
         let sha256 = a
             .get("digest")
             .and_then(Value::as_str)
             .and_then(|d| d.strip_prefix("sha256:"))
             .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
             .map(str::to_ascii_lowercase);
-        Some(Asset { name: name.to_string(), url: url.to_string(), size: a.get("size").and_then(Value::as_u64).unwrap_or(0), sha256 })
+        Some(Asset { name: name.to_string(), url: url.to_string(), size, sha256 })
     })
 }
 
@@ -277,14 +283,20 @@ pub fn install(cx: &mut App) {
             std::fs::create_dir_all(&dir)?;
             let path = dir.join(&name);
             let mut f = std::fs::File::create(&path)?;
-            http::download_to(&url, &mut f, |done, total| {
-                let total = total.unwrap_or(size).max(1);
-                *p2.lock() = (done as f32 / total as f32).min(1.0);
+            let download = http::download_to(&url, &mut f, |done, total| {
+                if done > size || total.is_some_and(|reported| reported != size) {
+                    return false;
+                }
+                *p2.lock() = (done as f32 / size as f32).min(1.0);
                 true
-            })
-            .context("download failed")?;
+            });
             drop(f);
-            if size > 0 && std::fs::metadata(&path)?.len() != size {
+            if let Err(error) = download {
+                let _ = std::fs::remove_file(&path);
+                return Err(error).context("download failed");
+            }
+            if std::fs::metadata(&path)?.len() != size {
+                let _ = std::fs::remove_file(&path);
                 anyhow::bail!("the download is incomplete");
             }
             // the installer runs only if it is exactly the file GitHub has on the release
@@ -292,7 +304,14 @@ pub fn install(cx: &mut App) {
                 let _ = std::fs::remove_file(&path);
                 anyhow::bail!("GitHub gave no checksum for the installer. Download it from the releases page");
             };
-            if file_sha256(&path)? != want {
+            let actual = match file_sha256(&path) {
+                Ok(hash) => hash,
+                Err(error) => {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(error).context("could not verify the downloaded installer");
+                }
+            };
+            if actual != want {
                 let _ = std::fs::remove_file(&path);
                 anyhow::bail!("the download doesn't match the release's checksum");
             }
@@ -453,6 +472,25 @@ mod tests {
             assert!(pick_asset(&[asset(&good, &url)]).is_none(), "{other_repo}");
         }
         assert!(pick_asset(&[asset(&format!("..\\{good}"), &own_url)]).is_none());
+    }
+
+    #[test]
+    fn oversized_or_size_unknown_release_assets_are_rejected() {
+        let name = "ShkarpetTube-1.0.0-setup.exe";
+        let url = format!("https://github.com/{}/releases/download/v1.0.0/{name}", super::REPO);
+        let asset = |size| serde_json::json!({
+            "name": name,
+            "browser_download_url": url,
+            "size": size,
+            "digest": format!("sha256:{}", "ab".repeat(32))
+        });
+
+        let mut missing = asset(5);
+        missing.as_object_mut().unwrap().remove("size");
+        assert!(pick_asset(&[missing]).is_none());
+        assert!(pick_asset(&[asset(0)]).is_none());
+        assert!(pick_asset(&[asset(super::MAX_RELEASE_ASSET_SIZE + 1)]).is_none());
+        assert!(pick_asset(&[asset(super::MAX_RELEASE_ASSET_SIZE)]).is_some());
     }
 
     #[test]

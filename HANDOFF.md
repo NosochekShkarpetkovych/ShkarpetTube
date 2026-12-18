@@ -17,7 +17,7 @@
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- Останній перевірений code HEAD до наступного тестового cleanup fix: `ff1d2e257455c13ab1f1508f933ad8f28e09703d`.
+- Останній перевірений code HEAD перед updater size-limit hardening: `989836f5e390f07e29ed14751c3e90b3d234a334`.
 - HANDOFF-only sync commit: `eed86ad6136cd3a5be10a9ae004e10d79e3d637b`. Він не змінював код.
 - PR #2 `head_sha` є остаточним джерелом актуального HEAD: перевіряй його перед кожною правкою; SHA в цьому файлі — контрольні точки, не заміна live-перевірки.
 - PR #2: відкритий Draft, base `main`; не злитий. `main` не змінювати.
@@ -106,3 +106,5 @@
 - 18.12.2026: Updater test isolation — `portable_update_targets_the_running_copy` now uses a unique temporary directory with RAII cleanup instead of the shared `store::data_dir()` test profile. This prevents fixture residue between tests and keeps the assertion independent of other tests. No runtime updater behavior or dependencies changed. HANDOFF updated in the same commit; validate Windows Build/Test.
 
 - 18.12.2026: Portable-install regression coverage — updater test now checks both the current `streamtube.portable` marker and backward-compatible `README.md` detection. Added a script-level assertion that Inno Setup keeps portable user data and only removes an empty install directory (`dirifempty`), never recursively deleting `{app}`. HANDOFF updated in the same commit; validate Windows Build/Test.
+
+- 18.12.2026: Updater download hardening — release assets now require a nonzero declared size <= 2 GiB; download aborts if the received byte count or Content-Length disagrees with GitHub's size. Partial files are removed on transfer, length, and digest-verification failures. SHA-256 remains mandatory before launching the installer. Added boundary tests for missing, zero, over-limit and exactly-at-limit sizes. HANDOFF updated in the same commit; validate Windows Build/Test.
