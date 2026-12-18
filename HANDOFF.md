@@ -54,6 +54,7 @@
 Статичний аудит локалізації завершений. Пакування, ручні UI-перевірки та RAM stage 2 залишаються відкритими; CI не замінює жоден із цих пунктів.
 
 ## Останній запис
+- 18.12.2026: LRU fixture ownership fix — clone the test video ID when constructing the VideoItem passed to FeedVideoResidentCache::remember, avoiding E0505 while the same ID is borrowed as the LRU key. The previous Arc import fix is retained. Windows Build/Test required.
 - 18.12.2026: RAM stage 2 Home migration — Home state/cache now stores `HomeFeedEntry` metadata for video cards while preserving Channel and Playlist cards. Full VideoItems from initial and continuation pages are persisted in an identity/locale/chip-scoped SQLite namespace and restored only from the visible virtualized row through the 64-entry LRU. Home cache v5 uses a hashed browser identity, TV account key, region/language and chip namespace; Incognito bypasses disk and clears resident models. Continuation is no longer stopped at 500; metadata is bounded at 20,000. Session feedback tokens are reattached from live metadata after hydration. Windows Build/Test required.
 - 18.12.2026: LRU regression-test compile fix — explicitly import `std::sync::Arc` inside the `feed_video_cache_tests` module; Windows #299 validates the prior test commit, next Windows run validates this import-only correction.
 - 18.12.2026: RAM stage 2 safeguards — added a regression test proving the 64-model LRU stays bounded and promotes recently used entries; added a parser test proving legacy per-channel full-model JSON can be read as compact metadata without retaining long descriptions. Updated the account-cache migration comment to v3. Windows Build/Test required.
@@ -134,12 +135,11 @@
 - 18.12.2026: Updater fail-closed asset selection — `pick_asset` now rejects missing/malformed SHA-256 digests before presenting the update as installable; added tests for missing and invalid digest. Download metadata read failures now also remove the partial installer. This complements the existing size cap, byte-count checks and mandatory digest verification. HANDOFF updated in the same commit; validate Windows Build/Test.
 
 ## Поточна контрольна точка (18.12.2026)
-- PR #2 open Draft, base `main`, not merged. Parent code HEAD: `14352ce1d5e940513b9d7e3e224918e0c7942d21`.
-- Windows #297 (`50389566006`) — Build/Test SUCCESS, 323 passed, 0 failed, 41 ignored. Windows #298 (`50390796889`) — Build/Test SUCCESS, 323 passed, 0 failed, 41 ignored.
-- Windows #299 (`50391436316`) validates LRU/parser regression tests; #300 (`50391724832`) validates the Arc import fix. Both were in progress at last check.
-- RAM stage 2 foundation: compact `FeedVideoMetadata`, SQLite full-model backing, account/channel namespace isolation, 3-day TTL, 20,000 disk-row cap, 64-entry resident LRU. Subscriptions now uses compact metadata snapshots and hydrates only visible rows; account pagination passes 500.
-- Home stage 2 migrated: metadata-first `HomeFeedEntry` preserves Video/Channel/Playlist card types; full models backed in SQLite by chip/account/locale namespace, hydrated on visible rows; Home cache v5 scoped by hashed browser identity or TV account key plus region/language. Incognito bypasses backing and clears resident LRU. Continuation continues beyond 500; metadata list bounded at 20,000. Validate Windows Build/Test.
-- Comment ownership remains fail-closed; Features catalogue remains grouped/localized across all 15 locales.
+- PR #2 open Draft, base `main`, not merged. Parent code HEAD: `242bc336e658091e5c82db5416e97ce7fba028e0`.
+- Windows #297 (`50389566006`) and #298 (`50390796889`) Build/Test SUCCESS; #298 confirms Subscriptions metadata migration, 323 passed, 0 failed, 41 ignored.
+- #299 (`50391436316`) failed Test due missing child-module Arc import; #300 (`50391724832`) failed Test with E0505 in test fixture. Arc import is fixed; current commit clones fixture ID. Both are test-only failures, not production code.
+- Home migration commit `242bc33` is under Windows #301 (`50393128919`); verify Build/Test.
+- RAM stage 2 is now implemented in Subscriptions and Home: compact metadata in page state, SQLite backing by channel/account or chip/account/locale namespace, 3-day TTL, 20,000-row disk cap, 64-entry resident LRU; visible rows hydrate full models. Home cache v5 rejects old v4 before reading full Item lists, preserves Video/Channel/Playlist card types, skips disk in Incognito, and keeps session feedback tokens from live metadata.
 - Windows packaging/installer/ZIP and manual UI tests remain unverified/pending user. `recursion_limit` remains 1024. Ignore Linux CI completely; never modify `main`.
 
 - 18.12.2026: RAM follow-up — кеш зображень тепер синхронно витісняє найдавніший LRU-запис перед новою вставкою, тому кількість записів фізично не може перевищити 256 під час швидкого гортання. Додано regression-тест пріоритету старих сторінок і найстарішого запису поточної сторінки. Windows Build/Test для цього коміту очікуються окремо.

@@ -2665,7 +2665,7 @@ mod feed_video_cache_tests {
         let mut cache = FeedVideoResidentCache::default();
         for index in 0..FEED_VIDEO_MEMORY_CAPACITY {
             let id = format!("video-{index}");
-            cache.remember("channel:test", &id, Arc::new(VideoItem { id, ..Default::default() }));
+            cache.remember("channel:test", &id, Arc::new(VideoItem { id: id.clone(), ..Default::default() }));
         }
         assert_eq!(cache.len(), FEED_VIDEO_MEMORY_CAPACITY);
 
