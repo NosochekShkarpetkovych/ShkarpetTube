@@ -1886,11 +1886,11 @@ impl WatchPage {
     fn render_queue_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = pal(cx);
         let pl = player(cx);
-        let (queue, pos) = {
+        let (queue_len, pos) = {
             let r = pl.read(cx);
-            (r.queue.clone(), r.queue_pos)
+            (r.queue.len(), r.queue_pos)
         };
-        if queue.len() < 2 {
+        if queue_len < 2 {
             return None;
         }
         let title = self
@@ -1900,15 +1900,19 @@ impl WatchPage {
             .or(self.local_playlist.as_ref().map(|l| l.1.clone()))
             .unwrap_or_else(|| translate("Queue").into());
         let mut list = div().id("queue-list").flex().flex_col().max_h(px(400.)).overflow_y_scroll().track_scroll(&self.queue_scroll);
-        // Wait for the first layout pass before calling scroll_to_top_of_item;
-        // GPUI only records overflow and bounds during prepaint, so an earlier
-        // call is consumed without scrolling.
-        let laid_out = self.queue_scroll.bounds().size.height > px(0.);
+
+        // Queue rows are virtualized; clone only the small metadata stubs near the
+        // viewport instead of cloning/building the entire player queue on every render.
+        let viewport_height: f32 = self.queue_scroll.bounds().size.height.into();
+        let laid_out = viewport_height > 0.0;
+        let mut scroll_top: f32 = (-self.queue_scroll.offset().y).into();
         match queue_scroll_action(pos, self.queue_scrolled_to, laid_out, self.queue_scroll_pending) {
             QueueScrollAction::ScrollTo(target) => {
                 self.queue_scrolled_to = pos;
-                // a row above the current one stays visible
-                self.queue_scroll.scroll_to_top_of_item(target);
+                let desired = target as f32 * QUEUE_ROW_HEIGHT;
+                let max_scroll = (queue_len as f32 * QUEUE_ROW_HEIGHT - viewport_height).max(0.0);
+                scroll_top = desired.min(max_scroll);
+                self.queue_scroll.set_offset(point(px(0.), px(-scroll_top)));
             }
             QueueScrollAction::DeferUntilLaidOut => {
                 self.queue_scroll_pending = true;
@@ -1919,31 +1923,40 @@ impl WatchPage {
             }
             QueueScrollAction::None => {}
         }
-        let queue_len = queue.len();
-        for (i, v) in queue.iter().enumerate() {
-            let plc = pl.clone();
-            let page = cx.entity().downgrade();
+
+        let range = queue_virtual_range(queue_len, scroll_top, viewport_height);
+        let visible_queue: Vec<(usize, VideoItem)> = pl.read(cx).queue.iter()
+            .enumerate()
+            .skip(range.start)
+            .take(range.end.saturating_sub(range.start))
+            .map(|(index, video)| (index, video.clone()))
+            .collect();
+
+        if range.start > 0 {
+            list = list.child(div().h(px(QUEUE_ROW_HEIGHT * range.start as f32)));
+        }
+        for (i, v) in &visible_queue {
             let mut extra = Vec::new();
-            if i > 0 {
+            if *i > 0 {
                 let plm = pl.clone();
                 extra.push(crate::ui::app::MenuItem::new("arrow-up", translate("Move up"), move |_, cx| {
-                    plm.update(cx, |p, cx| p.move_queue_item(i, i - 1, cx));
+                    plm.update(cx, |p, cx| p.move_queue_item(*i, *i - 1, cx));
                 }));
             }
-            if i + 1 < queue_len {
+            if *i + 1 < queue_len {
                 let plm = pl.clone();
                 extra.push(crate::ui::app::MenuItem::new("arrow-down", translate("Move down"), move |_, cx| {
-                    plm.update(cx, |p, cx| p.move_queue_item(i, i + 1, cx));
+                    plm.update(cx, |p, cx| p.move_queue_item(*i, *i + 1, cx));
                 }));
             }
-            // the playing video stays: removing it would leave the queue without a position
-            if pos != Some(i) {
+            // The playing video stays: removing it would leave the queue without a position.
+            if pos != Some(*i) {
                 let plr = pl.clone();
                 extra.push(crate::ui::app::MenuItem::new("list-x", translate("Remove from queue"), move |_, cx| {
                     plr.update(cx, |p, cx| {
-                        if i < p.queue.len() {
-                            p.queue.remove(i);
-                            if let Some(cur) = p.queue_pos.filter(|c| *c > i) {
+                        if *i < p.queue.len() {
+                            p.queue.remove(*i);
+                            if let Some(cur) = p.queue_pos.filter(|c| *c > *i) {
                                 p.queue_pos = Some(cur - 1);
                             }
                             cx.notify();
@@ -1951,23 +1964,25 @@ impl WatchPage {
                     })
                 }));
             }
+            let plc = pl.clone();
+            let page = cx.entity().downgrade();
             list = list.child(
                 div()
                     .flex()
                     .items_center()
                     .gap_1()
                     .px_2()
-                    .child(div().w_5().text_xs().text_color(p.text2).text_center().child(if pos == Some(i) { "▶".to_string() } else { (i + 1).to_string() }))
+                    .child(div().w_5().text_xs().text_color(p.text2).text_center().child(if pos == Some(*i) { "▶".to_string() } else { (i + 1).to_string() }))
                     .child(compact_row_with(
                         v,
-                        pos == Some(i),
+                        pos == Some(*i),
                         Some(Arc::new(move |_, cx: &mut App| {
                             let y = page.upgrade().map(|e| e.read(cx).queue_scroll.offset().y);
                             plc.update(cx, |p, cx| {
                                 if let Some(y) = y {
                                     p.save_queue_scroll(y);
                                 }
-                                p.play_queue_index(i, cx);
+                                p.play_queue_index(*i, cx);
                             });
                         })),
                         extra,
@@ -1975,6 +1990,10 @@ impl WatchPage {
                     )),
             );
         }
+        if range.end < queue_len {
+            list = list.child(div().h(px(QUEUE_ROW_HEIGHT * (queue_len - range.end) as f32)));
+        }
+        let plc2 = pl.clone();
         let plc2 = pl.clone();
         let plc3 = pl.clone();
         let plc4 = pl.clone();
@@ -2007,7 +2026,7 @@ impl WatchPage {
                                 .flex_1()
                                 .min_w_0()
                                 .child(selectable_text("queue-title", title).text_base().font_weight(FontWeight::BOLD).text_color(p.text).truncate())
-                                .child(div().text_xs().text_color(p.text2).child(format!("{} / {}", pos.map(|p| p + 1).unwrap_or(0), queue.len()))),
+                                .child(div().text_xs().text_color(p.text2).child(format!("{} / {}", pos.map(|p| p + 1).unwrap_or(0), queue_len))),
                         )
                         .child(
                             div()
@@ -2742,6 +2761,21 @@ enum QueueScrollAction {
     ScrollTo(usize),
 }
 
+const QUEUE_ROW_HEIGHT: f32 = 110.0;
+const QUEUE_OVERSCAN_ROWS: usize = 3;
+
+/// Returns a bounded queue panel window around the current scroll position.
+fn queue_virtual_range(total: usize, scroll_top: f32, viewport_height: f32) -> std::ops::Range<usize> {
+    if total == 0 {
+        return 0..0;
+    }
+    let first = (scroll_top.max(0.0) / QUEUE_ROW_HEIGHT).floor() as usize;
+    let visible_count = (viewport_height.max(0.0) / QUEUE_ROW_HEIGHT).ceil() as usize + 1;
+    let start = first.saturating_sub(QUEUE_OVERSCAN_ROWS).min(total - 1);
+    let end = first.saturating_add(visible_count).saturating_add(QUEUE_OVERSCAN_ROWS).min(total);
+    start..end.max(start + 1)
+}
+
 fn queue_scroll_action(pos: Option<usize>, scrolled_to: Option<usize>, laid_out: bool, pending: bool) -> QueueScrollAction {
     let Some(i) = pos.filter(|i| scrolled_to != Some(*i)) else {
         return QueueScrollAction::None;
@@ -2822,6 +2856,29 @@ mod queue_merge_tests {
         assert_eq!(queue_scroll_action(Some(50), Some(50), true, false), QueueScrollAction::None);
         // Changing position (e.g. shuffle) scrolls to the new position.
         assert_eq!(queue_scroll_action(Some(12), Some(50), true, false), QueueScrollAction::ScrollTo(11));
+    }
+
+    #[::core::prelude::v1::test]
+    fn queue_panel_virtualizes_large_queues_at_the_top_and_middle() {
+        let top = queue_virtual_range(10_000, 0.0, 400.0);
+        assert_eq!(top.start, 0);
+        assert!(top.len() <= 12);
+        assert!(top.len() >= 8);
+
+        let middle = queue_virtual_range(10_000, 55_000.0, 400.0);
+        assert!(middle.start > 490);
+        assert!(middle.start < 510);
+        assert!(middle.len() <= 12);
+        assert!(middle.end < 550);
+    }
+
+    #[::core::prelude::v1::test]
+    fn queue_panel_virtualization_clamps_at_the_end_and_keeps_short_queues() {
+        let end = queue_virtual_range(30, 100_000.0, 400.0);
+        assert_eq!(end.end, 30);
+        assert!(end.start < 30);
+        assert_eq!(queue_virtual_range(4, 0.0, 400.0), 0..4);
+        assert_eq!(queue_virtual_range(0, 0.0, 400.0), 0..0);
     }
 
     #[::core::prelude::v1::test]

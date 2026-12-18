@@ -376,3 +376,10 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Fixed the initial Watch-page bootstrap for metadata-backed queues. Previously PlaylistPage populated Player.queue with compact metadata stubs, navigated to Watch, and Watch::new called `p.play(stub, ...)` directly. That bypassed `PlaylistQueueBacking` for the first selected video, even though Next/Previous correctly restored models.
 - Watch::new now finds the selected video in the existing queue and calls `play_queue_index_with_start`, which restores the full local/remote VideoItem first and preserves an optional deep-link start timestamp.
 - When a local playlist queue is created during Watch construction, the same backed queue-selection path is used. Incognito still plays from the full local playlist model without attaching persistent backing.
+
+
+## Watch queue panel virtualization (18.12.2026)
+- The Watch queue panel no longer clones the entire Player.queue or constructs card/menu elements for every queued video on each render. It clones only the compact metadata stubs in a small viewport window (400px panel, fixed row-height estimate, 3-row overscan) and inserts top/bottom spacer rows to preserve scroll geometry.
+- Queue item actions and numbering retain the original absolute indices. When Next/Previous, shuffle or queue reordering changes the active position, the scroll handle moves to the active row before calculating the virtual range; saved/restored scroll positions remain unchanged.
+- Added tests for top/middle queue windows, end clamping, empty queues and short queues.
+- Windows run `50201837467` for SHA `7159917f4e5a74c0b59df38cc5659a3b4210fc1c` was still running during this edit; its result is tracked separately from the next combined Windows validation.
