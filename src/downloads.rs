@@ -7,11 +7,12 @@ use crate::api::types::{CaptionTrack, VideoItem};
 use crate::store;
 use crate::ui::toast;
 use gpui_kit::*;
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum JobStatus {
@@ -33,11 +34,45 @@ pub struct Job {
     pub cancel: Arc<AtomicBool>,
 }
 
-#[derive(Default)]
+struct DownloadTask {
+    id: u64,
+    track: Option<CaptionTrack>,
+    saved: Option<futures::channel::oneshot::Sender<()>>,
+}
+
+const MAX_DOWNLOAD_WORKERS: usize = 3;
+const DOWNLOAD_HISTORY_LIMIT: usize = 500;
+const DOWNLOAD_HISTORY_PRUNE_INTERVAL: usize = 100;
+
+/// Download cards and history need only the compact fields, not the long description.
+fn compact_download_video(video: &VideoItem) -> VideoItem {
+    let mut compact = crate::api::types::FeedVideoMetadata::from_video(video).into_video();
+    compact.feedback_token = None;
+    compact
+}
+
 pub struct Downloads {
     pub jobs: Arc<Mutex<Vec<Job>>>,
     next: u64,
     ticking: bool,
+    pending: Arc<Mutex<VecDeque<DownloadTask>>>,
+    pending_ready: Arc<Condvar>,
+    workers_started: bool,
+    completed_since_prune: Arc<AtomicUsize>,
+}
+
+impl Default for Downloads {
+    fn default() -> Self {
+        Self {
+            jobs: Arc::new(Mutex::new(Vec::new())),
+            next: 0,
+            ticking: false,
+            pending: Arc::new(Mutex::new(VecDeque::new())),
+            pending_ready: Arc::new(Condvar::new()),
+            workers_started: false,
+            completed_since_prune: Arc::new(AtomicUsize::new(0)),
+        }
+    }
 }
 
 impl Global for Downloads {}
@@ -110,6 +145,8 @@ pub fn start(video: VideoItem, format: Option<String>, cx: &mut App) {
 }
 
 pub(crate) fn start_with_track(video: VideoItem, format: Option<String>, track: Option<CaptionTrack>, cx: &mut App) {
+    // Keep queued downloads compact even while optional tools are being installed.
+    let video = compact_download_video(&video);
     // First download: ask where to save (once), like a browser does.
     if !store::settings_snapshot().download_dir_chosen {
         let rx = cx.prompt_for_paths(PathPromptOptions {
@@ -185,75 +222,133 @@ pub(crate) fn start_with_track(video: VideoItem, format: Option<String>, track: 
     }
     let d = cx.default_global::<Downloads>();
     d.next += 1;
+    let is_srt = fmt == "srt";
     let job = Job {
         id: d.next,
-        video: video.clone(),
+        video,
         format: fmt,
         status: JobStatus::Queued,
         progress: 0.0,
         detail: String::new(),
         cancel: Arc::new(AtomicBool::new(false)),
     };
-    let jobs = d.jobs.clone();
-    jobs.lock().push(job.clone());
-    toast(cx, tf!("Downloading “{0}”", video.title));
     let jid = job.id;
-    let cancel = job.cancel.clone();
-    let jobs2 = jobs.clone();
+    let title = job.video.title.clone();
+    d.jobs.lock().push(job);
+
     let (saved, completion) = futures::channel::oneshot::channel();
     if let Some(track) = &track {
         let name = transcript::display_name(track).to_owned();
-        let srt = job.format == "srt";
         cx.spawn(async move |cx| {
             if completion.await.is_ok() {
-                let _ = cx.update(|cx| toast(cx, if srt { tf!("Subtitles saved · {0}", name) } else { tf!("Transcript saved · {0}", name) }));
+                let _ = cx.update(|cx| toast(cx, if is_srt { tf!("Subtitles saved · {0}", name) } else { tf!("Transcript saved · {0}", name) }));
             }
         }).detach();
     }
-    std::thread::spawn(move || {
-        let update = |f: &dyn Fn(&mut Job)| {
-            if let Some(j) = jobs2.lock().iter_mut().find(|j| j.id == jid) {
-                f(j);
-            }
-        };
-        // at most 3 downloads at a time; the rest wait their turn
-        loop {
-            if cancel.load(Ordering::SeqCst) {
-                update(&|j| j.status = JobStatus::Cancelled);
-                return;
-            }
-            let running = jobs2.lock().iter().filter(|j| j.status == JobStatus::Running).count();
-            if running < 3 {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(400));
-        }
-        update(&|j| j.status = JobStatus::Running);
-        let res = run_job(&job, track.as_ref(), &cancel, &|p, detail| {
-            update(&|j| {
-                j.progress = p;
-                j.detail = detail.to_string();
-            })
-        })
-        .map(|path| resolve_output(&path, &job.video.id).unwrap_or(path));
-        match res {
-            Ok(path) => {
-                update(&|j| {
-                    j.status = JobStatus::Done(path.clone());
-                    j.progress = 1.0;
-                });
-                let _ = saved.send(());
-            }
-            Err(e) if cancel.load(Ordering::SeqCst) => {
-                let _ = e;
-                update(&|j| j.status = JobStatus::Cancelled)
-            }
-            Err(e) => update(&|j| j.status = JobStatus::Failed(e.to_string())),
-        }
-    });
+
+    d.pending.lock().push_back(DownloadTask { id: jid, track, saved: Some(saved) });
+    start_download_workers(d);
+    d.pending_ready.notify_all();
+    toast(cx, tf!("Downloading “{0}”", title));
     ensure_ticking(cx);
 }
 
+fn start_download_workers(downloads: &mut Downloads) {
+    if downloads.workers_started {
+        return;
+    }
+    downloads.workers_started = true;
+    for _ in 0..MAX_DOWNLOAD_WORKERS {
+        let pending = downloads.pending.clone();
+        let pending_ready = downloads.pending_ready.clone();
+        let jobs = downloads.jobs.clone();
+        let completed_since_prune = downloads.completed_since_prune.clone();
+        std::thread::spawn(move || download_worker_loop(pending, pending_ready, jobs, completed_since_prune));
+    }
+}
+
+fn download_worker_loop(
+    pending: Arc<Mutex<VecDeque<DownloadTask>>>,
+    pending_ready: Arc<Condvar>,
+    jobs: Arc<Mutex<Vec<Job>>>,
+    completed_since_prune: Arc<AtomicUsize>,
+) {
+    loop {
+        let task = {
+            let mut queue = pending.lock();
+            while queue.is_empty() {
+                pending_ready.wait(&mut queue);
+            }
+            queue.pop_front()
+        };
+        let Some(DownloadTask { id, track, saved }) = task else {
+            continue;
+        };
+        let Some(job) = jobs.lock().iter().find(|job| job.id == id).cloned() else {
+            continue;
+        };
+        let cancel = job.cancel.clone();
+        let update = |f: &dyn Fn(&mut Job)| {
+            if let Some(job) = jobs.lock().iter_mut().find(|job| job.id == id) {
+                f(job);
+            }
+        };
+
+        if cancel.load(Ordering::SeqCst) {
+            update(&|job| job.status = JobStatus::Cancelled);
+        } else {
+            update(&|job| job.status = JobStatus::Running);
+            let result = run_job(&job, track.as_ref(), &cancel, &|progress, detail| {
+                update(&|job| {
+                    job.progress = progress;
+                    job.detail = detail.to_string();
+                });
+            })
+            .map(|path| resolve_output(&path, &job.video.id).unwrap_or(path));
+            match result {
+                Ok(path) => {
+                    update(&|job| {
+                        job.status = JobStatus::Done(path);
+                        job.progress = 1.0;
+                    });
+                    if let Some(saved) = saved {
+                        let _ = saved.send(());
+                    }
+                }
+                Err(error) if cancel.load(Ordering::SeqCst) => {
+                    let _ = error;
+                    update(&|job| job.status = JobStatus::Cancelled);
+                }
+                Err(error) => update(&|job| job.status = JobStatus::Failed(error.to_string())),
+            }
+        }
+
+        let completed = completed_since_prune.fetch_add(1, Ordering::Relaxed) + 1;
+        if completed % DOWNLOAD_HISTORY_PRUNE_INTERVAL == 0 {
+            let mut all_jobs = jobs.lock();
+            prune_completed_history(&mut all_jobs, DOWNLOAD_HISTORY_LIMIT);
+        }
+    }
+}
+
+/// Keep every queued/running job and only the most recent completed history.
+fn prune_completed_history(jobs: &mut Vec<Job>, limit: usize) {
+    let finished = jobs.iter().filter(|job| !matches!(job.status, JobStatus::Queued | JobStatus::Running)).count();
+    let mut excess = finished.saturating_sub(limit);
+    if excess == 0 {
+        return;
+    }
+    jobs.retain(|job| {
+        if matches!(job.status, JobStatus::Queued | JobStatus::Running) {
+            true
+        } else if excess > 0 {
+            excess -= 1;
+            false
+        } else {
+            true
+        }
+    });
+}
 fn ensure_ticking(cx: &mut App) {
     if cx.default_global::<Downloads>().ticking {
         return;
@@ -779,18 +874,58 @@ struct Saved {
     error: Option<String>,
 }
 
+struct BoundedSavedHistory(VecDeque<Saved>);
+
+impl<'de> serde::Deserialize<'de> for BoundedSavedHistory {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct BoundedHistoryVisitor;
+        impl<'de> serde::de::Visitor<'de> for BoundedHistoryVisitor {
+            type Value = BoundedSavedHistory;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a sequence of saved download jobs")
+            }
+
+            fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                let mut recent = VecDeque::with_capacity(DOWNLOAD_HISTORY_LIMIT);
+                while let Some(saved) = sequence.next_element::<Saved>()? {
+                    if recent.len() == DOWNLOAD_HISTORY_LIMIT {
+                        recent.pop_front();
+                    }
+                    recent.push_back(saved);
+                }
+                Ok(BoundedSavedHistory(recent))
+            }
+        }
+        deserializer.deserialize_seq(BoundedHistoryVisitor)
+    }
+}
 const HISTORY_KEY: &str = "download_history";
 
 fn save_history(cx: &mut App) {
-    let jobs = cx.default_global::<Downloads>().jobs.lock().clone();
-    let saved: Vec<Saved> = jobs
-        .iter()
-        .filter_map(|j| match &j.status {
-            JobStatus::Done(p) => Some(Saved { video: j.video.clone(), format: j.format.clone(), path: Some(p.clone()), error: None }),
-            JobStatus::Failed(e) => Some(Saved { video: j.video.clone(), format: j.format.clone(), path: None, error: Some(e.clone()) }),
-            _ => None,
-        })
-        .collect();
+    let saved = {
+        let jobs = cx.default_global::<Downloads>().jobs.clone();
+        let mut jobs = jobs.lock();
+        prune_completed_history(&mut jobs, DOWNLOAD_HISTORY_LIMIT);
+        let mut saved: Vec<Saved> = jobs
+            .iter()
+            .rev()
+            .filter_map(|job| match &job.status {
+                JobStatus::Done(path) => Some(Saved { video: compact_download_video(&job.video), format: job.format.clone(), path: Some(path.clone()), error: None }),
+                JobStatus::Failed(error) => Some(Saved { video: compact_download_video(&job.video), format: job.format.clone(), path: None, error: Some(error.clone()) }),
+                _ => None,
+            })
+            .take(DOWNLOAD_HISTORY_LIMIT)
+            .collect();
+        saved.reverse();
+        saved
+    };
     if let Ok(s) = serde_json::to_string(&saved) {
         store::kv_set(HISTORY_KEY, &s);
     }
@@ -799,19 +934,21 @@ fn save_history(cx: &mut App) {
 /// Loads the saved download list at startup.
 pub fn load_history(cx: &mut App) {
     let Some(raw) = store::kv_get(HISTORY_KEY) else { return };
-    let Ok(saved) = serde_json::from_str::<Vec<Saved>>(&raw) else { return };
+    let Ok(BoundedSavedHistory(saved)) = serde_json::from_str::<BoundedSavedHistory>(&raw) else { return };
     let d = cx.default_global::<Downloads>();
     let mut jobs = d.jobs.lock();
     for s in saved {
         d.next += 1;
+        let video = compact_download_video(&s.video);
+        let status = match (s.path, s.error) {
+            (Some(path), _) => JobStatus::Done(path),
+            (None, error) => JobStatus::Failed(error.unwrap_or_default()),
+        };
         jobs.push(Job {
             id: d.next,
-            video: s.video,
+            video,
             format: s.format,
-            status: match (s.path, s.error) {
-                (Some(p), _) => JobStatus::Done(p),
-                (None, e) => JobStatus::Failed(e.unwrap_or_default()),
-            },
+            status,
             progress: 1.0,
             detail: String::new(),
             cancel: Arc::new(AtomicBool::new(false)),
@@ -1157,5 +1294,75 @@ mod name_tests {
         assert_eq!(super::custom_name(&v, "  "), None);
         assert_eq!(super::custom_name(&v, "{channel} - {title} ({id})").as_deref(), Some("Chan - A_B_ test_ (e_04ZrNroTo)"));
         assert_eq!(super::custom_name(&v, "{title}...").as_deref(), Some("A_B_ test_"));
+    }
+}
+
+#[cfg(test)]
+mod download_memory_tests {
+    use super::*;
+
+    fn job(id: u64, status: JobStatus) -> Job {
+        Job {
+            id,
+            video: VideoItem { id: format!("video-{id}"), ..Default::default() },
+            format: "1080".into(),
+            status,
+            progress: 0.0,
+            detail: String::new(),
+            cancel: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    #[test]
+    fn download_models_drop_full_description_and_session_feedback_tokens() {
+        let video = VideoItem {
+            id: "video-id".into(),
+            title: "Title".into(),
+            channel_name: "Channel".into(),
+            thumbnail: "thumb".into(),
+            description_snippet: Some("a long description".into()),
+            feedback_token: Some("session-token".into()),
+            duration_secs: Some(120),
+            ..Default::default()
+        };
+        let compact = compact_download_video(&video);
+        assert_eq!(compact.id, "video-id");
+        assert_eq!(compact.title, "Title");
+        assert_eq!(compact.channel_name, "Channel");
+        assert_eq!(compact.thumbnail, "thumb");
+        assert_eq!(compact.duration_secs, Some(120));
+        assert!(compact.description_snippet.is_none());
+        assert!(compact.feedback_token.is_none());
+    }
+
+    #[test]
+    fn completed_history_is_bounded_without_dropping_active_jobs() {
+        let mut jobs = vec![
+            job(1, JobStatus::Done("one.mp4".into())),
+            job(2, JobStatus::Queued),
+            job(3, JobStatus::Failed("failed".into())),
+            job(4, JobStatus::Running),
+            job(5, JobStatus::Cancelled),
+            job(6, JobStatus::Done("six.mp4".into())),
+        ];
+        prune_completed_history(&mut jobs, 2);
+        assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), vec![2, 4, 5, 6]);
+    }
+
+    #[test]
+    fn saved_history_deserialization_retains_only_the_newest_entries() {
+        let history = (0..DOWNLOAD_HISTORY_LIMIT + 7)
+            .map(|index| Saved {
+                video: VideoItem { id: index.to_string(), ..Default::default() },
+                format: "1080".into(),
+                path: Some(format!("{index}.mp4")),
+                error: None,
+            })
+            .collect::<Vec<_>>();
+        let json = serde_json::to_string(&history).unwrap();
+        let BoundedSavedHistory(recent) = serde_json::from_str::<BoundedSavedHistory>(&json).unwrap();
+        assert_eq!(recent.len(), DOWNLOAD_HISTORY_LIMIT);
+        assert_eq!(recent.front().unwrap().video.id, "7");
+        assert_eq!(recent.back().unwrap().video.id, (DOWNLOAD_HISTORY_LIMIT + 6).to_string());
     }
 }
