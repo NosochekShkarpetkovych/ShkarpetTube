@@ -367,6 +367,8 @@ impl HomePage {
                 crate::perf::mark("home feed fetched");
                 match res {
                     Ok((items, cont)) => {
+                        let items = home_cache::limit_items(items);
+                        let cont = (items.len() < crate::feed::MAX_FEED_ITEMS).then_some(cont).flatten();
                         if chip == 0 && !items.is_empty() {
                             home_cache::save_home(&items, cont.as_deref());
                         }
@@ -383,6 +385,11 @@ impl HomePage {
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {
+        if self.items.ready().is_some_and(|items| items.len() >= crate::feed::MAX_FEED_ITEMS) {
+            self.continuation = None;
+            self.loading_more = false;
+            return;
+        }
         let Some(tok) = self.continuation.clone() else {
             self.loading_more = false;
             return;
@@ -417,10 +424,18 @@ impl HomePage {
                 }
                 this.loading_more = false;
                 if let Ok(p) = res {
-                    if let Some(items) = this.items.ready_mut() {
-                        Arc::make_mut(items).extend(p.items);
-                    }
-                    this.continuation = p.continuation;
+                    let next_continuation = p.continuation;
+                    let reached_limit = if let Some(items) = this.items.ready_mut() {
+                        let items = Arc::make_mut(items);
+                        items.extend(p.items);
+                        if items.len() > crate::feed::MAX_FEED_ITEMS {
+                            items.truncate(crate::feed::MAX_FEED_ITEMS);
+                        }
+                        items.len() >= crate::feed::MAX_FEED_ITEMS
+                    } else {
+                        true
+                    };
+                    this.continuation = if reached_limit { None } else { next_continuation };
                     if this.chip == 0 {
                         if let Some(items) = this.items.ready() {
                             home_cache::save_home(items, this.continuation.as_deref());

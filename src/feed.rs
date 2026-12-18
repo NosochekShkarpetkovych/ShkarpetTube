@@ -9,6 +9,25 @@ pub const VIDEOS_TAB: &str = "EgZ2aWRlb3PyBgQKAjoA";
 pub const SHORTS_TAB: &str = "EgZzaG9ydHPyBgUKA5oBAA==";
 pub const LIVE_TAB: &str = "EgdzdHJlYW1z8gYECgJ6AA==";
 
+/// Maximum number of full VideoItem models retained by one Home/Subscriptions feed page.
+pub const MAX_FEED_ITEMS: usize = 500;
+/// Per-channel persisted feed bound.
+pub const MAX_CHANNEL_FEED_ITEMS: usize = 120;
+
+/// Sort, deduplicate, and retain the newest entries in a combined feed.
+pub fn bounded_feed(mut videos: Vec<VideoItem>) -> Vec<VideoItem> {
+    sort_feed(&mut videos);
+    videos.truncate(MAX_FEED_ITEMS);
+    videos
+}
+
+/// Bound one channel cache independently of the number of followed channels.
+pub fn bounded_channel_feed(mut videos: Vec<VideoItem>) -> Vec<VideoItem> {
+    sort_feed(&mut videos);
+    videos.truncate(MAX_CHANNEL_FEED_ITEMS);
+    videos
+}
+
 pub fn cached_feed(channel_filter: Option<&[String]>) -> (Vec<VideoItem>, Option<i64>) {
     let subs = store::subscriptions();
     let mut all = Vec::new();
@@ -22,10 +41,14 @@ pub fn cached_feed(channel_filter: Option<&[String]>) -> (Vec<VideoItem>, Option
         if let Some((vids, at)) = store::feed_cache_get(&s.channel_id) {
             oldest = Some(oldest.map_or(at, |o: i64| o.min(at)));
             all.extend(vids);
+            // Cap intermediate growth too: many subscriptions must not build
+            // an unbounded temporary Vec before the aggregate feed is sorted.
+            if all.len() > MAX_FEED_ITEMS * 2 {
+                all = bounded_feed(all);
+            }
         }
     }
-    sort_feed(&mut all);
-    (all, oldest)
+    (bounded_feed(all), oldest)
 }
 
 pub fn sort_feed(v: &mut Vec<VideoItem>) {
@@ -136,4 +159,38 @@ pub fn refresh(channel_filter: Option<Vec<String>>, progress: impl Fn(usize, usi
     let filter = channel_filter.as_deref();
     let (feed, _) = cached_feed(filter);
     (feed, failed.load(Ordering::SeqCst))
+}
+
+
+#[cfg(test)]
+mod feed_memory_tests {
+    use super::{bounded_channel_feed, bounded_feed, MAX_CHANNEL_FEED_ITEMS, MAX_FEED_ITEMS};
+    use crate::api::types::VideoItem;
+
+    fn videos(count: usize) -> Vec<VideoItem> {
+        (0..count).map(|index| VideoItem {
+            id: format!("video-{index}"),
+            published_ts: Some(index as i64),
+            ..Default::default()
+        }).collect()
+    }
+
+    #[test]
+    fn combined_feed_keeps_only_the_newest_unique_items() {
+        let mut items = videos(MAX_FEED_ITEMS + 25);
+        items.push(items[MAX_FEED_ITEMS - 1].clone());
+        let bounded = bounded_feed(items);
+        assert_eq!(bounded.len(), MAX_FEED_ITEMS);
+        assert_eq!(bounded.first().and_then(|video| video.published_ts), Some((MAX_FEED_ITEMS + 24) as i64));
+        assert_eq!(bounded.last().and_then(|video| video.published_ts), Some(25));
+        let mut ids = std::collections::HashSet::new();
+        assert!(bounded.iter().all(|video| ids.insert(video.id.as_str())));
+    }
+
+    #[test]
+    fn one_channel_cache_has_its_own_smaller_bound() {
+        let bounded = bounded_channel_feed(videos(MAX_CHANNEL_FEED_ITEMS + 10));
+        assert_eq!(bounded.len(), MAX_CHANNEL_FEED_ITEMS);
+        assert_eq!(bounded.first().and_then(|video| video.published_ts), Some((MAX_CHANNEL_FEED_ITEMS + 9) as i64));
+    }
 }
