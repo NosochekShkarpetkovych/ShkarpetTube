@@ -1598,7 +1598,11 @@ pub fn playlist_remote_video_get(namespace: &str, playlist_id: &str, video_id: &
     }
     let key = playlist_remote_video_key(namespace, playlist_id, video_id);
     let cached: CachedPlaylistVideo = serde_json::from_str(&kv_get(&key)?).ok()?;
-    let age = chrono::Utc::now().timestamp().saturating_sub(cached.cached_at);
+    let now = chrono::Utc::now().timestamp();
+    if cached.cached_at > now {
+        return None;
+    }
+    let age = now - cached.cached_at;
     (0..=3 * 24 * 60 * 60).contains(&age).then_some(cached.video)
 }
 

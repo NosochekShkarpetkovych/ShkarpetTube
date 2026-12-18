@@ -149,8 +149,28 @@ impl PlaylistPage {
     fn remote_cache_namespace(&self)->Option<String>{if crate::incognito::active(){return None;} match &self.source{Source::Local(_)=>None,Source::Remote(_) if self.authed=>crate::api::auth::account_cache_key().map(|k|format!("account:{k}")),Source::Remote(_)=>Some("public".into())}}
     fn append_videos(&mut self,videos:Vec<VideoItem>){let ns=self.remote_cache_namespace();let pid=match &self.source{Source::Remote(id)=>Some(id.clone()),_=>None};if let Some(items)=self.videos.ready_mut(){let mut ids:std::collections::HashSet<String>=items.iter().map(|v|v.id.clone()).collect();for video in videos{if !ids.insert(video.id.clone()){continue;}if let(Some(ns),Some(pid))=(ns.as_deref(),pid.as_deref()){store::playlist_remote_video_set(ns,pid,&video);}items.push(PlaylistVideoEntry::new(video));}}}
     fn load_entry(entry:&mut PlaylistVideoEntry,source:&Source,ns:Option<&str>){if entry.resident.is_some(){return;}entry.resident=match source{Source::Local(id)=>store::playlist_item(*id,&entry.id),Source::Remote(id)=>ns.and_then(|n|store::playlist_remote_video_get(n,id,&entry.id))};}
-    fn rehydrate_all(&mut self)->Vec<VideoItem>{let source=match &self.source{Source::Remote(id)=>Source::Remote(id.clone()),Source::Local(id)=>Source::Local(*id)};let ns=self.remote_cache_namespace();self.videos.ready_mut().map(|v|{v.iter_mut().filter_map(|e|{Self::load_entry(e,&source,ns.as_deref());e.resident.clone()}).collect()}).unwrap_or_default()}
-    fn maintain_resident_window(&mut self,visible:&[usize]){let source=match &self.source{Source::Remote(id)=>Source::Remote(id.clone()),Source::Local(id)=>Source::Local(*id)};let ns=self.remote_cache_namespace();let can_evict=matches!(&source,Source::Local(_))||ns.is_some();if let Some(entries)=self.videos.ready_mut(){if !can_evict{return;}for(i,e)in entries.iter_mut().enumerate(){if visible.contains(&i){Self::load_entry(e,&source,ns.as_deref());}else{e.resident=None;}}}}
+    /// Build a temporary bulk-action queue without expanding the page's resident set.
+    fn rehydrate_all(&self)->Vec<VideoItem>{
+        let ns=self.remote_cache_namespace();
+        self.videos.ready().map(|entries|entries.iter().filter_map(|entry|{
+            entry.resident.clone().or_else(||match &self.source{
+                Source::Local(id)=>store::playlist_item(*id,&entry.id),
+                Source::Remote(id)=>ns.as_deref().and_then(|n|store::playlist_remote_video_get(n,id,&entry.id)),
+            })
+        }).collect()).unwrap_or_default()
+    }
+    fn maintain_resident_window(&mut self,visible:&[usize]){
+        let source=match &self.source{Source::Remote(id)=>Source::Remote(id.clone()),Source::Local(id)=>Source::Local(*id)};
+        let ns=self.remote_cache_namespace();
+        let can_evict=matches!(&source,Source::Local(_))||ns.is_some();
+        let keep:std::collections::HashSet<usize>=visible.iter().copied().collect();
+        if let Some(entries)=self.videos.ready_mut(){
+            if !can_evict{return;}
+            for(i,e)in entries.iter_mut().enumerate(){
+                if keep.contains(&i){Self::load_entry(e,&source,ns.as_deref());}else{e.resident=None;}
+            }
+        }
+    }
     /// Take ownership of the next continuation token, rejecting loops and page-limit overflow.
     fn take_continuation(&mut self) -> Option<String> {
         if self.pages_loaded >= innertube::MAX_PLAYLIST_PAGES {
@@ -680,6 +700,14 @@ mod playlist_virtualization_tests {
     #[::core::prelude::v1::test]
     fn short_playlists_render_all_rows() {
         assert_eq!(playlist_virtual_range(8, 0.0, 880.0), 0..8);
+    }
+
+    #[::core::prelude::v1::test]
+    fn middle_window_is_bounded_to_about_fifty_rows() {
+        let range=playlist_virtual_range(10_000,55_000.0,880.0);
+        assert!(range.len()>=40);
+        assert!(range.len()<=50);
+        assert!(range.start>400);
     }
 }
 

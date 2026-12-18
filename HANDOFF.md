@@ -251,3 +251,11 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Windows run `50191544412` on SHA `228e111ced9d30265f4a839bf0e8603a3db256e4` completed successfully; Windows Build and Test passed. Packaging steps were skipped.
 - Playlist page conversion started: compact `PlaylistVideoEntry` metadata with optional resident `VideoItem`; local rehydration via `store::playlist_item`, remote via account/public-scoped backing cache. Incognito and authenticated sessions without stable account key do not evict.
 - This source change requires Windows Build/Test and further review of rendering, scroll-back, bulk actions, watched removal, and local playlist ordering. Manual UI testing remains unperformed.
+
+
+## Playlist resident-window follow-up (18.12.2026)
+- Bulk Play all and Download all now hydrate missing models into a temporary vector without retaining those models in PlaylistPage; the normal resident set remains bounded to the visible virtual rows.
+- Resident-window membership uses a HashSet for linear membership checks while walking metadata entries.
+- Remote per-video cache now rejects future timestamps as well as expired entries.
+- Added a test asserting a middle virtual window remains within 40–50 rows (for the current 880px viewport and 110px row height).
+- Windows run `50193256896` for prior source SHA `478eafb195a612c3c2ed4a6d829317e6b3e44a4c` was still in progress at the time of this follow-up; its result must be recorded separately. This follow-up needs its own Windows Build/Test run.
