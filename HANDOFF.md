@@ -338,3 +338,10 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 ## Playlist final resident-set consistency follow-up (18.12.2026)
 - Bulk remote queue reconstruction reattaches each entry's session-bound feedback token after moving its full VideoItem from the dedicated SQLite table. The token remains RAM-only and never enters persisted JSON.
 - Resident-index delta bookkeeping now starts with an empty next set and inserts only rows confirmed to contain a full resident model. Failed/missing backing reads stay out of the set and are retried on subsequent renders rather than being treated as hydrated.
+
+
+## Playlist card/menu model sharing (18.12.2026)
+- Playlist resident models are now stored as `Arc<VideoItem>`. The virtualized playlist card uses the same Arc allocation as the page's resident entry.
+- Added `compact_row_with_shared` for callers that already own a shared model. The playlist render passes an Arc clone, and both the right-click menu and three-dots menu capture Arc handles rather than independently cloning full VideoItem structs.
+- Existing compact-row API signatures remain available for non-playlist callers; those callers still supply borrowed VideoItems and are adapted through the shared implementation. Visual/menu behavior and route handling are unchanged.
+- This keeps menu closures from silently adding two extra full VideoItem copies per visible playlist row. The resident-window count now reflects the same underlying full model objects retained by row/menu closures.

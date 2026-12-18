@@ -33,7 +33,7 @@ struct PlaylistVideoEntry {
     is_members_only: bool,
     /// Session-bound; kept in RAM only because VideoItem intentionally skips it in Serde.
     feedback_token: Option<String>,
-    resident: Option<VideoItem>,
+    resident: Option<Arc<VideoItem>>,
 }
 
 impl PlaylistVideoEntry {
@@ -56,7 +56,7 @@ impl PlaylistVideoEntry {
             playlist_id: video.playlist_id.clone(),
             is_members_only: video.is_members_only,
             feedback_token: video.feedback_token.clone(),
-            resident: keep_resident.then_some(video),
+            resident: if keep_resident { Some(Arc::new(video)) } else { None },
         }
     }
 
@@ -346,7 +346,7 @@ impl PlaylistPage {
         };
         if let Some(mut video) = restored {
             video.feedback_token = entry.feedback_token.clone();
-            entry.resident = Some(video);
+            entry.resident = Some(Arc::new(video));
         }
     }
 
@@ -360,7 +360,7 @@ impl PlaylistPage {
                     .unwrap_or_default();
                 self.videos.ready().map(|entries| {
                     entries.iter().map(|entry| {
-                        let mut video = entry.resident.clone()
+                        let mut video = entry.resident.as_ref().map(|resident| resident.as_ref().clone())
                             .or_else(|| cached.remove(&entry.id))
                             .unwrap_or_else(|| entry.fallback_video());
                         // VideoItem intentionally omits this session-bound token from SQLite.
@@ -858,11 +858,11 @@ impl Render for PlaylistPage {
                     // fallback is temporary, not marked resident, so a later normal-mode
                     // render can restore the real full model from its backing store.
                     let fallback;
-                    let v = if let Some(video) = entry.resident.as_ref() {
-                        video
+                    let v: Arc<VideoItem> = if let Some(video) = entry.resident.as_ref() {
+                        Arc::clone(video)
                     } else {
                         fallback = entry.fallback_video();
-                        &fallback
+                        Arc::new(fallback)
                     };
                     let extra = if editable {
                         let (page, rid) = (cx.entity().downgrade(), v.id.clone());
@@ -881,8 +881,8 @@ impl Render for PlaylistPage {
                         .items_center()
                         .gap_2()
                         .child(div().w_6().text_sm().text_color(p.text2).text_center().child((i + 1).to_string()))
-                        .child(div().flex_1().min_w_0().child(compact_row_with(
-                            v,
+                        .child(div().flex_1().min_w_0().child(compact_row_with_shared(
+                            Arc::clone(&v),
                             false,
                             Some({
                                 let entity = cx.entity().downgrade();
