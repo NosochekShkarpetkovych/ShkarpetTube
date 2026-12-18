@@ -5,7 +5,7 @@ use anyhow::Result;
 use parking_lot::{Mutex, RwLock};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -624,6 +624,14 @@ const TABLES: &str = "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value
      CREATE TABLE IF NOT EXISTS playlist_items (playlist_id INTEGER NOT NULL, video_id TEXT NOT NULL, json TEXT NOT NULL, added_at INTEGER NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(playlist_id, video_id));
      CREATE TABLE IF NOT EXISTS search_history (query TEXT PRIMARY KEY, at INTEGER NOT NULL);
      CREATE TABLE IF NOT EXISTS feed_cache (channel_id TEXT PRIMARY KEY, json TEXT NOT NULL, fetched_at INTEGER NOT NULL);
+     CREATE TABLE IF NOT EXISTS feed_video_items (
+         namespace TEXT NOT NULL,
+         video_id TEXT NOT NULL,
+         cached_at INTEGER NOT NULL,
+         json TEXT NOT NULL,
+         PRIMARY KEY(namespace, video_id)
+     );
+     CREATE INDEX IF NOT EXISTS idx_feed_video_items_cached_at ON feed_video_items(cached_at);
      CREATE TABLE IF NOT EXISTS channel_speed (channel_id TEXT PRIMARY KEY, speed REAL NOT NULL);
      CREATE TABLE IF NOT EXISTS saved_playlists (playlist_id TEXT PRIMARY KEY, json TEXT NOT NULL, added_at INTEGER NOT NULL);
      CREATE TABLE IF NOT EXISTS playlist_remote_items (
@@ -938,6 +946,171 @@ pub fn feed_cache_put(channel_id: &str, videos: &[VideoItem]) {
             "INSERT INTO feed_cache VALUES (?1, ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET json=excluded.json, fetched_at=excluded.fetched_at",
             params![channel_id, j, crate::api::json::now()],
         );
+    }
+}
+
+
+// ──────────────────────── feed full-model backing cache ────────────────────────
+
+/// Keep feed backing data small and self-cleaning even when a user follows many channels.
+pub const FEED_VIDEO_CACHE_MAX_ITEMS: i64 = 20_000;
+pub const FEED_VIDEO_CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 60 * 60;
+/// Only this many full models may be resident in the per-page LRU at once.
+pub const FEED_VIDEO_MEMORY_CAPACITY: usize = 64;
+
+fn feed_video_cache_prune_on(conn: &Connection, now: i64, max_items: i64) -> bool {
+    let cutoff = now.saturating_sub(FEED_VIDEO_CACHE_MAX_AGE_SECS);
+    conn.execute(
+        "DELETE FROM feed_video_items WHERE cached_at < ?1 OR cached_at > ?2",
+        params![cutoff, now],
+    ).is_ok()
+        && conn.execute(
+            "DELETE FROM feed_video_items
+             WHERE rowid NOT IN (
+                 SELECT rowid FROM feed_video_items
+                 ORDER BY cached_at DESC, rowid DESC LIMIT ?1
+             )",
+            [max_items],
+        ).is_ok()
+}
+
+fn feed_video_cache_put_on(
+    conn: &mut Connection,
+    namespace: &str,
+    videos: &[VideoItem],
+    now: i64,
+) -> bool {
+    if namespace.is_empty() {
+        return false;
+    }
+    let Ok(tx) = conn.transaction() else { return false };
+    for video in videos {
+        let Ok(json) = serde_json::to_string(video) else {
+            let _ = tx.rollback();
+            return false;
+        };
+        if tx.execute(
+            "INSERT INTO feed_video_items(namespace, video_id, cached_at, json)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(namespace, video_id)
+             DO UPDATE SET cached_at=excluded.cached_at, json=excluded.json",
+            params![namespace, video.id, now, json],
+        ).is_err() {
+            let _ = tx.rollback();
+            return false;
+        }
+    }
+    if !feed_video_cache_prune_on(&tx, now, FEED_VIDEO_CACHE_MAX_ITEMS) {
+        let _ = tx.rollback();
+        return false;
+    }
+    tx.commit().is_ok()
+}
+
+fn feed_video_cache_get_on(
+    conn: &Connection,
+    namespace: &str,
+    video_id: &str,
+    now: i64,
+) -> Option<VideoItem> {
+    if namespace.is_empty() || video_id.is_empty() {
+        return None;
+    }
+    let row = conn.query_row(
+        "SELECT cached_at, json FROM feed_video_items WHERE namespace=?1 AND video_id=?2",
+        params![namespace, video_id],
+        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+    ).optional().ok()??;
+    let age = now.saturating_sub(row.0);
+    if !(0..=FEED_VIDEO_CACHE_MAX_AGE_SECS).contains(&age) {
+        let _ = conn.execute(
+            "DELETE FROM feed_video_items WHERE namespace=?1 AND video_id=?2",
+            params![namespace, video_id],
+        );
+        return None;
+    }
+    match serde_json::from_str::<VideoItem>(&row.1) {
+        Ok(video) if video.id == video_id => Some(video),
+        _ => {
+            let _ = conn.execute(
+                "DELETE FROM feed_video_items WHERE namespace=?1 AND video_id=?2",
+                params![namespace, video_id],
+            );
+            None
+        }
+    }
+}
+
+/// Persist full models under a caller-provided account/channel/feed namespace.
+/// Incognito never reads or writes this backing store.
+pub fn feed_video_cache_put(namespace: &str, videos: &[VideoItem]) -> bool {
+    if crate::incognito::active() {
+        return false;
+    }
+    let mut conn = db().lock();
+    feed_video_cache_put_on(&mut conn, namespace, videos, crate::api::json::now())
+}
+
+pub fn feed_video_cache_get(namespace: &str, video_id: &str) -> Option<VideoItem> {
+    if crate::incognito::active() {
+        return None;
+    }
+    let conn = db().lock();
+    feed_video_cache_get_on(&conn, namespace, video_id, crate::api::json::now())
+}
+
+pub fn feed_video_cache_remove_namespace(namespace: &str) {
+    if crate::incognito::active() || namespace.is_empty() {
+        return;
+    }
+    let _ = db().lock().execute(
+        "DELETE FROM feed_video_items WHERE namespace=?1",
+        [namespace],
+    );
+}
+
+/// Small LRU for the models currently needed by visible feed rows. The list of
+/// metadata may be large; full VideoItems never grow beyond this resident window.
+#[derive(Default)]
+pub struct FeedVideoResidentCache {
+    entries: HashMap<(String, String), Arc<VideoItem>>,
+    order: VecDeque<(String, String)>,
+}
+
+impl FeedVideoResidentCache {
+    pub fn get(&mut self, namespace: &str, video_id: &str) -> Option<Arc<VideoItem>> {
+        if crate::incognito::active() {
+            self.clear();
+            return None;
+        }
+        let key = (namespace.to_owned(), video_id.to_owned());
+        if let Some(video) = self.entries.get(&key).cloned() {
+            if let Some(index) = self.order.iter().position(|entry| entry == &key) {
+                self.order.remove(index);
+            }
+            self.order.push_back(key);
+            return Some(video);
+        }
+        let video = Arc::new(feed_video_cache_get(namespace, video_id)?);
+        self.entries.insert(key.clone(), video.clone());
+        self.order.push_back(key);
+        while self.entries.len() > FEED_VIDEO_MEMORY_CAPACITY {
+            if let Some(oldest) = self.order.pop_front() {
+                self.entries.remove(&oldest);
+            } else {
+                break;
+            }
+        }
+        Some(video)
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.order.clear();
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
     }
 }
 
@@ -2355,5 +2528,80 @@ mod topbar_visibility_settings_tests {
         }));
         assert!(!s.show_topbar_back && !s.show_topbar_search && !s.show_topbar_settings);
         assert!(s.show_topbar_forward && s.show_topbar_downloads);
+    }
+}
+
+#[cfg(test)]
+mod feed_video_cache_tests {
+    use super::{
+        feed_video_cache_get_on, feed_video_cache_prune_on, feed_video_cache_put_on,
+        FEED_VIDEO_CACHE_MAX_AGE_SECS,
+    };
+    use crate::api::types::VideoItem;
+    use rusqlite::Connection;
+
+    fn db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE feed_video_items (
+                namespace TEXT NOT NULL,
+                video_id TEXT NOT NULL,
+                cached_at INTEGER NOT NULL,
+                json TEXT NOT NULL,
+                PRIMARY KEY(namespace, video_id)
+            );"
+        ).unwrap();
+        conn
+    }
+
+    fn video(id: &str, title: &str) -> VideoItem {
+        VideoItem {
+            id: id.to_string(),
+            title: title.to_string(),
+            description_snippet: Some("full description".into()),
+            feedback_token: Some("session-only".into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn backing_cache_round_trips_full_models_but_not_session_tokens() {
+        let mut conn = db();
+        assert!(feed_video_cache_put_on(&mut conn, "account:one", &[video("a", "A")], 1000));
+        let restored = feed_video_cache_get_on(&conn, "account:one", "a", 1001).unwrap();
+        assert_eq!(restored.title, "A");
+        assert_eq!(restored.description_snippet.as_deref(), Some("full description"));
+        assert_eq!(restored.feedback_token, None);
+    }
+
+    #[test]
+    fn namespaces_do_not_leak_models_between_accounts_or_channels() {
+        let mut conn = db();
+        assert!(feed_video_cache_put_on(&mut conn, "account:one", &[video("a", "One")], 1000));
+        assert!(feed_video_cache_put_on(&mut conn, "account:two", &[video("a", "Two")], 1000));
+        assert_eq!(feed_video_cache_get_on(&conn, "account:one", "a", 1001).unwrap().title, "One");
+        assert_eq!(feed_video_cache_get_on(&conn, "account:two", "a", 1001).unwrap().title, "Two");
+        assert!(feed_video_cache_get_on(&conn, "channel:one", "a", 1001).is_none());
+    }
+
+    #[test]
+    fn stale_and_future_models_are_rejected_and_removed() {
+        let mut conn = db();
+        assert!(feed_video_cache_put_on(&mut conn, "channel:one", &[video("old", "Old")], 1000));
+        assert!(feed_video_cache_get_on(&conn, "channel:one", "old", 1000 + FEED_VIDEO_CACHE_MAX_AGE_SECS + 1).is_none());
+        assert!(feed_video_cache_put_on(&mut conn, "channel:one", &[video("future", "Future")], 9000));
+        assert!(feed_video_cache_get_on(&conn, "channel:one", "future", 8999).is_none());
+    }
+
+    #[test]
+    fn prune_applies_a_global_row_bound() {
+        let mut conn = db();
+        assert!(feed_video_cache_put_on(&mut conn, "a", &[video("1", "1"), video("2", "2")], 1000));
+        assert!(feed_video_cache_put_on(&mut conn, "b", &[video("3", "3"), video("4", "4")], 1001));
+        assert!(feed_video_cache_prune_on(&conn, 1001, 3));
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM feed_video_items", [], |r| r.get(0)).unwrap();
+        assert_eq!(count, 3);
+        assert!(feed_video_cache_get_on(&conn, "a", "1", 1001).is_none());
+        assert!(feed_video_cache_get_on(&conn, "b", "4", 1001).is_some());
     }
 }

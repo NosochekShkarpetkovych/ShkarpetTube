@@ -54,6 +54,7 @@
 Статичний аудит локалізації завершений. Пакування, ручні UI-перевірки та RAM stage 2 залишаються відкритими; CI не замінює жоден із цих пунктів.
 
 ## Останній запис
+- 18.12.2026: RAM stage 2 foundation — added compact `FeedVideoMetadata` (omits long description snippets; session feedback tokens remain memory-only), SQLite full-model backing table with account/channel namespace isolation, 3-day TTL, global 20,000-row cap, and a 64-entry per-page resident LRU. Added tests for metadata reduction, backing round-trip, namespace isolation, expiry and global pruning. UI is not switched yet; next step converts Subscriptions snapshots/rendering and bulk actions to metadata + visible-window hydration. Validate Windows Build/Test.
 - 18.12.2026: Windows #295 (`50384376141`, code HEAD `3d4d2bf`) — Build SUCCESS, Test SUCCESS: 318 passed, 0 failed, 41 ignored. Перевірено grouped Features links і попередні comment-owner/RAM-stage-1 зміни.
 - 18.12.2026: Windows #294 (`50383205788`, `f3f8388`) — Build SUCCESS, Test SUCCESS: 318 passed, 0 failed, 41 ignored. Підтверджено fail-closed comment ownership fallback.
 - 18.12.2026: Windows #293 (`50381686002`, `8ab0c6b`) — Build SUCCESS, Test SUCCESS: 316 passed, 0 failed, 41 ignored. Підтверджено E0502 fix і RAM feed stage 1.
@@ -129,13 +130,13 @@
 - 18.12.2026: Updater fail-closed asset selection — `pick_asset` now rejects missing/malformed SHA-256 digests before presenting the update as installable; added tests for missing and invalid digest. Download metadata read failures now also remove the partial installer. This complements the existing size cap, byte-count checks and mandatory digest verification. HANDOFF updated in the same commit; validate Windows Build/Test.
 
 ## Поточна контрольна точка (18.12.2026)
-- PR #2 open Draft, base `main`, not merged. Code HEAD: `3d4d2bf93f6c10683ebde802fb0cec472e1465ef`.
-- Latest Windows runs #293 (`50381686002`), #294 (`50383205788`) and #295 (`50384376141`) — all Build/Test SUCCESS. #293: 316 passed; #294/#295: 318 passed; each 0 failed, 41 ignored.
-- Stack overflow during rustc test-binary compilation was resolved by moving comment-owner predicate/tests into `src/comment_owner.rs`; `recursion_limit` remains 1024. Comment edit/delete ownership is fail-closed: exact channel ID first; without ID, only literal handle-to-handle match.
-- Features catalogue expanded and grouped, using existing translations across all 15 locales.
-- RAM feed stage 1 committed: 500 full models per Home/Subscriptions page and 120 per-channel cache. Interim only; stage 2 must replace full-model caps with SQLite-backed compact metadata and on-demand visible-window hydration to keep older videos scrollable.
-- Windows packaging/installer/ZIP not verified; PR CI skips Package/Upload Artifact. Manual UI tests pending user verification.
-- Update HANDOFF in same commit after each code/config/docs change. Ignore Linux CI completely; never modify `main`.
+- PR #2 open Draft, base `main`, not merged. Parent code HEAD: `71b37fa0e753f65a1a240d34ee9e85fae4af4de4`.
+- Windows #293 (`50381686002`), #294 (`50383205788`), #295 (`50384376141`) all Build/Test SUCCESS. #296 (`50385908033`) documentation-only HANDOFF commit Build/Test SUCCESS.
+- Comment ownership is fail-closed: exact channel ID first; without ID, only literal handle-to-handle match.
+- Features catalogue grouped across Player, Content filters, Subscriptions, Privacy and Import/export; all translation keys exist in all 15 locales.
+- RAM stage 1 remains a temporary guard: 500 full models per Home/Subscriptions page and 120 per channel cache. RAM stage 2 foundation adds compact metadata + SQLite full-model backing with namespace isolation, 3-day TTL, global 20,000-row disk cap and 64-entry resident LRU. UI has not been switched yet.
+- Next: validate the backing-store foundation on Windows, then migrate Subscriptions to metadata snapshots and visible-window hydration while preserving queue/bulk actions; then migrate Home.
+- Windows packaging/installer/ZIP and manual UI tests remain unverified/pending user. `recursion_limit` remains 1024. Ignore Linux CI completely; never modify `main`.
 
 - 18.12.2026: RAM follow-up — кеш зображень тепер синхронно витісняє найдавніший LRU-запис перед новою вставкою, тому кількість записів фізично не може перевищити 256 під час швидкого гортання. Додано regression-тест пріоритету старих сторінок і найстарішого запису поточної сторінки. Windows Build/Test для цього коміту очікуються окремо.
 

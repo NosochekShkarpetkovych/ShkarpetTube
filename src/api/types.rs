@@ -31,6 +31,84 @@ pub struct VideoItem {
     pub feedback_token: Option<String>,
 }
 
+/// Compact data needed to keep a feed row visible without retaining its full
+/// VideoItem (notably the longer description snippet). Full models live in SQLite
+/// and are hydrated only when a row is rendered or a bulk action is requested.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct FeedVideoMetadata {
+    pub id: String,
+    pub title: String,
+    pub channel_name: String,
+    pub channel_id: Option<String>,
+    pub channel_avatar: Option<String>,
+    pub thumbnail: String,
+    pub compact_thumbnail: Option<String>,
+    pub duration_text: Option<String>,
+    pub duration_secs: Option<u64>,
+    pub views_text: Option<String>,
+    pub published_text: Option<String>,
+    pub published_ts: Option<i64>,
+    pub is_live: bool,
+    pub is_short: bool,
+    pub is_upcoming: bool,
+    pub playlist_id: Option<String>,
+    pub is_members_only: bool,
+    /// Kept only for the current session; never written to the feed metadata cache.
+    #[serde(skip)]
+    pub feedback_token: Option<String>,
+}
+
+impl FeedVideoMetadata {
+    pub fn from_video(video: &VideoItem) -> Self {
+        Self {
+            id: video.id.clone(),
+            title: video.title.clone(),
+            channel_name: video.channel_name.clone(),
+            channel_id: video.channel_id.clone(),
+            channel_avatar: video.channel_avatar.clone(),
+            thumbnail: video.thumbnail.clone(),
+            compact_thumbnail: video.compact_thumbnail.clone(),
+            duration_text: video.duration_text.clone(),
+            duration_secs: video.duration_secs,
+            views_text: video.views_text.clone(),
+            published_text: video.published_text.clone(),
+            published_ts: video.published_ts,
+            is_live: video.is_live,
+            is_short: video.is_short,
+            is_upcoming: video.is_upcoming,
+            playlist_id: video.playlist_id.clone(),
+            is_members_only: video.is_members_only,
+            feedback_token: video.feedback_token.clone(),
+        }
+    }
+
+    /// A lightweight fallback for rendering if the full-model cache was evicted.
+    pub fn into_video(self) -> VideoItem {
+        VideoItem {
+            id: self.id,
+            title: self.title,
+            channel_name: self.channel_name,
+            channel_id: self.channel_id,
+            channel_avatar: self.channel_avatar,
+            thumbnail: self.thumbnail,
+            compact_thumbnail: self.compact_thumbnail,
+            duration_text: self.duration_text,
+            duration_secs: self.duration_secs,
+            views_text: self.views_text,
+            published_text: self.published_text,
+            published_ts: self.published_ts,
+            is_live: self.is_live,
+            is_short: self.is_short,
+            is_upcoming: self.is_upcoming,
+            playlist_id: self.playlist_id,
+            is_members_only: self.is_members_only,
+            feedback_token: self.feedback_token,
+            ..Default::default()
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct ChannelItem {
@@ -368,4 +446,38 @@ pub struct ChatBatch {
     pub next: Option<String>,
     /// how long to wait before asking for more
     pub timeout_ms: u64,
+}
+
+#[cfg(test)]
+mod feed_video_metadata_tests {
+    use super::{FeedVideoMetadata, VideoItem};
+
+    #[test]
+    fn metadata_keeps_card_fields_without_full_description_or_session_token() {
+        let video = VideoItem {
+            id: "video".into(),
+            title: "Title".into(),
+            channel_name: "Channel".into(),
+            channel_id: Some("UC123".into()),
+            channel_avatar: Some("avatar".into()),
+            thumbnail: "thumb".into(),
+            description_snippet: Some("large description".into()),
+            feedback_token: Some("session token".into()),
+            is_short: true,
+            ..Default::default()
+        };
+        let metadata = FeedVideoMetadata::from_video(&video);
+        assert_eq!(metadata.title, "Title");
+        assert_eq!(metadata.channel_avatar.as_deref(), Some("avatar"));
+        assert_eq!(metadata.feedback_token.as_deref(), Some("session token"));
+        let serialized = serde_json::to_string(&metadata).unwrap();
+        assert!(!serialized.contains("large description"));
+        assert!(!serialized.contains("session token"));
+
+        let restored = FeedVideoMetadata::from_video(&video).into_video();
+        assert_eq!(restored.id, video.id);
+        assert_eq!(restored.title, video.title);
+        assert_eq!(restored.description_snippet, None);
+        assert_eq!(restored.feedback_token.as_deref(), Some("session token"));
+    }
 }
