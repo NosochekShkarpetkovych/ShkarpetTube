@@ -981,6 +981,7 @@ impl Tab {
 /// At most this many tabs; more would only hold pages nobody looks at.
 const MAX_TABS: usize = 12;
 const MAX_BACKGROUND_PLAYERS: usize = 2;
+const MAX_PAGE_HISTORY: usize = 40;
 
 #[cfg(all(test, windows))]
 mod tab_playback_smoke {
@@ -2480,7 +2481,7 @@ impl AppView {
         }
         // Don't keep stale watch pages in history for the same video
         self.history.push((old_route, old_page));
-        if self.history.len() > 40 {
+        if self.history.len() > MAX_PAGE_HISTORY {
             self.history.remove(0);
         }
         self.forward.clear();
@@ -5011,6 +5012,9 @@ impl Render for AppView {
                     let old = std::mem::replace(&mut self.route, r);
                     let old_page = std::mem::replace(&mut self.page, page);
                     self.history.push((old, old_page));
+                    if self.history.len() > MAX_PAGE_HISTORY {
+                        self.history.remove(0);
+                    }
                 }
             }
         }
