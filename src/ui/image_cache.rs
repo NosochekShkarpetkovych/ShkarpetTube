@@ -112,13 +112,50 @@ async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
     receive.await?
 }
 
+/// Hard limits for image responses and decoder allocations.
+const MAX_IMAGE_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
+const MAX_DECODE_PIXELS: u64 = 4 * 1024 * 1024;
+const DECODE_ALLOC_LIMIT: usize = 24 * 1024 * 1024;
+const ANIM_DECODE_ALLOC_LIMIT: usize = 16 * 1024 * 1024;
+
+fn decode_limits(max_alloc: usize) -> image::Limits {
+    let mut limits = image::Limits::default();
+    // Width/height are checked from decoder headers before pixel buffers are allocated.
+    limits.max_alloc = Some(max_alloc as u64);
+    limits
+}
+
+fn dimensions_within_decode_limit(width: u32, height: u32) -> bool {
+    width > 0
+        && height > 0
+        && u64::from(width).saturating_mul(u64::from(height)) <= MAX_DECODE_PIXELS
+}
+
 /// Downloads an image and decodes it (BGRA, like gpui), shrinking oversized ones.
 fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
-    let bytes = crate::api::http::get_bytes(url, &[])?;
+    let bytes = crate::api::http::get_bytes_limited(url, &[], MAX_IMAGE_DOWNLOAD_BYTES)?;
     if let Some(frames) = animated(&bytes) {
         return Ok(Arc::new(RenderImage::new(frames)));
     }
-    let img = image::load_from_memory(&bytes)?;
+
+    // Inspect dimensions before decoding, then apply the decoder's allocation limit.
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes.as_slice()))
+        .with_guessed_format()?;
+    let format = reader
+        .format()
+        .ok_or_else(|| anyhow::anyhow!("unsupported image format"))?;
+    reader.limits(decode_limits(DECODE_ALLOC_LIMIT));
+    let (w, h) = reader.into_dimensions()?;
+    if !dimensions_within_decode_limit(w, h) {
+        anyhow::bail!("image dimensions exceed the decode limit");
+    }
+
+    let mut reader = image::ImageReader::with_format(
+        std::io::Cursor::new(bytes.as_slice()),
+        format,
+    );
+    reader.limits(decode_limits(DECODE_ALLOC_LIMIT));
+    let img = reader.decode()?;
     let (w, h) = (img.width(), img.height());
     let mut rgba = if w as u64 * h as u64 > MAX_PIXELS {
         let k = (MAX_PIXELS as f64 / (w as f64 * h as f64)).sqrt() as f32;
@@ -134,59 +171,146 @@ fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
 }
 
 /// Animated images are kept this small (they're drawn at most 240px wide), cut
-/// off after this many frames, and shrunk further to fit a memory budget, so one
-/// GIF can't take much memory.
+/// off after this many frames, and shrunk further to fit a memory budget.
 const ANIM_MAX: u32 = 240;
 const ANIM_FRAMES: usize = 150;
 const ANIM_BUDGET: f32 = 6.0 * 1024.0 * 1024.0;
 
+/// Count a bounded number of frames without retaining the decoded image buffers.
+fn animation_frame_count(
+    frames: impl Iterator<Item = image::ImageResult<image::Frame>>,
+) -> Option<usize> {
+    let mut count = 0;
+    for frame in frames.take(ANIM_FRAMES) {
+        let _decoded_frame = frame.ok()?;
+        count += 1;
+    }
+    (count >= 2).then_some(count)
+}
+
+/// Scale each frame as it is decoded; unscaled frames are never accumulated.
+fn scaled_animation_frames(
+    frames: impl Iterator<Item = image::ImageResult<image::Frame>>,
+    count: usize,
+) -> Option<smallvec::SmallVec<[image::Frame; 1]>> {
+    let step = if count > 40 { 2 } else { 1 };
+    let kept_count = count.div_ceil(step).max(1);
+    let mut output = smallvec::SmallVec::new();
+
+    for (index, frame) in frames.take(count).enumerate() {
+        let frame = frame.ok()?;
+        if index % step != 0 {
+            continue;
+        }
+        // A frame time of 0-10 ms means "default" in GIFs; browsers show those for 100 ms.
+        let (n, d) = frame.delay().numer_denom_ms();
+        let (n, d) = if d == 0 || n as f32 / (d as f32) <= 10.0 { (100, 1) } else { (n, d) };
+        let delay = image::Delay::from_numer_denom_ms(n * step as u32, d);
+
+        let mut buffer = frame.into_buffer();
+        let (width, height) = buffer.dimensions();
+        let fit = (ANIM_BUDGET
+            / (kept_count as f32 * 4.0 * width.max(1) as f32 * height.max(1) as f32))
+            .sqrt();
+        let scale = (ANIM_MAX as f32 / width.max(1) as f32)
+            .min(ANIM_MAX as f32 / height.max(1) as f32)
+            .min(fit)
+            .min(1.0);
+        if scale < 1.0 {
+            buffer = image::imageops::resize(
+                &buffer,
+                ((width as f32 * scale) as u32).max(1),
+                ((height as f32 * scale) as u32).max(1),
+                image::imageops::FilterType::Triangle,
+            );
+        }
+        for px in buffer.chunks_exact_mut(4) {
+            px.swap(0, 2);
+        }
+        output.push(image::Frame::from_parts(buffer, 0, 0, delay));
+    }
+
+    (output.len() >= 2).then_some(output)
+}
+
+fn gif_decoder<'a>(
+    bytes: &'a [u8],
+) -> Option<image::codecs::gif::GifDecoder<std::io::Cursor<&'a [u8]>>> {
+    use image::ImageDecoder;
+    let mut decoder = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes)).ok()?;
+    let (width, height) = decoder.dimensions();
+    if !dimensions_within_decode_limit(width, height) {
+        return None;
+    }
+    decoder.set_limits(decode_limits(ANIM_DECODE_ALLOC_LIMIT)).ok()?;
+    Some(decoder)
+}
+
+fn webp_decoder<'a>(
+    bytes: &'a [u8],
+) -> Option<image::codecs::webp::WebPDecoder<std::io::Cursor<&'a [u8]>>> {
+    use image::ImageDecoder;
+    let mut decoder = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(bytes)).ok()?;
+    if !decoder.has_animation() {
+        return None;
+    }
+    let (width, height) = decoder.dimensions();
+    if !dimensions_within_decode_limit(width, height) {
+        return None;
+    }
+    decoder.set_limits(decode_limits(ANIM_DECODE_ALLOC_LIMIT)).ok()?;
+    Some(decoder)
+}
+
 /// Every frame of an animated GIF or WebP (BGRA, scaled down), or None for a still image.
 fn animated(bytes: &[u8]) -> Option<smallvec::SmallVec<[image::Frame; 1]>> {
     use image::AnimationDecoder;
-    use std::io::Cursor;
-    let frames: Vec<image::Frame> = match image::guess_format(bytes).ok()? {
-        image::ImageFormat::Gif => image::codecs::gif::GifDecoder::new(Cursor::new(bytes)).ok()?.into_frames().take(ANIM_FRAMES).collect::<Result<_, _>>().ok()?,
-        image::ImageFormat::WebP => {
-            let d = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).ok()?;
-            if !d.has_animation() {
-                return None;
-            }
-            d.into_frames().take(ANIM_FRAMES).collect::<Result<_, _>>().ok()?
+    match image::guess_format(bytes).ok()? {
+        image::ImageFormat::Gif => {
+            let count = animation_frame_count(gif_decoder(bytes)?.into_frames())?;
+            scaled_animation_frames(gif_decoder(bytes)?.into_frames(), count)
         }
-        _ => return None,
-    };
-    if frames.len() < 2 {
-        return None;
+        image::ImageFormat::WebP => {
+            let count = animation_frame_count(webp_decoder(bytes)?.into_frames())?;
+            scaled_animation_frames(webp_decoder(bytes)?.into_frames(), count)
+        }
+        _ => None,
     }
-    // long animations keep every other frame, each shown twice as long
-    let step = if frames.len() > 40 { 2 } else { 1 };
-    let count = frames.len().div_ceil(step);
-    let (fw, fh) = frames[0].buffer().dimensions();
-    let fit = (ANIM_BUDGET / (count as f32 * 4.0 * fw.max(1) as f32 * fh.max(1) as f32)).sqrt();
-    let k = (ANIM_MAX as f32 / fw.max(1) as f32).min(ANIM_MAX as f32 / fh.max(1) as f32).min(fit).min(1.0);
-    Some(
-        frames
-            .into_iter()
-            .step_by(step)
-            .map(|f| {
-                // a frame time of 0-10 ms means "default" in GIFs; browsers show those for 100 ms
-                let (n, d) = f.delay().numer_denom_ms();
-                let (n, d) = if d == 0 || n as f32 / (d as f32) <= 10.0 { (100, 1) } else { (n, d) };
-                let delay = image::Delay::from_numer_denom_ms(n * step as u32, d);
-                let buf = f.into_buffer();
-                let (w, h) = buf.dimensions();
-                let mut buf = if k < 1.0 {
-                    image::imageops::resize(&buf, ((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1), image::imageops::FilterType::Triangle)
-                } else {
-                    buf
-                };
-                for px in buf.chunks_exact_mut(4) {
-                    px.swap(0, 2);
-                }
-                image::Frame::from_parts(buf, 0, 0, delay)
-            })
-            .collect(),
-    )
+}
+
+#[cfg(test)]
+mod animation_memory_tests {
+    use super::{animation_frame_count, scaled_animation_frames, ANIM_FRAMES};
+
+    fn tiny_frame() -> image::Frame {
+        image::Frame::new(image::RgbaImage::from_pixel(1, 1, image::Rgba([10, 20, 30, 255])))
+    }
+
+    #[test]
+    fn animation_probe_stops_at_the_frame_limit() {
+        let frames = (0..ANIM_FRAMES + 5)
+            .map(|_| Ok::<_, image::ImageError>(tiny_frame()));
+        assert_eq!(animation_frame_count(frames), Some(ANIM_FRAMES));
+    }
+
+    #[test]
+    fn long_animations_are_decimated_and_scaled_while_streaming() {
+        let frames = (0..60)
+            .map(|_| Ok::<_, image::ImageError>(image::Frame::new(
+                image::RgbaImage::from_pixel(480, 270, image::Rgba([10, 20, 30, 255])),
+            )));
+        let scaled = scaled_animation_frames(frames, 60).unwrap();
+        assert_eq!(scaled.len(), 30);
+        assert!(scaled.iter().all(|frame| {
+            let (w, h) = frame.buffer().dimensions();
+            w <= 240 && h <= 240
+        }));
+        let retained_bytes: usize = scaled
+            .iter()
+            .map(|frame| (frame.buffer().width() * frame.buffer().height() * 4) as usize)
+            .sum();
+        assert!(retained_bytes <= 6 * 1024 * 1024);
+    }
 }
 
 /// Decoded images above this are freed, least recently shown first.
