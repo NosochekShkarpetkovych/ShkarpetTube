@@ -17,11 +17,14 @@
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- Останній перевірений code HEAD перед синхронізацією HANDOFF: `7bcd88b83f20bc234a757f42d58814f35df48fd3`.
+- Останній перевірений code HEAD перед поточним пакетом локалізації: `0dceb32855c2d9117c74a31e4875eeb7ba5d594a`.
 - HANDOFF-only sync commit: `eed86ad6136cd3a5be10a9ae004e10d79e3d637b`. Він не змінював код.
 - PR #2 `head_sha` є остаточним джерелом актуального HEAD: перевіряй його перед кожною правкою; SHA в цьому файлі — контрольні точки, не заміна live-перевірки.
 - PR #2: відкритий Draft, base `main`; не злитий. `main` не змінювати.
 - Windows workflow #251, run `50300171424`: Build SUCCESS, Test SUCCESS. Package та Upload Artifact SKIPPED.
+- Windows #255, run `50312273846`: Build SUCCESS, Test SUCCESS.
+- Windows #256, run `50312605431`: Build FAILURE at `watch.rs:1044` (`t` not imported); corrected to existing alias `translate` in `0332fd1`.
+- Windows #257, run `50314201974`, and #258, run `50314368793`: Build SUCCESS, Test SUCCESS. Package and artifact steps were SKIPPED; packaging is still unverified.
 - Windows installer/package та Windows artifact у PR ще не перевірені.
 - Попередні помилки macro recursion у Home tests були структурно виправлені винесенням cache/test у `src/ui/pages/home_cache.rs`; не повертати стару реалізацію й не піднімати recursion limit.
 
@@ -34,7 +37,7 @@
 - Channel/tab first-page cache: повторне використання знімків вкладок, захист від запису застарілих даних після зміни налаштувань; перевіряти call sites перед змінами.
 - Settings: Features catalog; незалежна видимість елементів top bar/sidebar; блокування Russian у language selector; player speed controls та окремі autoplay/fill settings.
 - About: build identity (commit/ref/Actions run).
-- Українська локалізація: 15 locale catalogs, 1,113 ключів; контекстні терміни, Shorts не перекладати як «короткі». 18.12: виправлено 6 неточностей у `uk.json` (SponsorBlock ID, yt-dlp spacing, IPv6 help, cookie, DeArrow titles/thumbnails), додано regression asserts; у Watch/Shorts також прибрано 4 hardcoded «Комент»: усі використовують локалізований ключ `Comments`; повний аудит ще потрібен.
+- Українська локалізація: 15 locale catalogs, 1,114 ключів після поточного коміту; контекстні терміни, Shorts не перекладати як «короткі». 18.12: виправлено 6 неточностей у `uk.json`; у Watch/Shorts прибрано 4 hardcoded «Комент» через ключ `Comments`; Settings перевірено (153 пари заголовків/описів), відсутній ключ `Logo` додано в усі 15 каталогів і покрито українським regression test. Повний аудит player/panels ще триває.
 - Fork-owned updater: перевіряє релізи лише `NosochekShkarpetkovych/ShkarpetTube`, ігнорує draft, не трактує порожній release feed як «актуально», перевіряє SHA-256 installer asset. Не приймає upstream/сторонні репозиторії.
 - Release workflow підписує артефакти GitHub build provenance; README має інструкцію ручної перевірки. **In-app updater НЕ перевіряє Sigstore provenance** — лише SHA-256. Не заявляти протилежне.
 - Брендинг ShkarpetTube у desktop UI, tray, protocol display name, userscript, docs та downloadable asset names. Збережені compatibility-sensitive ідентичності: `streamtube.exe`, `streamtube://`, Linux desktop/AppStream/package IDs, data/database paths, `STREAMTUBE_*`, portable marker, userscript filename/DOM ID/namespace.
@@ -44,7 +47,7 @@
 0. **Жорсткий пріоритет CI: лише Windows Build + Test. Linux повністю ігнорувати** — його статуси, логи та помилки не аналізувати й не виправляти.
 1. **Windows packaging/artifact:** `.github/workflows/windows.yml` має `workflow_dispatch` input `package` (boolean, default false); запускати потрібно з `package=true`. У цьому чаті немає доступної GitHub Actions dispatch-дії, тож запуск лишається pending. Перевірити реальний installer, іконки/логотипи та вміст portable artifact. Build/Test green не дорівнює packaging green.
 2. **Updater provenance security review — candidate identified, integration blocked pending review:** `attestation-verify` 0.1.0 (MIT OR Apache-2.0, Rust 1.88, README claims 54 unique deps) is the closest fit. Its CI #61 / run `47029139441` passed tests, Clippy, docs, cargo-deny, MSRV, fuzz smoke, Sigstore conformance and cross-builds. It verifies `actions/attest-build-provenance` SLSA v1 bundles with Rekor v1, Fulcio/SCT and strict GitHub source/signer policy. It fails closed on unsupported Rekor v2, GitHub-native TSA release attestations, private-repo profile and other predicates. GitHub's current API returns short-lived `bundle_url` values with raw-snappy data; the crate's `BundleSet::from_github_response` explicitly rejects the current non-inline shape, so caller-side bounded fetch/decompression and strict URL-host/redirect handling are required. Its public-good trust root is embedded/pinned (no in-crate TUF refresh); the project states it has not been independently audited and DESIGN.md still lists a second-implementer X.509 review as open. **Decision: do not add it yet.** Keep updater SHA-256-only until the critical path, trust-root update plan and API acquisition layer receive review and a real ShkarpetTube release fixture can be tested.
-3. **Продовжити повний аудит локалізації:** Settings, описи, player, Quick Comments, panels/sidebar; виправлено шість неточностей у `uk.json` і чотири hardcoded quick-comment labels у Watch/Shorts. Перевіряти hardcoded UI strings поза locale JSON; не ламати терміни Shorts/feed.
+3. **Продовжити повний аудит локалізації:** player, описи, Quick Comments, panels/sidebar та інші модулі. Settings пройшов аудит: перевірено 153 пари title/description; єдиний відсутній ключ `Logo` додано до всіх 15 каталогів, український варіант `Логотип` закріплено regression test. Перевіряти hardcoded UI strings поза locale JSON; не ламати терміни Shorts/feed.
 4. **Manual UI tests (pending-user-test):** великі плейлисти/scroll/RAM/queue; Home cache між вкладками й restart, F5/incognito; channel About links/cache; Quick Comments; player speed/subtitles/seeking/next; top bar/sidebar visibility; language selector.
 5. **Після майбутнього merge PR (лише з дозволу користувача):** перевести userscript download/update URLs з `ChatGPT-RustTube` на `main` і підняти userscript version. До цього PR лишається Draft.
 6. Перед кожним майбутнім upstream sync повторити ancestry/merge-base check; не переносити upstream release binaries.
@@ -61,11 +64,13 @@
 - Embedded public-good trust root is a pinned snapshot; crate has no TUF refresh. README explicitly says it has not been independently audited; DESIGN.md lists a second-implementer review of X.509 profile as open. Do not add dependency until review and trust-root update/rollback plan are settled. Updater remains SHA-256-only.
 - ShkarpetTube current HEAD before this handoff update: `2ea2e13ed36933dc16a8b93508dff50945ccf9b1`. Windows #253 run `50311684321` passed. Refresh live PR HEAD and Windows CI before further edits.
 
-- 18.12.2026: точковий localization pass — оновлено `src/i18n/locales/uk.json`, додано шість regression assertions у `src/i18n.rs`, HANDOFF оновлено в тому самому коміті. Ручне UI-тестування не виконувалося; після коміту перевірити Windows Build/Test і Linux auto-run.
+- 18.12.2026: точковий localization pass — оновлено `src/i18n/locales/uk.json`, додано шість regression assertions у `src/i18n.rs`, HANDOFF оновлено в тому самому коміті. Ручне UI-тестування не виконувалося; після коміту перевірити Windows Build/Test і Windows Build/Test.
 
 - 18.12.2026: другий localization pass — чотири quick-comment labels у Watch/Shorts переведено на ключ `Comments` (наявний у всіх 15 мовах), додано український regression assertion; HANDOFF включено в цей самий коміт.
 
 
-- 18.12.2026: Windows #256 (run 50312605431) failed at compile time: `src/ui/pages/watch.rs:1044` called `t("Comments")`, but this module imports the translator as `translate`. Fixed to `translate("Comments")` in commit `0332fd1fa5995129c5e33a4295690b0ac9b3ac26`. Windows #255 (run 50312273846) Build succeeded; Test was still running at inspection. Linux CI explicitly excluded from all future work and acceptance criteria.
+- 18.12.2026: Windows #256 (run 50312605431) failed at compile time: `src/ui/pages/watch.rs:1044` called `t("Comments")`, but this module imports the translator as `translate`. Fixed to `translate("Comments")` in commit `0332fd1fa5995129c5e33a4295690b0ac9b3ac26`. Windows #255 (run 50312273846) Build succeeded; Test SUCCESS. Linux CI explicitly excluded from all future work and acceptance criteria.
 
-- 18.12.2026: HANDOFF уточнено за вимогою користувача: Linux CI повністю поза робочим процесом і критеріями готовності; зафіксовано майбутню ціль — вимірюваний RAM/performance audit після завершення поточного списку. Windows #255 Build/Test успішні; #256 compile failure виправлено у `0332fd1`; Windows #257 перевіряє виправлений стан (на момент запису ще триває).
+- 18.12.2026: HANDOFF уточнено за вимогою користувача: Linux CI повністю поза робочим процесом і критеріями готовності; зафіксовано майбутню ціль — вимірюваний RAM/performance audit після завершення поточного списку. Windows #255 Build/Test успішні; #256 compile failure виправлено у `0332fd1`; Windows #257 (run `50314201974`) і #258 (run `50314368793`) Build/Test SUCCESS.
+
+- 18.12.2026: Settings localization audit — 153 row/stacked-row title/description pairs checked in `src/ui/pages/settings.rs`; the only missing source key was `Logo`. Added translated values to all 15 locale catalogs and a Ukrainian regression assertion (`Логотип`) in `src/i18n.rs`. This same commit updates HANDOFF. Full audit of player, panels and remaining UI modules continues.

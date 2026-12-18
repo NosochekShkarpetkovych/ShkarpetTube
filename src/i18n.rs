@@ -331,6 +331,7 @@ mod tests {
     fn ukrainian_channel_and_feed_terms_are_contextual() {
         assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
+        assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
         assert_eq!(AppLanguage::Ukrainian.translate("New SponsorBlock ID created"), "Створено новий ідентифікатор SponsorBlock");
         assert_eq!(AppLanguage::Ukrainian.translate("yt-dlp (all qualities, SponsorBlock chapters)"), "yt-dlp (усі якості, розділи SponsorBlock)");
         assert_eq!(AppLanguage::Ukrainian.translate("Avoids YouTube's “confirm you're not a bot” check on flagged IPv6 networks"), "Допомагає уникнути перевірки YouTube «підтвердьте, що ви не бот», якщо YouTube обмежує запити з вашої IPv6-мережі.");
