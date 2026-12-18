@@ -74,7 +74,8 @@ pub struct WatchPage {
     replies: HashMap<String, Load<(Vec<Comment>, Option<String>)>>,
     related_more_loading: bool,
     scroll: ScrollHandle,
-    local_playlist: Option<(i64, String, Vec<VideoItem>)>,
+    /// Only display metadata stays on WatchPage; the playlist models live in the player queue.
+    local_playlist: Option<(i64, String)>,
     /// the queue list; it opens scrolled to the video playing (each video is a
     /// new page, so its scroll position isn't kept)
     queue_scroll: ScrollHandle,
@@ -156,8 +157,10 @@ impl WatchPage {
                 _ => {}
             }
         });
-        // local playlist "local:<id>"
+        // local playlist "local:<id>". Keep the model list temporary: after
+        // queue creation the Player owns it, while WatchPage retains only its label.
         let mut local_playlist = None;
+        let mut local_playlist_items: Option<(i64, Vec<VideoItem>)> = None;
         if let Some(lp) = playlist_id.as_deref().and_then(|p| p.strip_prefix("local:")).and_then(|n| n.parse::<i64>().ok()) {
             let name = store::playlists().into_iter().find(|p| p.id == lp).map(|p| p.name).unwrap_or_default();
             let items = if crate::incognito::active() {
@@ -183,7 +186,8 @@ impl WatchPage {
                     ..Default::default()
                 }).collect()
             };
-            local_playlist = Some((lp, name, items));
+            local_playlist = Some((lp, name));
+            local_playlist_items = Some((lp, items));
         }
         let playing = pl.read(cx).video.as_ref().map(|v| v.id.clone());
         if playing.as_deref() != Some(id.as_str()) {
@@ -194,13 +198,13 @@ impl WatchPage {
                 // bypass the backing cache and lose the selected video's full fields.
                 if let Some(pos) = p.queue.iter().position(|v| v.id == id) {
                     p.play_queue_index_with_start(pos, start, cx);
-                } else if let Some((playlist_id, _, items)) = &local_playlist {
+                } else if let Some((playlist_id, items)) = local_playlist_items.take() {
                     if let Some(start_idx) = items.iter().position(|video| video.id == id) {
                         let backing = (!crate::incognito::active()).then_some(
-                            crate::player::controller::PlaylistQueueBacking::Local(*playlist_id)
+                            crate::player::controller::PlaylistQueueBacking::Local(playlist_id)
                         );
                         p.set_playlist_queue(
-                            items.clone(),
+                            items,
                             start_idx,
                             None,
                             false,
