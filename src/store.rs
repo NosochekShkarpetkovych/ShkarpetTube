@@ -1575,8 +1575,19 @@ pub struct PlaylistVideoMetadata {
     pub id: String,
     pub title: String,
     pub channel_name: String,
+    pub channel_id: Option<String>,
     pub duration_secs: Option<u64>,
+    pub duration_text: Option<String>,
     pub thumbnail: String,
+    pub compact_thumbnail: Option<String>,
+    pub views_text: Option<String>,
+    pub published_text: Option<String>,
+    pub published_ts: Option<i64>,
+    pub is_live: bool,
+    pub is_short: bool,
+    pub is_upcoming: bool,
+    pub playlist_id: Option<String>,
+    pub is_members_only: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -1584,11 +1595,22 @@ pub struct PlaylistVideoMetadata {
 struct PlaylistVideoMetadataJson {
     title: String,
     channel_name: String,
+    channel_id: Option<String>,
     duration_secs: Option<u64>,
+    duration_text: Option<String>,
     thumbnail: String,
+    compact_thumbnail: Option<String>,
+    views_text: Option<String>,
+    published_text: Option<String>,
+    published_ts: Option<i64>,
+    is_live: bool,
+    is_short: bool,
+    is_upcoming: bool,
+    playlist_id: Option<String>,
+    is_members_only: bool,
 }
 
-/// Reads only the compact metadata needed by playlist search, sorting and row placeholders.
+/// Reads row-visible and route-critical fields without constructing full VideoItem objects.
 pub fn playlist_item_metadata(id: i64) -> Vec<PlaylistVideoMetadata> {
     let conn = db().lock();
     let mut statement = conn
@@ -1604,8 +1626,19 @@ pub fn playlist_item_metadata(id: i64) -> Vec<PlaylistVideoMetadata> {
                 id: video_id,
                 title: metadata.title,
                 channel_name: metadata.channel_name,
+                channel_id: metadata.channel_id,
                 duration_secs: metadata.duration_secs,
+                duration_text: metadata.duration_text,
                 thumbnail: metadata.thumbnail,
+                compact_thumbnail: metadata.compact_thumbnail,
+                views_text: metadata.views_text,
+                published_text: metadata.published_text,
+                published_ts: metadata.published_ts,
+                is_live: metadata.is_live,
+                is_short: metadata.is_short,
+                is_upcoming: metadata.is_upcoming,
+                playlist_id: metadata.playlist_id,
+                is_members_only: metadata.is_members_only,
             })
         })
         .collect()

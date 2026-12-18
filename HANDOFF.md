@@ -283,3 +283,8 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 
 
 - Incognito policy clarified and tested for both local and remote playlists: no full-model eviction occurs in Incognito, even when local SQLite reads are available. Existing evicted entries are rehydrated from non-writing fallback paths; remote persistent cache remains bypassed. The normal local-playlist path still uses point reads and bounded residency.
+
+
+## Playlist compact metadata preserves visible card behavior (18.12.2026)
+- Compact playlist entries now retain the fields used by row rendering and routing: channel ID, compact thumbnail, duration label, views/date, live/Shorts/upcoming/member-only flags and playlist ID. If a remote backing row expires, reconstructed VideoItem values still display badges/meta lines and preserve channel navigation and show/series playlist routing.
+- Session-bound feedback tokens stay in page RAM metadata and are reattached after backing reload; they are not written to SQLite because VideoItem Serde deliberately skips them.

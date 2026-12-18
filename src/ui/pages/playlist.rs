@@ -18,8 +18,21 @@ struct PlaylistVideoEntry {
     id: String,
     title: String,
     channel_name: String,
+    channel_id: Option<String>,
     duration_secs: Option<u64>,
+    duration_text: Option<String>,
     thumbnail: String,
+    compact_thumbnail: Option<String>,
+    views_text: Option<String>,
+    published_text: Option<String>,
+    published_ts: Option<i64>,
+    is_live: bool,
+    is_short: bool,
+    is_upcoming: bool,
+    playlist_id: Option<String>,
+    is_members_only: bool,
+    /// Session-bound; kept in RAM only because VideoItem intentionally skips it in Serde.
+    feedback_token: Option<String>,
     resident: Option<VideoItem>,
 }
 
@@ -29,8 +42,20 @@ impl PlaylistVideoEntry {
             id: video.id.clone(),
             title: video.title.clone(),
             channel_name: video.channel_name.clone(),
+            channel_id: video.channel_id.clone(),
             duration_secs: video.duration_secs,
+            duration_text: video.duration_text.clone(),
             thumbnail: video.thumbnail.clone(),
+            compact_thumbnail: video.compact_thumbnail.clone(),
+            views_text: video.views_text.clone(),
+            published_text: video.published_text.clone(),
+            published_ts: video.published_ts,
+            is_live: video.is_live,
+            is_short: video.is_short,
+            is_upcoming: video.is_upcoming,
+            playlist_id: video.playlist_id.clone(),
+            is_members_only: video.is_members_only,
+            feedback_token: video.feedback_token.clone(),
             resident: keep_resident.then_some(video),
         }
     }
@@ -48,20 +73,44 @@ impl PlaylistVideoEntry {
             id: metadata.id,
             title: metadata.title,
             channel_name: metadata.channel_name,
+            channel_id: metadata.channel_id,
             duration_secs: metadata.duration_secs,
+            duration_text: metadata.duration_text,
             thumbnail: metadata.thumbnail,
+            compact_thumbnail: metadata.compact_thumbnail,
+            views_text: metadata.views_text,
+            published_text: metadata.published_text,
+            published_ts: metadata.published_ts,
+            is_live: metadata.is_live,
+            is_short: metadata.is_short,
+            is_upcoming: metadata.is_upcoming,
+            playlist_id: metadata.playlist_id,
+            is_members_only: metadata.is_members_only,
+            feedback_token: None,
             resident: None,
         }
     }
 
-    /// Keeps a row usable if its full model cannot be restored from backing storage.
+    /// Keeps card appearance and route behavior intact if the full model is unavailable.
     fn fallback_video(&self) -> VideoItem {
         VideoItem {
             id: self.id.clone(),
             title: self.title.clone(),
             channel_name: self.channel_name.clone(),
+            channel_id: self.channel_id.clone(),
             duration_secs: self.duration_secs,
+            duration_text: self.duration_text.clone(),
             thumbnail: self.thumbnail.clone(),
+            compact_thumbnail: self.compact_thumbnail.clone(),
+            views_text: self.views_text.clone(),
+            published_text: self.published_text.clone(),
+            published_ts: self.published_ts,
+            is_live: self.is_live,
+            is_short: self.is_short,
+            is_upcoming: self.is_upcoming,
+            playlist_id: self.playlist_id.clone(),
+            is_members_only: self.is_members_only,
+            feedback_token: self.feedback_token.clone(),
             ..Default::default()
         }
     }
@@ -267,7 +316,10 @@ impl PlaylistPage {
             Source::Local(id) => store::playlist_item(*id, &entry.id),
             Source::Remote(id) => namespace.and_then(|ns| store::playlist_remote_video_get(ns, id, &entry.id)),
         };
-        entry.resident = Some(restored.unwrap_or_else(|| entry.fallback_video()));
+        entry.resident = Some(restored.map(|mut video| {
+            video.feedback_token = entry.feedback_token.clone();
+            video
+        }).unwrap_or_else(|| entry.fallback_video()));
     }
 
     /// Bulk actions get their own temporary vector and never repopulate the page's resident set.
