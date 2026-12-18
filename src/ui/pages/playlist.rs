@@ -335,7 +335,6 @@ impl PlaylistPage {
             if appended.is_empty() {
                 return;
             }
-            let can_back = namespace.is_some() && playlist_id.is_some();
             let persisted = if self.cache_ready {
                 match (namespace.as_deref(), playlist_id.as_deref()) {
                     (Some(namespace), Some(playlist_id)) => {

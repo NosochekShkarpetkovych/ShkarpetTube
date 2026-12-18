@@ -400,3 +400,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - For a Player queue with durable playlist backing, the Watch API response's own nearby playlist window is compacted with `playlist_queue_stub` after the legacy non-backed queue merge has had its opportunity to run and after the playlist title is read.
 - The Watch page now retains only metadata from both the Player queue and its `WatchInfo.playlist.items` window. This removes a hidden extra set of full VideoItem models (typically the nearby YouTube playlist window) that otherwise survived in WatchInfo even though it was not used by the backed queue UI.
 - Non-backed/manual/Incognito queues retain the original WatchInfo models and merge behavior.
+
+
+## Windows CI diagnosis — queue panel virtualization (18.12.2026)
+- Windows #f2cc4c1 / run `50202254699` failed in Build with E0597 at `src/ui/pages/watch.rs:1938`: row menu closures captured a reference to the index in the temporary `visible_queue` vector, requiring that vector to live for `'static`. Fixed in `ab958bb` by copying `let index = *i` before constructing each callback and capturing the owned usize.
+- The same run reported an unused `can_back` local in `PlaylistPage::append_videos`; removed it here. A prior duplicate `plc2` binding was also removed before this HEAD.
+- Test was skipped for #f2cc4c1 because Build failed. The exact fix is included in later HEADs; Windows Build/Test validation is pending for the latest commits.
