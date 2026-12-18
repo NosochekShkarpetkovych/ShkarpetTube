@@ -17,7 +17,7 @@
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- Останній перевірений code HEAD перед поточним пакетом локалізації: `55a8ab2dae15d7d175acb9ea5134c5bd5fa7ab09`.
+- Останній перевірений code HEAD перед поточним пакетом локалізації: `36792b1bcc2bba8a8b8315ad8fda06c50e6f69da`.
 - HANDOFF-only sync commit: `eed86ad6136cd3a5be10a9ae004e10d79e3d637b`. Він не змінював код.
 - PR #2 `head_sha` є остаточним джерелом актуального HEAD: перевіряй його перед кожною правкою; SHA в цьому файлі — контрольні точки, не заміна live-перевірки.
 - PR #2: відкритий Draft, base `main`; не злитий. `main` не змінювати.
@@ -82,3 +82,5 @@
 - 18.12.2026: Final toast pass — localized the two remaining direct toast fallbacks (`yt-dlp not found`, playlist library save/remove) instead of passing raw English. Improved Ukrainian `Saved to library` to `Додано до бібліотеки` and added regression assertions. HANDOFF updated in the same commit.
 
 - 18.12.2026: localized the last direct external-error subtitle found in the UI empty-state scan: library history errors now pass through `friendly_error` before display. HANDOFF updated in the same commit.
+
+- 18.12.2026: Ukrainian terminology pass — normalized all remaining `watch history` translations that said “історія спостереження” or inconsistent “історія перегляду” to “історія переглядів”; improved the deletion warning wording about resume positions. Added four Ukrainian regression assertions. `HANDOFF.md` updated in the same commit.

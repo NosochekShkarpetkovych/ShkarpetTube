@@ -332,6 +332,10 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
+        assert_eq!(AppLanguage::Ukrainian.translate("Removed from watch history"), "Вилучено з історії переглядів");
+        assert_eq!(AppLanguage::Ukrainian.translate("Your watch history is empty"), "Ваша історія переглядів порожня.");
+        assert_eq!(AppLanguage::Ukrainian.translate("All watch history on this device and resume positions will be deleted."), "Усю історію переглядів на цьому пристрої та всі позиції відтворення буде видалено.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Your YouTube watch history is empty"), "Ваша історія переглядів YouTube порожня.");
         assert_eq!(AppLanguage::Ukrainian.translate("yt-dlp not found"), "yt-dlp не знайдено");
         assert_eq!(AppLanguage::Ukrainian.translate("Saved to library"), "Додано до бібліотеки");
         assert_eq!(AppLanguage::Ukrainian.translate("Removed from library"), "Вилучено з бібліотеки");
