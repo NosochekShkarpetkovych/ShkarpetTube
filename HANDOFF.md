@@ -357,3 +357,13 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - The remote cache namespace now validates both the captured account key and the region/language settings still active when a page reads or writes backing data. A settings change while the page is open therefore disables backing access for that page instead of mixing responses from different locales.
 - A failed backing transaction or unavailable cache context permanently marks the current page's backing as not ready. Later switching back to the previous account/locale cannot accidentally make newly appended, never-persisted models eligible for eviction.
 - Added a pure locale-context test for region and language isolation.
+
+
+## Playlist playback queue is now metadata-backed (18.12.2026)
+- Removed the last major RAM bypass: `PlaylistPage::play` previously rehydrated every full VideoItem and passed that vector into Player.queue; Player then also drained every remaining continuation page into a second full-model queue. The queue itself now stores compact metadata stubs backed by the same local/remote per-video SQLite storage.
+- Added `PlaylistQueueBacking` to Player. Selecting Next/Previous or a queue row restores only the selected full VideoItem from the local point-read or remote per-video table. The active playback model is full; the queue retains only row-visible metadata.
+- Background continuation pages are persisted transactionally to the dedicated remote table and immediately converted to compact queue stubs. If backing fails or the account/locale context changes, the newly returned page remains full in the queue instead of being discarded.
+- Queue panel, numbering, shuffle, move/remove, repeat, next/previous, and tab snapshots continue using the same ordered `Vec<VideoItem>` interface, now populated with small metadata stubs for backed playlist queues. Feedback tokens are reattached from each stub when restoring the full model.
+- Local Watch routes now load compact playlist metadata instead of deserializing every local VideoItem; the queue uses local point reads when a video is selected. Incognito retains the original full-model path and bypasses persistent remote backing.
+- A Watch page skips merging another full YouTube playlist window into an already metadata-backed Player queue. Non-playlist/manual queues retain their prior behavior.
+- Added a controller test asserting queue stubs preserve row-visible fields while dropping description payload. Windows Build/Test is required for this integrated cross-module change; manual UI verification remains unperformed.

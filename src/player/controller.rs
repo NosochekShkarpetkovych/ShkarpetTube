@@ -56,6 +56,85 @@ const BACK_CACHE_SIZE: &str = "12MiB";
 pub const CAPTION_MARGIN: u32 = 40;
 const CAPTION_SIDE_MARGIN: u32 = 48;
 
+/// Backing source for compact playlist queue entries. The queue itself retains only
+/// display metadata; a full VideoItem is restored when that entry starts playing.
+#[derive(Clone, Debug)]
+pub enum PlaylistQueueBacking {
+    Local(i64),
+    Remote {
+        playlist_id: String,
+        namespace: String,
+        account_key: Option<u64>,
+        authed: bool,
+        region: String,
+        language: String,
+    },
+}
+
+impl PlaylistQueueBacking {
+    fn is_current(&self) -> bool {
+        match self {
+            Self::Local(_) => !crate::incognito::active(),
+            Self::Remote { account_key, authed, region, language, .. } => {
+                if crate::incognito::active() {
+                    return false;
+                }
+                let settings = crate::store::settings_snapshot();
+                settings.region == *region
+                    && settings.language == *language
+                    && (!*authed || crate::api::auth::account_cache_key() == *account_key)
+            }
+        }
+    }
+
+    fn load_video(&self, stub: &VideoItem) -> Option<VideoItem> {
+        if !self.is_current() {
+            return None;
+        }
+        match self {
+            Self::Local(playlist_id) => crate::store::playlist_item(*playlist_id, &stub.id),
+            Self::Remote { playlist_id, namespace, .. } => {
+                crate::store::playlist_remote_video_get(namespace, playlist_id, &stub.id)
+            }
+        }
+    }
+
+    fn persist_page(&self, videos: &[VideoItem]) -> bool {
+        match self {
+            Self::Remote { playlist_id, namespace, .. } if self.is_current() => {
+                crate::store::playlist_remote_videos_set(namespace, playlist_id, videos)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Compact queue model for playlist entries. Keep all fields used by the queue row,
+/// while dropping the description and other full-model-only payload.
+pub fn playlist_queue_stub(video: &VideoItem) -> VideoItem {
+    VideoItem {
+        id: video.id.clone(),
+        title: video.title.clone(),
+        channel_name: video.channel_name.clone(),
+        channel_id: video.channel_id.clone(),
+        channel_avatar: video.channel_avatar.clone(),
+        thumbnail: video.thumbnail.clone(),
+        compact_thumbnail: video.compact_thumbnail.clone(),
+        duration_text: video.duration_text.clone(),
+        duration_secs: video.duration_secs,
+        views_text: video.views_text.clone(),
+        published_text: video.published_text.clone(),
+        published_ts: video.published_ts,
+        is_live: video.is_live,
+        is_short: video.is_short,
+        is_upcoming: video.is_upcoming,
+        playlist_id: video.playlist_id.clone(),
+        is_members_only: video.is_members_only,
+        feedback_token: video.feedback_token.clone(),
+        ..Default::default()
+    }
+}
+
 pub struct Player {
     /// where captions sit above the bottom edge (see [`Player::set_caption_margin`])
     caption_margin: std::cell::Cell<u32>,
@@ -112,6 +191,8 @@ pub struct Player {
     pub caption: Option<usize>,
     pub queue: Vec<VideoItem>,
     pub queue_pos: Option<usize>,
+    /// Present when queue entries are metadata stubs backed by a saved playlist.
+    queue_backing: Option<PlaylistQueueBacking>,
     pub(crate) autoplay_next: Option<VideoItem>,
     /// Videos played before the current one in this session, newest last,
     /// for "previous" when there is no queue to step back through.
@@ -332,6 +413,7 @@ impl Player {
             caption: None,
             queue: Vec::new(),
             queue_pos: None,
+            queue_backing: None,
             autoplay_next: None,
             played_before: Vec::new(),
             going_back: None,
@@ -882,10 +964,15 @@ impl Player {
     }
 
     pub fn play_queue_index(&mut self, idx: usize, cx: &mut Context<Self>) {
-        if let Some(v) = self.queue.get(idx).cloned() {
+        if let Some(stub) = self.queue.get(idx).cloned() {
+            let mut video = self.queue_backing.as_ref()
+                .and_then(|backing| backing.load_video(&stub))
+                .unwrap_or_else(|| stub.clone());
+            // Feedback tokens are session-bound and intentionally absent from SQLite.
+            video.feedback_token = stub.feedback_token.clone();
             self.queue_pos = Some(idx);
-            let id = v.id.clone();
-            self.play(v, None, cx);
+            let id = video.id.clone();
+            self.play(video, None, cx);
             if self.foreground {
                 let source = cx.entity_id();
                 cx.defer(move |cx| {
@@ -897,6 +984,28 @@ impl Player {
         }
     }
 
+    pub fn has_playlist_queue_backing(&self) -> bool {
+        self.queue_backing.is_some()
+    }
+
+    pub fn queue_backing(&self) -> Option<PlaylistQueueBacking> {
+        self.queue_backing.clone()
+    }
+
+    pub fn queue_backing(&self) -> Option<PlaylistQueueBacking> {
+        self.queue_backing.clone()
+    }
+
+    pub fn replace_queue_with_backing(
+        &mut self,
+        queue: Vec<VideoItem>,
+        pos: Option<usize>,
+        backing: Option<PlaylistQueueBacking>,
+    ) {
+        self.replace_queue(queue, pos);
+        self.queue_backing = backing;
+    }
+
     /// Replaces the queue with playlist items and keeps draining any remaining
     /// continuation pages in the background so playback starts immediately.
     pub fn set_playlist_queue(
@@ -906,6 +1015,7 @@ impl Player {
         continuation: Option<String>,
         authed: bool,
         shuffle: bool,
+        backing: Option<PlaylistQueueBacking>,
         cx: &mut Context<Self>,
     ) {
         self.queue_serial += 1;
@@ -913,6 +1023,7 @@ impl Player {
         self.queue = videos;
         self.queue_pos = Some(start_idx);
         self.queue_shuffle = shuffle;
+        self.queue_backing = backing.clone();
         self.queue_scroll_y = None;
         cx.emit(PlayerEvent::QueueChanged);
         cx.notify();
@@ -920,14 +1031,23 @@ impl Player {
         cx.spawn(async move |this, cx| {
             let mut pager = crate::api::innertube::PlaylistPager::new(Some(first), crate::api::innertube::MAX_PLAYLIST_PAGES);
             while let Some(tok) = pager.take_next() {
-                let Ok((vids, next)) = blocking(move || crate::api::innertube::playlist_continue(&tok, authed)).await else { break };
+                let Ok((videos, next)) = blocking(move || crate::api::innertube::playlist_continue(&tok, authed)).await else { break };
                 pager.advance(next);
+                let backing_for_page = backing.clone();
                 let keep_going = this
                     .update(cx, |p, cx| {
                         if p.queue_serial != serial {
                             return false;
                         }
-                        if extend_queue(&mut p.queue, p.queue_pos, vids, p.queue_shuffle, &mut rand::rng()) > 0 {
+                        // Persist each continuation page atomically, then retain only compact
+                        // queue stubs. On failed writes/context changes keep the full page.
+                        let queue_items = match backing_for_page.as_ref() {
+                            Some(backing) if backing.persist_page(&videos) => {
+                                videos.iter().map(playlist_queue_stub).collect()
+                            }
+                            _ => videos,
+                        };
+                        if extend_queue(&mut p.queue, p.queue_pos, queue_items, p.queue_shuffle, &mut rand::rng()) > 0 {
                             cx.emit(PlayerEvent::QueueChanged);
                             cx.notify();
                         }
@@ -968,6 +1088,7 @@ impl Player {
         self.queue = queue;
         self.queue_pos = pos;
         self.queue_shuffle = false;
+        self.queue_backing = None;
         self.queue_scroll_y = None;
     }
 
@@ -978,6 +1099,7 @@ impl Player {
     pub fn on_queue_replaced(&mut self) {
         self.queue_serial += 1;
         self.queue_shuffle = false;
+        self.queue_backing = None;
         self.queue_scroll_y = None;
     }
 
@@ -3216,6 +3338,46 @@ fn retain_unwatched(queue: &mut Vec<VideoItem>, pos: Option<usize>, watched: &Ha
     let current = pos.and_then(|i| queue.get(i)).map(|v| v.id.clone());
     queue.retain(|v| current.as_deref() == Some(v.id.as_str()) || !watched.contains(&v.id));
     current.and_then(|id| queue.iter().position(|v| v.id == id))
+}
+
+#[cfg(test)]
+mod playlist_queue_backing_tests {
+    use super::playlist_queue_stub;
+    use crate::api::types::VideoItem;
+
+    #[test]
+    fn queue_stub_keeps_card_fields_but_drops_long_description() {
+        let full = VideoItem {
+            id: "video".into(),
+            title: "Title".into(),
+            channel_name: "Channel".into(),
+            channel_id: Some("UC123".into()),
+            thumbnail: "full-thumb".into(),
+            compact_thumbnail: Some("compact-thumb".into()),
+            duration_text: Some("1:23".into()),
+            duration_secs: Some(83),
+            views_text: Some("1K views".into()),
+            published_text: Some("yesterday".into()),
+            description_snippet: Some("long description".into()),
+            is_live: true,
+            playlist_id: Some("PL123".into()),
+            is_members_only: true,
+            ..Default::default()
+        };
+        let stub = playlist_queue_stub(&full);
+        assert_eq!(stub.id, full.id);
+        assert_eq!(stub.title, full.title);
+        assert_eq!(stub.channel_name, full.channel_name);
+        assert_eq!(stub.channel_id, full.channel_id);
+        assert_eq!(stub.thumbnail, full.thumbnail);
+        assert_eq!(stub.compact_thumbnail, full.compact_thumbnail);
+        assert_eq!(stub.duration_secs, full.duration_secs);
+        assert_eq!(stub.views_text, full.views_text);
+        assert!(stub.description_snippet.is_none());
+        assert!(stub.is_live);
+        assert_eq!(stub.playlist_id, full.playlist_id);
+        assert!(stub.is_members_only);
+    }
 }
 
 #[cfg(test)]

@@ -663,7 +663,31 @@ impl PlaylistPage {
 
     fn play(&mut self, shuffle: bool, start_idx: usize, window: &mut Window, cx: &mut Context<Self>) {
         let selected_id = self.videos.ready().and_then(|entries| entries.get(start_idx)).map(|entry| entry.id.clone());
-        let mut q = self.rehydrate_all();
+        // The Player queue retains compact metadata whenever a safe backing source exists.
+        // Only Incognito/cache-failure paths materialize the old full-model queue.
+        let backing = if crate::incognito::active() {
+            None
+        } else {
+            match &self.source {
+                Source::Local(id) => Some(crate::player::controller::PlaylistQueueBacking::Local(*id)),
+                Source::Remote(id) if self.cache_ready => self.remote_cache_namespace().map(|namespace| {
+                    crate::player::controller::PlaylistQueueBacking::Remote {
+                        playlist_id: id.clone(),
+                        namespace: namespace.to_string(),
+                        account_key: self.cache_account_key,
+                        authed: self.authed,
+                        region: self.cache_region.clone().unwrap_or_default(),
+                        language: self.cache_language.clone().unwrap_or_default(),
+                    }
+                }),
+                Source::Remote(_) => None,
+            }
+        };
+        let mut q = if backing.is_some() {
+            self.videos.ready().map(|entries| entries.iter().map(PlaylistVideoEntry::fallback_video).collect()).unwrap_or_default()
+        } else {
+            self.rehydrate_all()
+        };
         if q.is_empty() {
             return;
         }
@@ -687,7 +711,7 @@ impl PlaylistPage {
             self.loading_more = false;
         }
         player(cx).update(cx, |p, cx| {
-            p.set_playlist_queue(q, idx, continuation, authed, shuffle, cx);
+            p.set_playlist_queue(q, idx, continuation, authed, shuffle, backing, cx);
         });
         let list = if shuffle { None } else { Some(self.playlist_param()) };
         navigate(Route::Watch { id: first, playlist: list, start: None }, window, cx);

@@ -160,7 +160,30 @@ impl WatchPage {
         let mut local_playlist = None;
         if let Some(lp) = playlist_id.as_deref().and_then(|p| p.strip_prefix("local:")).and_then(|n| n.parse::<i64>().ok()) {
             let name = store::playlists().into_iter().find(|p| p.id == lp).map(|p| p.name).unwrap_or_default();
-            local_playlist = Some((lp, name, store::playlist_items(lp)));
+            let items = if crate::incognito::active() {
+                store::playlist_items(lp)
+            } else {
+                store::playlist_item_metadata(lp).into_iter().map(|metadata| VideoItem {
+                    id: metadata.id,
+                    title: metadata.title,
+                    channel_name: metadata.channel_name,
+                    channel_id: metadata.channel_id,
+                    duration_secs: metadata.duration_secs,
+                    duration_text: metadata.duration_text,
+                    thumbnail: metadata.thumbnail,
+                    compact_thumbnail: metadata.compact_thumbnail,
+                    views_text: metadata.views_text,
+                    published_text: metadata.published_text,
+                    published_ts: metadata.published_ts,
+                    is_live: metadata.is_live,
+                    is_short: metadata.is_short,
+                    is_upcoming: metadata.is_upcoming,
+                    playlist_id: metadata.playlist_id,
+                    is_members_only: metadata.is_members_only,
+                    ..Default::default()
+                }).collect()
+            };
+            local_playlist = Some((lp, name, items));
         }
         let playing = pl.read(cx).video.as_ref().map(|v| v.id.clone());
         if playing.as_deref() != Some(id.as_str()) {
@@ -171,8 +194,19 @@ impl WatchPage {
                     // keep current queue position
                 } else if let Some(pos) = p.queue.iter().position(|v| v.id == id) {
                     p.queue_pos = Some(pos);
-                } else if let Some((_, _, items)) = &local_playlist {
-                    p.replace_queue(items.clone(), items.iter().position(|v| v.id == id));
+                } else if let Some((playlist_id, _, items)) = &local_playlist {
+                    let backing = (!crate::incognito::active()).then_some(
+                        crate::player::controller::PlaylistQueueBacking::Local(*playlist_id)
+                    );
+                    p.set_playlist_queue(
+                        items.clone(),
+                        items.iter().position(|v| v.id == id).unwrap_or(0),
+                        None,
+                        false,
+                        false,
+                        backing,
+                        cx,
+                    );
                 } else {
                     p.reset_queue();
                 }
@@ -560,7 +594,8 @@ impl WatchPage {
                                 p.video = Some(v.clone());
                                 store::history_add(&v);
                                 // playlist queue
-                                if let Some(wp) = &w.playlist
+                                if !p.has_playlist_queue_backing()
+                                    && let Some(wp) = &w.playlist
                                     && !wp.items.is_empty()
                                     && merge_playlist_window(&mut p.queue, &mut p.queue_pos, &wp.items, &full.id)
                                 {

@@ -958,7 +958,7 @@ struct Tab {
     forward: Vec<(Route, AnyView)>,
     /// the queue and position of the video this tab was playing when it was
     /// left, so coming back resumes it with its queue (one player is shared)
-    playback: Option<(String, Vec<crate::api::types::VideoItem>, Option<usize>, f64)>,
+    playback: Option<(String, Vec<crate::api::types::VideoItem>, Option<usize>, Option<crate::player::controller::PlaylistQueueBacking>, f64)>,
     pinned: bool,
     player: Option<Entity<Player>>,
     last_active: std::time::Instant,
@@ -1578,7 +1578,7 @@ impl AppView {
     /// stop it when it is still playing in the mini player (#282).
     fn remember_tab_video(&mut self, video_id: &str, cx: &mut Context<Self>) {
         let pl = player(cx).read(cx);
-        let playback = pl.video.as_ref().filter(|v| v.id == video_id).map(|v| (v.id.clone(), pl.queue.clone(), pl.queue_pos, pl.time));
+        let playback = pl.video.as_ref().filter(|v| v.id == video_id).map(|v| (v.id.clone(), pl.queue.clone(), pl.queue_pos, pl.queue_backing(), pl.time));
         self.tabs[self.active_tab].playback = playback;
     }
 
@@ -2550,7 +2550,7 @@ impl AppView {
         if let Route::Watch { id, .. } = &cur.route {
             let id = id.clone();
             let pl = player(cx).read(cx);
-            cur.playback = pl.video.as_ref().filter(|v| v.id == id).map(|v| (v.id.clone(), pl.queue.clone(), pl.queue_pos, pl.time));
+            cur.playback = pl.video.as_ref().filter(|v| v.id == id).map(|v| (v.id.clone(), pl.queue.clone(), pl.queue_pos, pl.queue_backing(), pl.time));
         }
         // a tab that left its watch page keeps the video it owned, so closing
         // it can still stop that video
@@ -2578,10 +2578,10 @@ impl AppView {
         if stale {
             // put back this tab's queue (the watch page keeps a queue its video is in)
             // and carry on where it left off
-            if let (Route::Watch { id, start, .. }, Some((vid, queue, pos, time))) = (&mut self.route, next.playback) {
+            if let (Route::Watch { id, start, .. }, Some((vid, queue, pos, backing, time))) = (&mut self.route, next.playback) {
                 if *id == vid {
                     if queue.iter().any(|v| v.id == vid) {
-                        player(cx).update(cx, |p, _| p.replace_queue(queue, pos));
+                        player(cx).update(cx, |p, _| p.replace_queue_with_backing(queue, pos, backing));
                     }
                     if time > 1.0 {
                         *start = Some(time);
@@ -2638,7 +2638,7 @@ impl AppView {
                 if matches!(&tab.route, Route::Watch { id, .. } if id != &video.id) {
                     tab.route = Route::Watch { id: video.id.clone(), playlist: None, start: None };
                 }
-                tab.playback = Some((video.id.clone(), playback.queue.clone(), playback.queue_pos, playback.time));
+                tab.playback = Some((video.id.clone(), playback.queue.clone(), playback.queue_pos, playback.queue_backing(), playback.time));
             }
             player.update(cx, |p, cx| p.release_tab_engine(cx));
         }
