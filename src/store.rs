@@ -931,12 +931,22 @@ pub fn feed_account_namespace(account_key: u64, region: &str, language: &str) ->
     format!("account:{account_key}:{region}:{language}")
 }
 
-/// Reads the existing per-channel JSON as compact metadata, ignoring full-model-only fields.
+/// Reads both the new compact channel cache and older full-VideoItem cache rows.
 fn feed_cache_metadata_from_json(json: &str) -> Option<Vec<FeedVideoMetadata>> {
     serde_json::from_str::<Vec<FeedVideoMetadata>>(json).ok()
 }
 
+fn feed_cache_metadata_json(videos: &[VideoItem]) -> serde_json::Result<String> {
+    let metadata: Vec<FeedVideoMetadata> = videos.iter()
+        .map(FeedVideoMetadata::from_video)
+        .collect();
+    serde_json::to_string(&metadata)
+}
+
 pub fn feed_cache_get_metadata(channel_id: &str) -> Option<(Vec<FeedVideoMetadata>, i64)> {
+    if crate::incognito::active() {
+        return None;
+    }
     let conn = db().lock();
     conn.query_row(
         "SELECT json, fetched_at FROM feed_cache WHERE channel_id=?1",
@@ -951,30 +961,53 @@ pub fn feed_cache_get_metadata(channel_id: &str) -> Option<(Vec<FeedVideoMetadat
     })
 }
 
+/// Hydrate legacy/Home recommendation callers from the globally bounded full-model
+/// table; when a row has been evicted, retain the card-visible metadata fallback.
+fn feed_cache_hydrate_metadata_on(
+    conn: &Connection,
+    namespace: &str,
+    metadata: Vec<FeedVideoMetadata>,
+    now: i64,
+) -> Vec<VideoItem> {
+    metadata.into_iter().map(|metadata| {
+        let session_token = metadata.feedback_token.clone();
+        let mut video = feed_video_cache_get_on(conn, namespace, &metadata.id, now)
+            .unwrap_or_else(|| metadata.into_video());
+        // Feedback tokens are session-bound and are never read back from SQLite.
+        video.feedback_token = session_token;
+        video
+    }).collect()
+}
+
 pub fn feed_cache_get(channel_id: &str) -> Option<(Vec<VideoItem>, i64)> {
+    let (metadata, fetched_at) = feed_cache_get_metadata(channel_id)?;
+    let namespace = feed_channel_namespace(channel_id);
     let conn = db().lock();
-    conn.query_row(
-        "SELECT json, fetched_at FROM feed_cache WHERE channel_id=?1",
-        [channel_id],
-        |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
-    )
-    .optional()
-    .ok()
-    .flatten()
-    .and_then(|(j, t)| {
-        serde_json::from_str::<Vec<VideoItem>>(&j).ok()
-            .map(|videos| (crate::feed::bounded_channel_feed(videos), t))
-    })
+    let videos = feed_cache_hydrate_metadata_on(
+        &conn,
+        &namespace,
+        metadata,
+        crate::api::json::now(),
+    );
+    Some((videos, fetched_at))
 }
 
 pub fn feed_cache_put(channel_id: &str, videos: &[VideoItem]) {
-    let videos = crate::feed::bounded_channel_feed(videos.to_vec());
-    if let Ok(j) = serde_json::to_string(&videos) {
-        let _ = db().lock().execute(
-            "INSERT INTO feed_cache VALUES (?1, ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET json=excluded.json, fetched_at=excluded.fetched_at",
-            params![channel_id, j, crate::api::json::now()],
-        );
+    if crate::incognito::active() {
+        return;
     }
+    let videos = crate::feed::bounded_channel_feed(videos.to_vec());
+    let Ok(metadata_json) = feed_cache_metadata_json(&videos) else { return };
+    let namespace = feed_channel_namespace(channel_id);
+    let now = crate::api::json::now();
+    let mut conn = db().lock();
+    // Keep full descriptions/details only in the globally bounded backing table;
+    // the per-channel feed_cache row stores the compact card metadata.
+    let _ = feed_video_cache_put_on(&mut conn, &namespace, &videos, now);
+    let _ = conn.execute(
+        "INSERT INTO feed_cache VALUES (?1, ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET json=excluded.json, fetched_at=excluded.fetched_at",
+        params![channel_id, metadata_json, now],
+    );
 }
 
 
@@ -2630,11 +2663,12 @@ mod topbar_visibility_settings_tests {
 #[cfg(test)]
 mod feed_video_cache_tests {
     use super::{
-        bind_session_feedback_token, feed_cache_metadata_from_json, feed_video_cache_get_on,
-        feed_video_cache_prune_on, feed_video_cache_put_on, FeedVideoResidentCache,
-        FEED_VIDEO_CACHE_MAX_AGE_SECS, FEED_VIDEO_MEMORY_CAPACITY,
+        bind_session_feedback_token, feed_cache_hydrate_metadata_on, feed_cache_metadata_from_json,
+        feed_cache_metadata_json, feed_video_cache_get_on, feed_video_cache_prune_on,
+        feed_video_cache_put_on, FeedVideoResidentCache, FEED_VIDEO_CACHE_MAX_AGE_SECS,
+        FEED_VIDEO_MEMORY_CAPACITY,
     };
-    use crate::api::types::VideoItem;
+    use crate::api::types::{FeedVideoMetadata, VideoItem};
     use rusqlite::Connection;
     use std::sync::Arc;
 
@@ -2670,6 +2704,39 @@ mod feed_video_cache_tests {
         assert_eq!(restored.title, "A");
         assert_eq!(restored.description_snippet.as_deref(), Some("full description"));
         assert_eq!(restored.feedback_token, None);
+    }
+
+    #[test]
+    fn per_channel_cache_serializes_compact_metadata_not_duplicate_full_models() {
+        let full = video("a", "A");
+        let json = feed_cache_metadata_json(&[full]).unwrap();
+        assert!(!json.contains("full description"));
+        assert!(!json.contains("session-only"));
+        let metadata = feed_cache_metadata_from_json(&json).unwrap();
+        assert_eq!(metadata.len(), 1);
+        assert_eq!(metadata[0].title, "A");
+        assert_eq!(metadata[0].feedback_token, None);
+    }
+
+    #[test]
+    fn per_channel_metadata_hydrates_from_global_store_or_falls_back() {
+        let mut conn = db();
+        let full = video("a", "A");
+        assert!(feed_video_cache_put_on(&mut conn, "channel:test", &[full.clone()], 1000));
+
+        let persisted = feed_cache_metadata_from_json(&feed_cache_metadata_json(&[full.clone()]).unwrap()).unwrap();
+        let restored = feed_cache_hydrate_metadata_on(&conn, "channel:test", persisted, 1001);
+        assert_eq!(restored[0].description_snippet.as_deref(), Some("full description"));
+        assert_eq!(restored[0].feedback_token, None);
+
+        let live_metadata = vec![FeedVideoMetadata::from_video(&full)];
+        let restored_live = feed_cache_hydrate_metadata_on(&conn, "channel:test", live_metadata.clone(), 1001);
+        assert_eq!(restored_live[0].feedback_token.as_deref(), Some("session-only"));
+
+        let fallback = feed_cache_hydrate_metadata_on(&conn, "channel:evicted", live_metadata, 1001);
+        assert_eq!(fallback[0].title, "A");
+        assert_eq!(fallback[0].description_snippet, None);
+        assert_eq!(fallback[0].feedback_token.as_deref(), Some("session-only"));
     }
 
     #[test]
