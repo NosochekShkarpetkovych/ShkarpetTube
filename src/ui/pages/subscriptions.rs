@@ -28,6 +28,15 @@ struct AccountFeed {
 const ACCOUNT_FEED_CACHE_VERSION: u8 = 4;
 const ACCOUNT_FEED_CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 3600;
 
+/// A page at the metadata bound has no further continuation, including after restart.
+fn account_feed_continuation(metadata_len: usize, continuation: Option<String>) -> Option<String> {
+    if metadata_len < crate::feed::MAX_FEED_METADATA_ITEMS {
+        continuation
+    } else {
+        None
+    }
+}
+
 #[derive(serde::Deserialize)]
 struct CachedAccountFeedHeader {
     version: u8,
@@ -93,6 +102,8 @@ fn load_account_feed(account_key: u64, session: Arc<()>) -> Option<AccountFeed> 
     ) {
         return None;
     }
+    let metadata_len = cache.videos.len();
+    let continuation = account_feed_continuation(metadata_len, cache.continuation);
     Some(AccountFeed {
         session,
         account_key,
@@ -102,17 +113,13 @@ fn load_account_feed(account_key: u64, session: Arc<()>) -> Option<AccountFeed> 
             videos: cache.videos.into(),
             updated_at: Some(cache.updated_at),
         },
-        continuation: cache.continuation,
+        continuation,
     })
 }
 
 fn persist_account_feed(feed: &AccountFeed) {
     let videos = crate::feed::bounded_feed_metadata(feed.snapshot.videos.to_vec());
-    let continuation = if videos.len() >= crate::feed::MAX_FEED_METADATA_ITEMS {
-        None
-    } else {
-        feed.continuation.clone()
-    };
+    let continuation = account_feed_continuation(videos.len(), feed.continuation.clone());
     let cache = CachedAccountFeed {
         version: ACCOUNT_FEED_CACHE_VERSION,
         account_key: feed.account_key,
@@ -257,9 +264,8 @@ impl FeedPage {
     ) {
         self.resident_cache.lock().clear();
         let videos = crate::feed::bounded_feed_metadata(snapshot.videos.to_vec());
-        let reached_limit = videos.len() >= crate::feed::MAX_FEED_METADATA_ITEMS;
+        let continuation = account_feed_continuation(videos.len(), continuation);
         let snapshot = FeedSnapshot { videos: videos.into(), updated_at: snapshot.updated_at };
-        let continuation = if reached_limit { None } else { continuation };
         if let (Some(session), Some(account_key)) = (session, account_key) {
             self.account_feed = Some(AccountFeed {
                 session,
@@ -324,11 +330,7 @@ impl FeedPage {
                             let metadata = crate::feed::bounded_feed_metadata(
                                 full_videos.iter().map(FeedVideoMetadata::from_video).collect()
                             );
-                            let continuation = if metadata.len() >= crate::feed::MAX_FEED_METADATA_ITEMS {
-                                None
-                            } else {
-                                continuation
-                            };
+                            let continuation = account_feed_continuation(metadata.len(), continuation);
                             return (metadata, 0, true, continuation);
                         }
                     }
@@ -419,13 +421,12 @@ impl FeedPage {
                             .filter(|video| seen.insert(video.id.clone()))
                             .map(FeedVideoMetadata::from_video));
                         let metadata = crate::feed::bounded_feed_metadata(metadata);
-                        let reached_limit = metadata.len() >= crate::feed::MAX_FEED_METADATA_ITEMS;
-                        feed.snapshot.videos = metadata.into();
-                        feed.continuation = if reached_limit {
-                            None
-                        } else {
+                        let continuation = account_feed_continuation(
+                            metadata.len(),
                             next_continuation.filter(|next| next != &token)
-                        };
+                        );
+                        feed.snapshot.videos = metadata.into();
+                        feed.continuation = continuation;
                         persist_account_feed(feed);
                         if this.profile.is_none() {
                             this.feed = feed.snapshot.clone();
@@ -717,6 +718,24 @@ mod feed_selection_tests {
         let bounded = crate::feed::bounded_feed_metadata(metadata);
         assert_eq!(bounded.len(), crate::feed::MAX_FEED_METADATA_ITEMS);
         assert_eq!(bounded.first().and_then(|video| video.published_ts), Some((crate::feed::MAX_FEED_METADATA_ITEMS + 9) as i64));
+    }
+
+    #[::core::prelude::v1::test]
+    fn account_feed_continuation_stops_exactly_at_the_metadata_cap() {
+        let below = account_feed_continuation(
+            crate::feed::MAX_FEED_METADATA_ITEMS - 1,
+            Some("cursor".into())
+        );
+        assert_eq!(below.as_deref(), Some("cursor"));
+        assert_eq!(
+            account_feed_continuation(crate::feed::MAX_FEED_METADATA_ITEMS, Some("cursor".into())),
+            None
+        );
+        assert_eq!(
+            account_feed_continuation(crate::feed::MAX_FEED_METADATA_ITEMS + 1, Some("cursor".into())),
+            None
+        );
+        assert_eq!(account_feed_continuation(0, None), None);
     }
 
     #[::core::prelude::v1::test]
