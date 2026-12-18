@@ -203,6 +203,14 @@ fn cache_trimmed(total_bytes: usize, entry_count: usize) -> bool {
     total_bytes <= BUDGET_BYTES * 3 / 4 && entry_count <= MAX_CACHE_ENTRIES
 }
 
+/// Choose the least recently used image (older page first, then oldest draw).
+fn lru_victim(entries: impl IntoIterator<Item = (u64, u64, u64)>) -> Option<u64> {
+    entries
+        .into_iter()
+        .min_by_key(|(_, generation, tick)| (*generation, *tick))
+        .map(|(key, _, _)| key)
+}
+
 /// On the current page, an image not drawn for this long is considered off screen.
 const OFF_SCREEN_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -279,6 +287,15 @@ impl ImageCache for LruImageCache {
         self.tick += 1;
         let (g, t, now) = (self.gen_, self.tick, std::time::Instant::now());
         let resource_key = key(resource);
+        // Enforce the entry bound synchronously. The delayed byte-budget trim
+        // below is intentionally not responsible for limiting growth during a fast scroll.
+        if !self.items.contains_key(&resource_key) {
+            while self.items.len() >= MAX_CACHE_ENTRIES {
+                if !self.evict_lru(cx) {
+                    return None;
+                }
+            }
+        }
         if self.items.get(&resource_key).is_some_and(|entry| {
             entry.retry_after.is_some_and(|retry_at| now >= retry_at)
         }) {
@@ -332,22 +349,40 @@ impl ImageCache for LruImageCache {
 }
 
 impl LruImageCache {
+    /// Evicts one least-recently-used entry so insertion can never exceed the hard cap.
+    fn evict_lru(&mut self, cx: &mut App) -> bool {
+        let Some(victim) = lru_victim(
+            self.items.iter().map(|(key, entry)| (*key, entry.used_gen, entry.used_tick)),
+        ) else {
+            return false;
+        };
+        if let Some(entry) = self.items.remove(&victim) {
+            self.total = self.total.saturating_sub(entry.bytes);
+            if let Some(Ok(img)) = entry.item.get() {
+                cx.drop_image(img, None);
+            }
+            true
+        } else {
+            false
+        }
+    }
+
     /// Frees images not drawn on the current page until the cache is within budget.
     fn trim(&mut self, cx: &mut App) -> bool {
         let gen_ = self.gen_;
         self.trim_where(|e| e.used_gen < gen_, cx)
     }
 
-    /// Like `trim`, and also frees images of the current page that were scrolled
-    /// off screen (not drawn in the newest frame).
+    /// Like `trim`, and also frees images of the current page that have not been
+    /// drawn for at least `OFF_SCREEN_AFTER`.
     fn trim_off_screen(&mut self, cx: &mut App) -> bool {
         let now = std::time::Instant::now();
         let gen_ = self.gen_;
         self.trim_where(|e| e.used_gen < gen_ || e.used_at + OFF_SCREEN_AFTER < now, cx)
     }
 
-    /// Frees the images `may_free` allows, least recently shown first, until the
-    /// cache is a quarter under budget. Nothing happens while it is within budget.
+    /// Frees eligible images, least recently shown first, until both the byte
+    /// budget and the entry-count limit have comfortable headroom.
     fn trim_where(&mut self, may_free: impl Fn(&Entry) -> bool, cx: &mut App) -> bool {
         if !cache_over_limit(self.total, self.items.len()) {
             return false;
@@ -392,7 +427,7 @@ pub fn on_navigate(cx: &mut App) {
 
 #[cfg(test)]
 mod memory_bound_tests {
-    use super::{cache_over_limit, cache_trimmed, BUDGET_BYTES, MAX_CACHE_ENTRIES};
+    use super::{cache_over_limit, cache_trimmed, lru_victim, BUDGET_BYTES, MAX_CACHE_ENTRIES};
 
     #[test]
     fn pending_and_failed_entries_count_toward_the_cache_limit() {
@@ -405,5 +440,17 @@ mod memory_bound_tests {
         assert!(cache_over_limit(BUDGET_BYTES + 1, 0));
         assert!(cache_trimmed(BUDGET_BYTES * 3 / 4, MAX_CACHE_ENTRIES));
         assert!(!cache_trimmed(BUDGET_BYTES * 3 / 4, MAX_CACHE_ENTRIES + 1));
+    }
+
+    #[test]
+    fn lru_eviction_prefers_previous_pages_then_oldest_current_page_entry() {
+        assert_eq!(
+            lru_victim([(10, 0, 99), (20, 1, 1), (30, 1, 2)]),
+            Some(10)
+        );
+        assert_eq!(
+            lru_victim([(20, 1, 8), (30, 1, 2), (40, 1, 5)]),
+            Some(30)
+        );
     }
 }
