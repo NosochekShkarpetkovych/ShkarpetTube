@@ -1790,119 +1790,127 @@ impl SettingsPage {
     fn features(&self, cx: &mut Context<Self>) -> Div {
         let p = pal(cx);
         let built_in = || div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text2).child(t("Built in"));
-        card(cx)
-            .child(div().py_2().text_sm().text_color(p.text2).child(t("Explore the built-in tools in ShkarpetTube and open their settings.")))
-            .child(row(
-                "Hide Russian-language videos",
-                "Hide videos whose title or channel name contains ы, ъ, э or ё.",
-                self.open_setting_button("features-stopru-hide", "Hide Russian-language videos", cx),
-                cx,
-            ))
-            .child(row(
-                "Tell YouTube “Not interested”",
-                "Send feedback for Russian-language videos in your signed-in Home feed.",
-                self.open_setting_button("features-stopru-feedback", "Tell YouTube “Not interested”", cx),
-                cx,
-            ))
-            .child(row(
-                "Tell YouTube “Don't recommend channel”",
-                "Only after two Russian-language videos from a channel, or a Russian-only letter in its name. Subscribed channels are left alone.",
-                self.open_setting_button("features-stopru-channel", "Tell YouTube “Don't recommend channel”", cx),
-                cx,
-            ))
-            .child(row(
-                "Quick Comments",
-                "Save reusable comments in groups and insert them while writing comments.",
-                self.open_section_button("features-comments", Section::Comments, cx),
-                cx,
-            ))
-            .child(row(
-                "Show comment before sending",
-                "When enabled, the text is placed in the comment box for review. When disabled, it is sent automatically.",
-                self.open_setting_button("features-comments-confirm", "Show comment before sending", cx),
-                cx,
-            ))
-            .child(row(
-                "Show Fill Window button",
-                "Show or hide the Fill Window control in the player toolbar",
-                self.open_setting_button("features-fill-window", "Show Fill Window button", cx),
-                cx,
-            ))
-            .child(row(
-                "Automatic picture-in-picture",
-                "Open picture-in-picture when you minimize the window while a video plays, and close it when you bring the window back",
-                self.open_setting_button("features-auto-pip", "Automatic picture-in-picture", cx),
-                cx,
-            ))
-            .child(row(
-                "Full-resolution rendering",
-                "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU",
-                self.open_setting_button("features-full-resolution", "Full-resolution rendering", cx),
-                cx,
-            ))
-            .child(row(
-                "Enable SponsorBlock",
-                "",
-                self.open_setting_button("features-sponsorblock", "Enable SponsorBlock", cx),
-                cx,
-            ))
-            .child(row(
-                "DeArrow titles",
-                "",
-                self.open_setting_button("features-dearrow-titles", "DeArrow titles", cx),
-                cx,
-            ))
-            .child(row(
-                "DeArrow thumbnails",
-                "",
-                self.open_setting_button("features-dearrow-thumbnails", "DeArrow thumbnails", cx),
-                cx,
-            ))
-            .child(row(
-                "Feed source",
-                "",
-                self.open_setting_button("features-feed-source", "Feed source", cx),
-                cx,
-            ))
-            .child(row(
-                "App icon",
-                "Choose the icon used by the window and taskbar",
-                self.open_setting_button("features-app-icon", "App icon", cx),
-                cx,
-            ))
-            .when(cfg!(windows), |d| d.child(row(
-                "Minimize to tray",
-                "Keep ShkarpetTube open in the Windows notification area when you minimize or close it",
-                self.open_setting_button("features-tray", "Minimize to tray", cx),
-                cx,
-            )))
-            .child(row(
-                "Playlist memory",
-                "Large playlists and playback queues keep only the visible window of full video models in memory.",
-                built_in(),
-                cx,
-            ))
-            .child(row(
-                "Home feed cache",
-                "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.",
-                built_in(),
-                cx,
-            ))
-            .child(row(
-                "Image memory",
-                "Image downloads, cached thumbnails and animated frames have strict memory limits.",
-                built_in(),
-                cx,
-            ))
-            .child(row(
-                "Channel pages",
-                "Show subscriber counts, channel views, expanded descriptions and links when YouTube provides them.",
-                built_in(),
-                cx,
-            ))
-            .child(div().pt_3().flex().flex_col().gap_1()
+        let mut content = card(cx).child(
+            div().py_2().text_sm().text_color(p.text2)
+                .child(t("Explore the built-in tools in ShkarpetTube and open their settings.")),
+        );
+
+        // Keep each row as a separate builder statement. A single long GPUI
+        // builder chain grows the test-build expression tree enough to overflow rustc's stack.
+        content = content.child(row(
+            "Hide Russian-language videos",
+            "Hide videos whose title or channel name contains ы, ъ, э or ё.",
+            self.open_setting_button("features-stopru-hide", "Hide Russian-language videos", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Tell YouTube “Not interested”",
+            "Send feedback for Russian-language videos in your signed-in Home feed.",
+            self.open_setting_button("features-stopru-feedback", "Tell YouTube “Not interested”", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Tell YouTube “Don't recommend channel”",
+            "Only after two Russian-language videos from a channel, or a Russian-only letter in its name. Subscribed channels are left alone.",
+            self.open_setting_button("features-stopru-channel", "Tell YouTube “Don't recommend channel”", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Quick Comments",
+            "Save reusable comments in groups and insert them while writing comments.",
+            self.open_section_button("features-comments", Section::Comments, cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Show comment before sending",
+            "When enabled, the text is placed in the comment box for review. When disabled, it is sent automatically.",
+            self.open_setting_button("features-comments-confirm", "Show comment before sending", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Show Fill Window button",
+            "Show or hide the Fill Window control in the player toolbar",
+            self.open_setting_button("features-fill-window", "Show Fill Window button", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Automatic picture-in-picture",
+            "Open picture-in-picture when you minimize the window while a video plays, and close it when you bring the window back",
+            self.open_setting_button("features-auto-pip", "Automatic picture-in-picture", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Full-resolution rendering",
+            "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU",
+            self.open_setting_button("features-full-resolution", "Full-resolution rendering", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Enable SponsorBlock",
+            "",
+            self.open_setting_button("features-sponsorblock", "Enable SponsorBlock", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "DeArrow titles",
+            "",
+            self.open_setting_button("features-dearrow-titles", "DeArrow titles", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "DeArrow thumbnails",
+            "",
+            self.open_setting_button("features-dearrow-thumbnails", "DeArrow thumbnails", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Feed source",
+            "",
+            self.open_setting_button("features-feed-source", "Feed source", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "App icon",
+            "Choose the icon used by the window and taskbar",
+            self.open_setting_button("features-app-icon", "App icon", cx),
+            cx,
+        ));
+        content = content.when(cfg!(windows), |d| d.child(row(
+            "Minimize to tray",
+            "Keep ShkarpetTube open in the Windows notification area when you minimize or close it",
+            self.open_setting_button("features-tray", "Minimize to tray", cx),
+            cx,
+        )));
+        content = content.child(row(
+            "Playlist memory",
+            "Large playlists and playback queues keep only the visible window of full video models in memory.",
+            built_in(),
+            cx,
+        ));
+        content = content.child(row(
+            "Home feed cache",
+            "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.",
+            built_in(),
+            cx,
+        ));
+        content = content.child(row(
+            "Image memory",
+            "Image downloads, cached thumbnails and animated frames have strict memory limits.",
+            built_in(),
+            cx,
+        ));
+        content = content.child(row(
+            "Channel pages",
+            "Show subscriber counts, channel views, expanded descriptions and links when YouTube provides them.",
+            built_in(),
+            cx,
+        ));
+        content = content.child(
+            div().pt_3().flex().flex_col().gap_1()
                 .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Recent changes")))
-                .child(div().text_xs().text_color(p.text2).child(t("StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates."))))
+                .child(div().text_xs().text_color(p.text2).child(t("StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates."))),
+        );
+        content
     }
 
     fn about(&self, cx: &mut Context<Self>) -> Div {

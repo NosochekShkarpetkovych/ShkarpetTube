@@ -16,10 +16,10 @@
 
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- Поточний code HEAD перед UI/player/comments pass — `67dce8d4ccaf7795df52740a7f92ca4be45f72dd`; новий коміт містить усі зміни, описані в останніх записах нижче. PR #2 залишається Draft, base `main`.
+- Поточний code HEAD перед rustc test-stack fix — `22976d5267ebb80742984909b391c0607bf77491`; UI/player/comments зміни вже включені, але Windows #286 виявив stack overflow лише під час компіляції test binary. PR #2 залишається Draft, base `main`.
 - PR #2: відкритий Draft, base `main`, не злитий. Поточний branch/PR HEAD потрібно повторно перевіряти перед кожною новою правкою. `main` не змінювати.
-- Останні перевірені Windows runs: #280 (`50355104477`), #281 (`50356437881`) і #283 (`50357322989`) — Build SUCCESS і Test SUCCESS; Package/Upload Artifact SKIPPED. Новий UI/player/comments коміт очікує окремої Windows перевірки.
-- Поточний UI/player/comments коміт: Windows Build/Test ще не завершені; не оголошувати успіх до завершення обох кроків. #280/#281/#283 повністю Build/Test SUCCESS.
+- Останні перевірені Windows runs: #280 (`50355104477`), #281 (`50356437881`) і #283 (`50357322989`) — Build SUCCESS і Test SUCCESS; Package/Upload Artifact SKIPPED. Windows #286 (`50367076472`, commit `22976d5`) — Build SUCCESS, Test FAILURE: rustc stack overflow при компіляції test binary, не під час виконання тестів.
+- Поточний fix для #286: Features UI переведено з одного довгого GPUI builder chain на послідовні короткі builder statements, щоб зменшити глибину expression tree. Після коміту потрібен новий Windows Build/Test.
 - Workflow `.github/workflows/windows.yml` має `workflow_dispatch` input `package` (boolean, default `false`). Звичайний PR CI не перевіряє створення інсталятора/ZIP.
 - Windows packaging та фактичний installer/portable ZIP досі **не перевірені**. Build/Test green не дорівнює package green.
 - Не аналізувати й не використовувати Linux CI як критерій роботи: його повністю ігнорувати, не виправляти, не запускати вручну й не змінювати Linux workflow.
@@ -51,6 +51,7 @@
 Статичний аудит локалізації перенесено до «Реалізовано»: він завершений. Пакування, ручні UI-перевірки та RAM-аудит залишаються відкритими; CI не замінює жоден із цих пунктів.
 
 ## Останній запис
+- 18.12.2026: Windows #286 diagnosis — Build SUCCESS, Test failed before test execution because rustc overflowed its stack while compiling `streamtube` test binary (`STATUS_STACK_OVERFLOW`, exit `0xc00000fd`). Не змінювати `recursion_limit` (зараз 1024); структурно розбити довгий `SettingsPage::features` GPUI builder chain на окремі короткі statements, потім повторити Windows Build/Test. Handoff updated in this same fix commit.
 - 18.12.2026: Player wheel volume — у звичайному програвачі колесо змінює гучність лише над іконкою звуку або повзунком. Глобальну зміну гучності над усім відео прибрано разом зі старим параметром. Поверхня всього відео реагує на колесо лише в окремому плаваючому PiP-вікні (коли основне вікно згорнуте); обробник зупиняє поширення з групи гучності, щоб уникнути подвійного кроку.
 - 18.12.2026: Features catalogue перероблено: додано прямий пошук конкретного перекладеного налаштування для StopRU, Quick Comments, Fill Window, automatic PiP, full-resolution rendering, SponsorBlock, DeArrow, feed source, app icon і Windows tray. Додано вбудовані пункти Playlist memory, Home feed cache, Image memory, Channel pages та короткий підсумок змін форку внизу. Наявний перемикач Show Fill Window button не дублювався — Features веде прямо до нього.
 - 18.12.2026: Quick Comments — групи стартують згорнутими після перезапуску та створення; видалення групи більше не розгортає іншу. Кількість коментарів показується лише для розгорнутої групи.
@@ -115,11 +116,11 @@
 - 18.12.2026: Updater fail-closed asset selection — `pick_asset` now rejects missing/malformed SHA-256 digests before presenting the update as installable; added tests for missing and invalid digest. Download metadata read failures now also remove the partial installer. This complements the existing size cap, byte-count checks and mandatory digest verification. HANDOFF updated in the same commit; validate Windows Build/Test.
 
 ## Поточна контрольна точка (18.12.2026)
-- PR #2: відкритий Draft, base `main`, не злитий. Новий UI/player/comments commit побудований на `67dce8d4ccaf7795df52740a7f92ca4be45f72dd`; після commit синхронізувати цей рядок з точним новим HEAD.
-- Windows #280 (`50355104477`), #281 (`50356437881`) і #283 (`50357322989`) — Build/Test SUCCESS. Package/Upload Artifact не виконувалися. Новий UI/player/comments commit очікує власного Windows Build/Test.
-- Image cache залишається обмеженим: 8 workers + 64 pending, 256 записів із синхронним LRU, 8 MiB на зображення, pre-decode limits і streaming GIF/WebP scaling.
-- Нові UI зміни: колесо гучності лише на контролах звуку у звичайному плеєрі й на всій поверхні окремого PiP; Features з точними setting links та коротким fork-change summary; Quick Comments згорнуті за замовчуванням; власні коментарі керуються за channel ID. Manual UI tests ще не виконані.
-- Після кожної наступної правки коду, конфігурації або документації оновлювати цей файл у тому самому коміті. Окремо записувати фактичні Windows Build/Test run IDs; Linux CI повністю ігнорувати.
+- PR #2 відкритий Draft, base `main`, не злитий. Поточний code HEAD перед structural test-stack fix — `22976d5267ebb80742984909b391c0607bf77491`.
+- Windows #280/#281/#283 — Build/Test SUCCESS. Windows #286 (`50367076472`) — Build SUCCESS, Test FAILURE через rustc stack overflow під час компіляції test binary; це не runtime test failure. Новий структурний fix потребує окремої перевірки.
+- Не збільшувати `recursion_limit` понад 1024. Для #286 зменшується глибина виразу в `SettingsPage::features`: builder chain перетворено на послідовні statements.
+- Не починати RAM Home/Subscriptions поки #286 fix не матиме Windows Build і Test SUCCESS; після цього повернутися до RAM audit із пункту 3.
+- Після кожної наступної правки коду, конфігурації або документації оновлювати цей файл у тому самому коміті; точні run IDs записувати після появи GitHub run. Linux CI повністю ігнорувати.
 
 - 18.12.2026: RAM follow-up — кеш зображень тепер синхронно витісняє найдавніший LRU-запис перед новою вставкою, тому кількість записів фізично не може перевищити 256 під час швидкого гортання. Додано regression-тест пріоритету старих сторінок і найстарішого запису поточної сторінки. Windows Build/Test для цього коміту очікуються окремо.
 
