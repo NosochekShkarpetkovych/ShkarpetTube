@@ -327,3 +327,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 
 
 - Final source review caught and removed a stray Serde derive attribute left above the TTL constant during the switch from the old key/value cache struct to the dedicated SQLite table. This correction is included before the current Windows validation.
+
+
+## Windows Build diagnosis — mutable batch cache extraction (18.12.2026)
+- Windows #215 / run `50195719039`, source SHA `ea20919e265b5019036562acb61742426d83df73`, failed in Build before Test. Exact compiler error E0596 at `src/ui/pages/playlist.rs:349`: `cached.remove(&entry.id)` requires a mutable HashMap binding in `rehydrate_all`; changed `let cached` to `let mut cached`.
+- Removed the unrelated `unused_mut` warning on the playback queue index. No recursion-limit change.
+- Current dedicated-table migration and full resident-window changes still require the newest Windows Build/Test result.

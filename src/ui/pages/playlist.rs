@@ -355,7 +355,7 @@ impl PlaylistPage {
         match &self.source {
             Source::Local(id) => store::playlist_items(*id),
             Source::Remote(playlist_id) => {
-                let cached = self.remote_cache_namespace()
+                let mut cached = self.remote_cache_namespace()
                     .map(|namespace| store::playlist_remote_videos_get(namespace, playlist_id))
                     .unwrap_or_default();
                 self.videos.ready().map(|entries| {
@@ -647,7 +647,7 @@ impl PlaylistPage {
         if q.is_empty() {
             return;
         }
-        let mut idx = if shuffle {
+        let idx = if shuffle {
             0
         } else {
             let Some(selected_id) = selected_id else { return };
