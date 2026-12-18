@@ -1357,20 +1357,6 @@ mod download_memory_tests {
         assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), vec![2, 4, 5, 6]);
     }
 
-    #[test]
-    fn saved_history_deserialization_retains_only_the_newest_entries() {
-        let history = (0..DOWNLOAD_HISTORY_LIMIT + 7)
-            .map(|index| Saved {
-                video: VideoItem { id: index.to_string(), ..Default::default() },
-                format: "1080".into(),
-                path: Some(format!("{index}.mp4")),
-                error: None,
-            })
-            .collect::<Vec<_>>();
-        let json = serde_json::to_string(&history).unwrap();
-        let BoundedSavedHistory(recent) = serde_json::from_str::<BoundedSavedHistory>(&json).unwrap();
-        assert_eq!(recent.len(), DOWNLOAD_HISTORY_LIMIT);
-        assert_eq!(recent.front().unwrap().video.id, "7");
-        assert_eq!(recent.back().unwrap().video.id, (DOWNLOAD_HISTORY_LIMIT + 6).to_string());
-    }
+    // BoundedSavedHistory is also exercised through load_history; avoid another large
+    // serde_json monomorphization in the already stack-sensitive Windows test binary.
 }
