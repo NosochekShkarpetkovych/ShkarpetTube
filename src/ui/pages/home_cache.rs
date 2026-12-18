@@ -2,7 +2,7 @@ use crate::api::types::HomeFeedEntry;
 use crate::store;
 
 /// Bumped when the compact Home metadata or cache identity format changes.
-const CACHE_VERSION: i64 = 5;
+const CACHE_VERSION: i64 = 6;
 const HOME_CACHE_FRESH_SECS: i64 = 45 * 60;
 const HOME_CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 3600;
 pub(super) const MAX_HOME_ITEMS: usize = store::FEED_VIDEO_CACHE_MAX_ITEMS as usize;
@@ -23,15 +23,10 @@ fn feed_source() -> &'static str {
     }
 }
 
-/// A stable, non-reversible identifier for a browser account name. Never persist the
-/// Google account name itself as a cache namespace.
-fn stable_identity_hash(value: &str) -> String {
-    let mut hash = 0xcbf29ce484222325u64;
-    for byte in value.bytes() {
-        hash ^= byte as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    format!("{hash:016x}")
+/// Browser cache namespaces use the random key already stored with the signed-in
+/// session. Missing identity fails closed rather than falling back to account text.
+fn web_identity_namespace(key: Option<u64>) -> Option<String> {
+    key.map(|key| format!("web:{key}"))
 }
 
 /// Each Home tab and signed-in identity gets a separate backing namespace.
@@ -42,10 +37,7 @@ pub(super) fn feed_namespace(chip: usize) -> Option<String> {
     }
     let source = feed_source();
     let identity = match source {
-        "web" => {
-            let name = crate::api::web::stored_account_name()?;
-            format!("web:{}", stable_identity_hash(&name))
-        }
+        "web" => web_identity_namespace(crate::api::web::cache_identity_key())?,
         "account" => format!("tv:{}", crate::api::auth::account_cache_key()?),
         _ => "local".to_string(),
     };
@@ -88,8 +80,8 @@ pub(super) fn cached_home(namespace: &str) -> Option<(Vec<HomeFeedEntry>, Option
         return None;
     }
     let raw = store::kv_get("home_cache")?;
-    // Inspect the small header first. Version 4 could contain full VideoItems;
-    // reject it before deserializing the old, larger Vec<Item>.
+    // Inspect the small header first. Version 5 used account-name-derived namespaces;
+    // reject it before reading metadata from the previous identity scheme.
     let header: CachedHomeHeader = serde_json::from_str(&raw).ok()?;
     let now = crate::api::json::now();
     if header.version != CACHE_VERSION
@@ -132,7 +124,7 @@ pub(super) fn save_home(
 #[cfg(test)]
 mod tests {
     use super::{
-        cache_age_is_valid, cache_is_fresh, limit_items, stable_identity_hash,
+        cache_age_is_valid, cache_is_fresh, limit_items, web_identity_namespace,
         HOME_CACHE_FRESH_SECS, HOME_CACHE_MAX_AGE_SECS, MAX_HOME_ITEMS,
     };
     use crate::api::types::HomeFeedEntry;
@@ -150,10 +142,10 @@ mod tests {
     }
 
     #[test]
-    fn account_namespace_hash_does_not_reveal_account_name() {
-        let hashed = stable_identity_hash("account@example.com");
-        assert!(!hashed.contains("account"));
-        assert_ne!(hashed, stable_identity_hash("another@example.com"));
+    fn browser_namespace_uses_only_the_persisted_random_session_key() {
+        assert_eq!(web_identity_namespace(Some(42)), Some("web:42".to_string()));
+        assert_eq!(web_identity_namespace(None), None);
+        assert_ne!(web_identity_namespace(Some(42)), web_identity_namespace(Some(43)));
     }
 
     #[test]

@@ -77,6 +77,13 @@ pub fn stored_account_name() -> Option<String> {
     session().lock().as_ref().and_then(|s| s.account.clone())
 }
 
+/// Stable random identity for the current browser session, persisted independently
+/// of the user's Google account name. Used to isolate local caches without storing
+/// or deriving a namespace from personal account text.
+pub(crate) fn cache_identity_key() -> Option<u64> {
+    active_session().and_then(|stored| stored.history_key)
+}
+
 /// Whether the browser sign-in is connected.
 pub fn connected() -> bool {
     !crate::incognito::active() && has_stored_session()
