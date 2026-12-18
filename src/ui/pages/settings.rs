@@ -1827,6 +1827,92 @@ impl SettingsPage {
             built_in(), cx));
         rows = rows.child(row("About", "",
             self.open_section_button("features-about", Section::About, cx), cx));
+        rows = rows.child(self.features_navigation_player(cx));
+        rows = rows.child(self.features_navigation_content(cx));
+        rows = rows.child(self.features_navigation_subscriptions(cx));
+        rows = rows.child(self.features_navigation_privacy(cx));
+        rows = rows.child(self.features_navigation_data(cx));
+        rows
+    }
+
+
+    fn features_navigation_player(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let mut rows = div().flex().flex_col().gap_3().child(
+            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Player")),
+        );
+        rows = rows.child(row("Default speed", "",
+            self.open_setting_button("features-default-speed", "Default speed", cx), cx));
+        rows = rows.child(row("Remember speed across videos", "",
+            self.open_setting_button("features-remember-speed", "Remember speed across videos", cx), cx));
+        rows = rows.child(row("Remember speed per channel", "",
+            self.open_setting_button("features-remember-channel-speed", "Remember speed per channel", cx), cx));
+        rows = rows.child(row("Audio only mode", "",
+            self.open_setting_button("features-audio-only", "Audio only mode", cx), cx));
+        rows = rows.child(row("Background play", "",
+            self.open_setting_button("features-background-play", "Background play", cx), cx));
+        rows = rows.child(row("Independent tab playback", "",
+            self.open_setting_button("features-independent-tab-playback", "Independent tab playback", cx), cx));
+        rows = rows.child(row("Captions on by default", "",
+            self.open_setting_button("features-captions-default", "Captions on by default", cx), cx));
+        rows = rows.child(row("Caption language", "",
+            self.open_setting_button("features-caption-language", "Caption language", cx), cx));
+        rows = rows.child(row("Caption size", "",
+            self.open_setting_button("features-caption-size", "Caption size", cx), cx));
+        rows
+    }
+
+    fn features_navigation_content(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let mut rows = div().flex().flex_col().gap_3().child(
+            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Content filters")),
+        );
+        rows = rows.child(row("Hide Shorts", "",
+            self.open_setting_button("features-hide-shorts", "Hide Shorts", cx), cx));
+        rows = rows.child(row("Hide live streams", "",
+            self.open_setting_button("features-hide-live", "Hide live streams", cx), cx));
+        rows = rows.child(row("Hide upcoming / premieres", "",
+            self.open_setting_button("features-hide-upcoming", "Hide upcoming / premieres", cx), cx));
+        rows = rows.child(row("Hide members-only videos", "",
+            self.open_setting_button("features-hide-members", "Hide members-only videos", cx), cx));
+        rows = rows.child(row("Hide watched videos in feeds", "",
+            self.open_setting_button("features-hide-watched", "Hide watched videos in feeds", cx), cx));
+        rows
+    }
+
+    fn features_navigation_subscriptions(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let mut rows = div().flex().flex_col().gap_3().child(
+            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Subscriptions")),
+        );
+        rows = rows.child(row("Include Shorts in feed", "",
+            self.open_setting_button("features-feed-shorts", "Include Shorts in feed", cx), cx));
+        rows = rows.child(row("Include live streams in feed", "",
+            self.open_setting_button("features-feed-live", "Include live streams in feed", cx), cx));
+        rows = rows.child(row("Group videos by day", "",
+            self.open_setting_button("features-feed-group-day", "Group videos by day", cx), cx));
+        rows
+    }
+
+    fn features_navigation_privacy(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let mut rows = div().flex().flex_col().gap_3().child(
+            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Privacy")),
+        );
+        rows = rows.child(row("Save watch history", "",
+            self.open_setting_button("features-watch-history-save", "Save watch history", cx), cx));
+        rows = rows.child(row("Save search history", "",
+            self.open_setting_button("features-search-history-save", "Save search history", cx), cx));
+        rows
+    }
+
+    fn features_navigation_data(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let mut rows = div().flex().flex_col().gap_3().child(
+            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Import / export")),
+        );
+        rows = rows.child(row("Export full backup", "",
+            self.open_setting_button("features-export-backup", "Export full backup", cx), cx));
         rows
     }
 
