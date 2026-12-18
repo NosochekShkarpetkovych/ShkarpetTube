@@ -222,6 +222,16 @@ pub struct Settings {
     pub normalize_volume: bool,
     /// keep the tab bar visible even when only one tab is open
     pub always_show_tab_bar: bool,
+    /// Independent visibility of controls in the application top bar.
+    pub show_topbar_back: bool,
+    pub show_topbar_forward: bool,
+    pub show_topbar_refresh: bool,
+    pub show_topbar_new_tab: bool,
+    pub show_topbar_logo: bool,
+    /// The same input accepts search queries and pasted YouTube URLs.
+    pub show_topbar_search: bool,
+    pub show_topbar_downloads: bool,
+    pub show_topbar_settings: bool,
     /// hide local playlists in the "Save to playlist" menu when signed in (#335)
     #[serde(default)]
     pub only_youtube_playlists_in_save: bool,
@@ -326,6 +336,14 @@ impl Default for Settings {
             eq_preset: "flat".into(),
             normalize_volume: false,
             always_show_tab_bar: false,
+            show_topbar_back: true,
+            show_topbar_forward: true,
+            show_topbar_refresh: true,
+            show_topbar_new_tab: true,
+            show_topbar_logo: true,
+            show_topbar_search: true,
+            show_topbar_downloads: true,
+            show_topbar_settings: true,
             only_youtube_playlists_in_save: false,
             delete_installer_after_update: true,
             download_dir: dirs::download_dir()
@@ -2308,5 +2326,40 @@ mod playlist_video_metadata_tests {
         assert!(summary.channel_name.is_empty());
         assert_eq!(summary.duration_secs, None);
         assert!(summary.thumbnail.is_empty());
+    }
+}
+
+
+#[cfg(test)]
+mod topbar_visibility_settings_tests {
+    use super::*;
+
+    #[test]
+    fn topbar_controls_are_visible_by_default() {
+        let s = Settings::default();
+        assert!(s.show_topbar_back && s.show_topbar_forward);
+        assert!(s.show_topbar_refresh && s.show_topbar_new_tab);
+        assert!(s.show_topbar_logo && s.show_topbar_search);
+        assert!(s.show_topbar_downloads && s.show_topbar_settings);
+    }
+
+    #[test]
+    fn legacy_settings_keep_new_topbar_controls_visible() {
+        let s = settings_from_value(serde_json::json!({"theme": "dark"}));
+        assert!(s.show_topbar_back && s.show_topbar_forward);
+        assert!(s.show_topbar_refresh && s.show_topbar_new_tab);
+        assert!(s.show_topbar_logo && s.show_topbar_search);
+        assert!(s.show_topbar_downloads && s.show_topbar_settings);
+    }
+
+    #[test]
+    fn explicitly_hidden_topbar_controls_stay_hidden() {
+        let s = settings_from_value(serde_json::json!({
+            "show_topbar_back": false,
+            "show_topbar_search": false,
+            "show_topbar_settings": false
+        }));
+        assert!(!s.show_topbar_back && !s.show_topbar_search && !s.show_topbar_settings);
+        assert!(s.show_topbar_forward && s.show_topbar_downloads);
     }
 }

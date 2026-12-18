@@ -3500,7 +3500,7 @@ impl AppView {
             self.forward(window, cx);
             return;
         }
-        if m.control && (k == "l" || k == "k") || k == "/" {
+        if store::settings_snapshot().show_topbar_search && (m.control && (k == "l" || k == "k") || k == "/") {
             let fh = self.search.read(cx).focus_handle(cx);
             window.focus(&fh, cx);
             return;
@@ -3693,6 +3693,7 @@ impl AppView {
     fn render_topbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         localize_placeholder(&self.search, "Search or paste a YouTube link", window, cx);
         let p = pal(cx);
+        let s = store::settings_snapshot();
         let can_back = !self.history.is_empty();
         let can_forward = !self.forward.is_empty();
         let suggestions = if self.show_suggestions { self.all_suggestions() } else { Vec::new() };
@@ -3728,43 +3729,51 @@ impl AppView {
                         }
                         cx.refresh_windows();
                     })))
-                    .child(
-                        icon_button("back", "arrow-left", cx)
-                            .when(!can_back, |d| d.opacity(0.35))
-                            .on_click(cx.listener(|this, _, window, cx| this.back(window, cx))),
-                    )
-                    .child(
-                        icon_button("forward", "arrow-right", cx)
-                            .when(!can_forward, |d| d.opacity(0.35))
-                            .on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))),
-                    )
-                    .when(roomy, |d| {
-                        d.child(icon_button("refresh", "rotate-cw", cx).on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx))))
-                            .child(
-                                icon_button("new-tab", "plus", cx)
-                                    .on_click(cx.listener(|this, _, window, cx| this.new_tab(Route::Home, true, window, cx))),
-                            )
+                    .when(s.show_topbar_back, |d| {
+                        d.child(
+                            icon_button("back", "arrow-left", cx)
+                                .when(!can_back, |d| d.opacity(0.35))
+                                .on_click(cx.listener(|this, _, window, cx| this.back(window, cx))),
+                        )
                     })
-                    .child(
-                        div()
-                            .id("logo")
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .ml_2()
-                            .cursor_pointer()
-                            .on_click(Self::open_route_click(Route::Home, cx))
-                            .on_aux_click(Self::middle_click_new_tab(Route::Home, cx))
-                            .child(if wide || crate::store::settings_snapshot().logo == "none" {
-                                crate::ui::brand_logo(px(36.), cx)
-                            } else {
-                                crate::ui::logo(px(28.))
-                            }),
-                    ),
+                    .when(s.show_topbar_forward, |d| {
+                        d.child(
+                            icon_button("forward", "arrow-right", cx)
+                                .when(!can_forward, |d| d.opacity(0.35))
+                                .on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))),
+                        )
+                    })
+                    .when(roomy && s.show_topbar_refresh, |d| {
+                        d.child(icon_button("refresh", "rotate-cw", cx).on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx))))
+                    })
+                    .when(roomy && s.show_topbar_new_tab, |d| {
+                        d.child(
+                            icon_button("new-tab", "plus", cx)
+                                .on_click(cx.listener(|this, _, window, cx| this.new_tab(Route::Home, true, window, cx))),
+                        )
+                    })
+                    .when(s.show_topbar_logo, |d| {
+                        d.child(
+                            div()
+                                .id("logo")
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .ml_2()
+                                .cursor_pointer()
+                                .on_click(Self::open_route_click(Route::Home, cx))
+                                .on_aux_click(Self::middle_click_new_tab(Route::Home, cx))
+                                .child(if wide || s.logo == "none" {
+                                    crate::ui::brand_logo(px(36.), cx)
+                                } else {
+                                    crate::ui::logo(px(28.), cx)
+                                }),
+                        )
+                    }),
             )
             // Native caption hit testing must leave the controls clickable.
             .child(drag_gap("drag-l").flex_1().min_w(px(8.)))
-            .child(
+            .when(s.show_topbar_search, |d| d.child(
                 div()
                     .relative()
                     .flex()
@@ -3867,7 +3876,7 @@ impl AppView {
                             .with_priority(2),
                         )
                     }),
-            )
+            ))
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
                 div()
@@ -3875,8 +3884,10 @@ impl AppView {
                     .flex_none()
                     .items_center()
                     .gap_1()
-                    .child(self.render_dl_button(cx))
-                    .child(icon_button("settings", "settings", cx).on_click(cx.listener(|this, _, window, cx| this.go(Route::Settings, window, cx))))
+                    .when(s.show_topbar_downloads, |d| d.child(self.render_dl_button(cx)))
+                    .when(s.show_topbar_settings, |d| {
+                        d.child(icon_button("settings", "settings", cx).on_click(cx.listener(|this, _, window, cx| this.go(Route::Settings, window, cx))))
+                    })
                     .child(self.account_button(!wide, cx))
                     .child(drag_gap("drag-c").w_3())
                     .child(window_controls(maximized, cx)),
@@ -4097,6 +4108,7 @@ impl AppView {
                 .child(rail("r-subs", "tv", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
                 .child(rail("r-you", "circle-user", "You", Route::Library, route == Route::Library, cx))
                 .child(rail("r-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx))
+                    .child(rail("r-set", "settings", "Settings", Route::Settings, route == Route::Settings, cx))
                 .into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
@@ -4191,7 +4203,9 @@ impl AppView {
             let active = route == liked;
             col = col.child(entry("s-account-liked", "thumbs-up", "Liked videos", liked, active, cx));
         }
-        col = col.child(entry("s-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx));
+        col = col
+            .child(entry("s-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx))
+            .child(entry("s-set", "settings", "Settings", Route::Settings, route == Route::Settings, cx));
 
         if !subs.is_empty() {
             const SHOWN: usize = 7;
@@ -4258,9 +4272,6 @@ impl AppView {
                 ));
             }
         }
-        col = col
-            .child(sep())
-            .child(entry("s-set", "settings", "Settings", Route::Settings, route == Route::Settings, cx));
         col.into_any_element()
     }
 

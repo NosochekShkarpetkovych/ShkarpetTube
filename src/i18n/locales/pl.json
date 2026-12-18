@@ -992,5 +992,21 @@
   "Delete comment?": "Usunąć komentarz?",
   "This comment will be permanently deleted.": "Ten komentarz zostanie trwale usunięty.",
   "Comment deleted": "Komentarz usunięto",
-  "Couldn't delete the comment": "Nie udało się usunąć komentarza"
+  "Couldn't delete the comment": "Nie udało się usunąć komentarza",
+  "Show Back button": "Pokaż przycisk Wstecz",
+  "Show or hide Back navigation in the top bar": "Pokaż lub ukryj na górnym pasku nawigację Wstecz",
+  "Show Forward button": "Pokaż przycisk Dalej",
+  "Show or hide Forward navigation in the top bar": "Pokaż lub ukryj na górnym pasku nawigację Dalej",
+  "Show Refresh button": "Pokaż przycisk Odśwież",
+  "Show or hide Refresh in the top bar": "Pokaż lub ukryj Odśwież na górnym pasku",
+  "Show New tab button": "Pokaż przycisk Nowa karta",
+  "Show or hide the New tab button in the top bar": "Pokaż lub ukryj przycisk Nowa karta na górnym pasku",
+  "Show app logo": "Pokaż logo aplikacji",
+  "Show or hide the app logo in the top bar": "Pokaż lub ukryj logo aplikacji na górnym pasku",
+  "Show search and YouTube URL field": "Pokaż pole wyszukiwania i adres YouTube",
+  "Show or hide the search field; it also accepts pasted YouTube links": "Pokaż lub ukryj pole wyszukiwania; można też wklejać do niego linki YouTube",
+  "Show Downloads button": "Pokaż przycisk Pobrane",
+  "Show or hide Downloads in the top bar": "Pokaż lub ukryj Pobrane na górnym pasku",
+  "Show Settings button in header": "Pokaż przycisk Ustawienia na górnym pasku",
+  "Show or hide Settings in the top bar": "Pokaż lub ukryj Ustawienia na górnym pasku"
 }

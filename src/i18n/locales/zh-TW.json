@@ -992,5 +992,21 @@
   "Delete comment?": "刪除留言？",
   "This comment will be permanently deleted.": "此留言將被永久刪除。",
   "Comment deleted": "留言已刪除",
-  "Couldn't delete the comment": "無法刪除留言"
+  "Couldn't delete the comment": "無法刪除留言",
+  "Show Back button": "顯示「上一頁」按鈕",
+  "Show or hide Back navigation in the top bar": "顯示或隱藏頂端列中的上一頁導覽",
+  "Show Forward button": "顯示「下一頁」按鈕",
+  "Show or hide Forward navigation in the top bar": "顯示或隱藏頂端列中的下一頁導覽",
+  "Show Refresh button": "顯示「重新整理」按鈕",
+  "Show or hide Refresh in the top bar": "顯示或隱藏頂端列中的重新整理按鈕",
+  "Show New tab button": "顯示「新增分頁」按鈕",
+  "Show or hide the New tab button in the top bar": "顯示或隱藏頂端列中的新增分頁按鈕",
+  "Show app logo": "顯示應用程式標誌",
+  "Show or hide the app logo in the top bar": "顯示或隱藏頂端列中的應用程式標誌",
+  "Show search and YouTube URL field": "顯示搜尋與 YouTube 連結欄位",
+  "Show or hide the search field; it also accepts pasted YouTube links": "顯示或隱藏搜尋欄位；也可以在其中貼上 YouTube 連結",
+  "Show Downloads button": "顯示「下載」按鈕",
+  "Show or hide Downloads in the top bar": "顯示或隱藏頂端列中的下載入口",
+  "Show Settings button in header": "顯示頂端列中的「設定」按鈕",
+  "Show or hide Settings in the top bar": "顯示或隱藏頂端列中的設定入口"
 }

@@ -992,5 +992,21 @@
   "Delete comment?": "Supprimer le commentaire ?",
   "This comment will be permanently deleted.": "Ce commentaire sera définitivement supprimé.",
   "Comment deleted": "Commentaire supprimé",
-  "Couldn't delete the comment": "Impossible de supprimer le commentaire"
+  "Couldn't delete the comment": "Impossible de supprimer le commentaire",
+  "Show Back button": "Afficher le bouton Retour",
+  "Show or hide Back navigation in the top bar": "Afficher ou masquer la navigation Retour dans la barre supérieure",
+  "Show Forward button": "Afficher le bouton Suivant",
+  "Show or hide Forward navigation in the top bar": "Afficher ou masquer la navigation Suivant dans la barre supérieure",
+  "Show Refresh button": "Afficher le bouton Actualiser",
+  "Show or hide Refresh in the top bar": "Afficher ou masquer Actualiser dans la barre supérieure",
+  "Show New tab button": "Afficher le bouton Nouvel onglet",
+  "Show or hide the New tab button in the top bar": "Afficher ou masquer le bouton Nouvel onglet dans la barre supérieure",
+  "Show app logo": "Afficher le logo de l’application",
+  "Show or hide the app logo in the top bar": "Afficher ou masquer le logo de l’application dans la barre supérieure",
+  "Show search and YouTube URL field": "Afficher le champ de recherche et les liens YouTube",
+  "Show or hide the search field; it also accepts pasted YouTube links": "Afficher ou masquer le champ de recherche ; il accepte aussi les liens YouTube collés",
+  "Show Downloads button": "Afficher le bouton Téléchargements",
+  "Show or hide Downloads in the top bar": "Afficher ou masquer Téléchargements dans la barre supérieure",
+  "Show Settings button in header": "Afficher le bouton Paramètres dans l’en-tête",
+  "Show or hide Settings in the top bar": "Afficher ou masquer Paramètres dans la barre supérieure"
 }

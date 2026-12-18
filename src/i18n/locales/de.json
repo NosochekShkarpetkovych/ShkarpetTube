@@ -992,5 +992,21 @@
   "Delete comment?": "Kommentar löschen?",
   "This comment will be permanently deleted.": "Dieser Kommentar wird endgültig gelöscht.",
   "Comment deleted": "Kommentar gelöscht",
-  "Couldn't delete the comment": "Kommentar konnte nicht gelöscht werden"
+  "Couldn't delete the comment": "Kommentar konnte nicht gelöscht werden",
+  "Show Back button": "Zurück-Schaltfläche anzeigen",
+  "Show or hide Back navigation in the top bar": "Die Zurück-Navigation in der oberen Leiste ein- oder ausblenden",
+  "Show Forward button": "Vorwärts-Schaltfläche anzeigen",
+  "Show or hide Forward navigation in the top bar": "Die Vorwärts-Navigation in der oberen Leiste ein- oder ausblenden",
+  "Show Refresh button": "Aktualisieren-Schaltfläche anzeigen",
+  "Show or hide Refresh in the top bar": "Aktualisieren in der oberen Leiste ein- oder ausblenden",
+  "Show New tab button": "Schaltfläche „Neuer Tab“ anzeigen",
+  "Show or hide the New tab button in the top bar": "Die Schaltfläche „Neuer Tab“ in der oberen Leiste ein- oder ausblenden",
+  "Show app logo": "App-Logo anzeigen",
+  "Show or hide the app logo in the top bar": "Das App-Logo in der oberen Leiste ein- oder ausblenden",
+  "Show search and YouTube URL field": "Suchfeld und YouTube-Linkfeld anzeigen",
+  "Show or hide the search field; it also accepts pasted YouTube links": "Das Suchfeld ein- oder ausblenden; eingefügte YouTube-Links werden ebenfalls erkannt",
+  "Show Downloads button": "Downloads-Schaltfläche anzeigen",
+  "Show or hide Downloads in the top bar": "Downloads in der oberen Leiste ein- oder ausblenden",
+  "Show Settings button in header": "Einstellungen-Schaltfläche in der Kopfzeile anzeigen",
+  "Show or hide Settings in the top bar": "Einstellungen in der oberen Leiste ein- oder ausblenden"
 }

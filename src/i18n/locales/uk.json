@@ -992,5 +992,21 @@
   "Keep playing in the mini player after you leave a video page or close its tab. Off: stop playback.": "Продовжувати відтворення в мініпрогравачі після виходу зі сторінки відео або закриття вкладки. Вимкнено: зупинити відтворення.",
   "No comments yet": "Коментарів поки немає",
   "Your browser session expired, so videos you watch don't reach your YouTube history": "Сеанс браузера закінчився, тож переглянуті відео не потрапляють в історію YouTube",
-  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube більше не приймає цей сеанс браузера, тож переглянуті тут відео не потрапляють в історію YouTube. Підключіть його знову"
+  "{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again": "{0}: YouTube більше не приймає цей сеанс браузера, тож переглянуті тут відео не потрапляють в історію YouTube. Підключіть його знову",
+  "Show Back button": "Показувати кнопку «Назад»",
+  "Show or hide Back navigation in the top bar": "Показувати або приховувати кнопку повернення у верхній панелі",
+  "Show Forward button": "Показувати кнопку «Уперед»",
+  "Show or hide Forward navigation in the top bar": "Показувати або приховувати кнопку переходу вперед у верхній панелі",
+  "Show Refresh button": "Показувати кнопку «Оновити»",
+  "Show or hide Refresh in the top bar": "Показувати або приховувати кнопку оновлення у верхній панелі",
+  "Show New tab button": "Показувати кнопку нової вкладки",
+  "Show or hide the New tab button in the top bar": "Показувати або приховувати кнопку створення вкладки у верхній панелі",
+  "Show app logo": "Показувати логотип застосунку",
+  "Show or hide the app logo in the top bar": "Показувати або приховувати логотип у верхній панелі",
+  "Show search and YouTube URL field": "Показувати пошук і поле для посилань YouTube",
+  "Show or hide the search field; it also accepts pasted YouTube links": "Показувати або приховувати поле пошуку; у нього також можна вставляти посилання YouTube",
+  "Show Downloads button": "Показувати кнопку «Завантаження»",
+  "Show or hide Downloads in the top bar": "Показувати або приховувати кнопку завантажень у верхній панелі",
+  "Show Settings button in header": "Показувати кнопку «Налаштування» у верхній панелі",
+  "Show or hide Settings in the top bar": "Показувати або приховувати кнопку налаштувань у верхній панелі"
 }

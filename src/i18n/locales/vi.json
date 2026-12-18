@@ -992,5 +992,21 @@
   "Delete comment?": "Xóa bình luận?",
   "This comment will be permanently deleted.": "Bình luận này sẽ bị xóa vĩnh viễn.",
   "Comment deleted": "Đã xóa bình luận",
-  "Couldn't delete the comment": "Không thể xóa bình luận"
+  "Couldn't delete the comment": "Không thể xóa bình luận",
+  "Show Back button": "Hiển thị nút Quay lại",
+  "Show or hide Back navigation in the top bar": "Hiển thị hoặc ẩn thao tác Quay lại trên thanh trên cùng",
+  "Show Forward button": "Hiển thị nút Tiến",
+  "Show or hide Forward navigation in the top bar": "Hiển thị hoặc ẩn thao tác Tiến trên thanh trên cùng",
+  "Show Refresh button": "Hiển thị nút Làm mới",
+  "Show or hide Refresh in the top bar": "Hiển thị hoặc ẩn nút Làm mới trên thanh trên cùng",
+  "Show New tab button": "Hiển thị nút Tab mới",
+  "Show or hide the New tab button in the top bar": "Hiển thị hoặc ẩn nút Tab mới trên thanh trên cùng",
+  "Show app logo": "Hiển thị logo ứng dụng",
+  "Show or hide the app logo in the top bar": "Hiển thị hoặc ẩn logo ứng dụng trên thanh trên cùng",
+  "Show search and YouTube URL field": "Hiển thị ô tìm kiếm và liên kết YouTube",
+  "Show or hide the search field; it also accepts pasted YouTube links": "Hiển thị hoặc ẩn ô tìm kiếm; bạn cũng có thể dán liên kết YouTube vào đây",
+  "Show Downloads button": "Hiển thị nút Tải xuống",
+  "Show or hide Downloads in the top bar": "Hiển thị hoặc ẩn mục Tải xuống trên thanh trên cùng",
+  "Show Settings button in header": "Hiển thị nút Cài đặt trên thanh đầu trang",
+  "Show or hide Settings in the top bar": "Hiển thị hoặc ẩn Cài đặt trên thanh trên cùng"
 }

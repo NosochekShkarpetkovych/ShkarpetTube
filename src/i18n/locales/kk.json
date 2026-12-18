@@ -992,5 +992,21 @@
   "Delete comment?": "Пікір жойылсын ба?",
   "This comment will be permanently deleted.": "Бұл пікір біржола жойылады.",
   "Comment deleted": "Пікір жойылды",
-  "Couldn't delete the comment": "Пікірді жою мүмкін болмады"
+  "Couldn't delete the comment": "Пікірді жою мүмкін болмады",
+  "Show Back button": "Артқа батырмасын көрсету",
+  "Show or hide Back navigation in the top bar": "Жоғарғы панельдегі артқа өтуді көрсету немесе жасыру",
+  "Show Forward button": "Алға батырмасын көрсету",
+  "Show or hide Forward navigation in the top bar": "Жоғарғы панельдегі алға өтуді көрсету немесе жасыру",
+  "Show Refresh button": "Жаңарту батырмасын көрсету",
+  "Show or hide Refresh in the top bar": "Жоғарғы панельдегі жаңартуды көрсету немесе жасыру",
+  "Show New tab button": "Жаңа қойынды батырмасын көрсету",
+  "Show or hide the New tab button in the top bar": "Жоғарғы панельдегі жаңа қойынды батырмасын көрсету немесе жасыру",
+  "Show app logo": "Қолданба логотипін көрсету",
+  "Show or hide the app logo in the top bar": "Жоғарғы панельдегі қолданба логотипін көрсету немесе жасыру",
+  "Show search and YouTube URL field": "Іздеу және YouTube URL өрісін көрсету",
+  "Show or hide the search field; it also accepts pasted YouTube links": "Іздеу өрісін көрсету немесе жасыру; оған YouTube сілтемелерін де қоюға болады",
+  "Show Downloads button": "Жүктеп алулар батырмасын көрсету",
+  "Show or hide Downloads in the top bar": "Жоғарғы панельдегі жүктеп алуларды көрсету немесе жасыру",
+  "Show Settings button in header": "Жоғарғы панельде Баптаулар батырмасын көрсету",
+  "Show or hide Settings in the top bar": "Жоғарғы панельдегі Баптаулар батырмасын көрсету немесе жасыру"
 }

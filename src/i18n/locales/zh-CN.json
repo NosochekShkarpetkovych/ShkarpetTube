@@ -992,5 +992,21 @@
   "Delete comment?": "删除评论？",
   "This comment will be permanently deleted.": "此评论将被永久删除。",
   "Comment deleted": "评论已删除",
-  "Couldn't delete the comment": "无法删除评论"
+  "Couldn't delete the comment": "无法删除评论",
+  "Show Back button": "显示“后退”按钮",
+  "Show or hide Back navigation in the top bar": "显示或隐藏顶部栏中的后退导航",
+  "Show Forward button": "显示“前进”按钮",
+  "Show or hide Forward navigation in the top bar": "显示或隐藏顶部栏中的前进导航",
+  "Show Refresh button": "显示“刷新”按钮",
+  "Show or hide Refresh in the top bar": "显示或隐藏顶部栏中的刷新按钮",
+  "Show New tab button": "显示“新建标签页”按钮",
+  "Show or hide the New tab button in the top bar": "显示或隐藏顶部栏中的新建标签页按钮",
+  "Show app logo": "显示应用徽标",
+  "Show or hide the app logo in the top bar": "显示或隐藏顶部栏中的应用徽标",
+  "Show search and YouTube URL field": "显示搜索和 YouTube 链接输入框",
+  "Show or hide the search field; it also accepts pasted YouTube links": "显示或隐藏搜索框；也可以在其中粘贴 YouTube 链接",
+  "Show Downloads button": "显示“下载”按钮",
+  "Show or hide Downloads in the top bar": "显示或隐藏顶部栏中的下载入口",
+  "Show Settings button in header": "显示顶部栏中的“设置”按钮",
+  "Show or hide Settings in the top bar": "显示或隐藏顶部栏中的设置入口"
 }

@@ -992,5 +992,21 @@
   "Delete comment?": "Şərh silinsin?",
   "This comment will be permanently deleted.": "Bu şərh həmişəlik silinəcək.",
   "Comment deleted": "Şərh silindi",
-  "Couldn't delete the comment": "Şərhi silmək mümkün olmadı"
+  "Couldn't delete the comment": "Şərhi silmək mümkün olmadı",
+  "Show Back button": "Geri düyməsini göstər",
+  "Show or hide Back navigation in the top bar": "Yuxarı paneldə geri naviqasiyanı göstər və ya gizlət",
+  "Show Forward button": "İrəli düyməsini göstər",
+  "Show or hide Forward navigation in the top bar": "Yuxarı paneldə irəli naviqasiyanı göstər və ya gizlət",
+  "Show Refresh button": "Yenilə düyməsini göstər",
+  "Show or hide Refresh in the top bar": "Yuxarı paneldə yeniləməni göstər və ya gizlət",
+  "Show New tab button": "Yeni tab düyməsini göstər",
+  "Show or hide the New tab button in the top bar": "Yuxarı paneldə yeni tab düyməsini göstər və ya gizlət",
+  "Show app logo": "Tətbiq loqosunu göstər",
+  "Show or hide the app logo in the top bar": "Yuxarı paneldə tətbiq loqosunu göstər və ya gizlət",
+  "Show search and YouTube URL field": "Axtarış və YouTube linki sahəsini göstər",
+  "Show or hide the search field; it also accepts pasted YouTube links": "Axtarış sahəsini göstər və ya gizlət; buraya YouTube linkləri də yapışdırıla bilər",
+  "Show Downloads button": "Yükləmələr düyməsini göstər",
+  "Show or hide Downloads in the top bar": "Yuxarı paneldə Yükləmələr düyməsini göstər və ya gizlət",
+  "Show Settings button in header": "Yuxarı paneldə Parametrlər düyməsini göstər",
+  "Show or hide Settings in the top bar": "Yuxarı paneldə Parametrlər düyməsini göstər və ya gizlət"
 }

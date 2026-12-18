@@ -951,6 +951,14 @@ impl SettingsPage {
                 switch("tbar", s.always_show_tab_bar, |s, v| s.always_show_tab_bar = v, cx),
                 cx,
             ))
+            .child(row("Show Back button", "Show or hide Back navigation in the top bar", switch("topbar-back", s.show_topbar_back, |s, v| s.show_topbar_back = v, cx), cx))
+            .child(row("Show Forward button", "Show or hide Forward navigation in the top bar", switch("topbar-forward", s.show_topbar_forward, |s, v| s.show_topbar_forward = v, cx), cx))
+            .child(row("Show Refresh button", "Show or hide Refresh in the top bar", switch("topbar-refresh", s.show_topbar_refresh, |s, v| s.show_topbar_refresh = v, cx), cx))
+            .child(row("Show New tab button", "Show or hide the New tab button in the top bar", switch("topbar-new-tab", s.show_topbar_new_tab, |s, v| s.show_topbar_new_tab = v, cx), cx))
+            .child(row("Show app logo", "Show or hide the app logo in the top bar", switch("topbar-logo", s.show_topbar_logo, |s, v| s.show_topbar_logo = v, cx), cx))
+            .child(row("Show search and YouTube URL field", "Show or hide the search field; it also accepts pasted YouTube links", switch("topbar-search", s.show_topbar_search, |s, v| s.show_topbar_search = v, cx), cx))
+            .child(row("Show Downloads button", "Show or hide Downloads in the top bar", switch("topbar-downloads", s.show_topbar_downloads, |s, v| s.show_topbar_downloads = v, cx), cx))
+            .child(row("Show Settings button in header", "Show or hide Settings in the top bar", switch("topbar-settings", s.show_topbar_settings, |s, v| s.show_topbar_settings = v, cx), cx))
             .when(cfg!(windows), |card| card.child(row(
                 "Minimize to tray",
                 "Keep ShkarpetTube open in the Windows notification area when you minimize or close it",

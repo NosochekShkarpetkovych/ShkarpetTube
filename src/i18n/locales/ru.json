@@ -992,5 +992,21 @@
   "Delete comment?": "Удалить комментарий?",
   "This comment will be permanently deleted.": "Этот комментарий будет удалён без возможности восстановления.",
   "Comment deleted": "Комментарий удалён",
-  "Couldn't delete the comment": "Не удалось удалить комментарий"
+  "Couldn't delete the comment": "Не удалось удалить комментарий",
+  "Show Back button": "Показывать кнопку «Назад»",
+  "Show or hide Back navigation in the top bar": "Показывать или скрывать переход назад в верхней панели",
+  "Show Forward button": "Показывать кнопку «Вперёд»",
+  "Show or hide Forward navigation in the top bar": "Показывать или скрывать переход вперёд в верхней панели",
+  "Show Refresh button": "Показывать кнопку «Обновить»",
+  "Show or hide Refresh in the top bar": "Показывать или скрывать обновление в верхней панели",
+  "Show New tab button": "Показывать кнопку «Новая вкладка»",
+  "Show or hide the New tab button in the top bar": "Показывать или скрывать кнопку новой вкладки в верхней панели",
+  "Show app logo": "Показывать логотип приложения",
+  "Show or hide the app logo in the top bar": "Показывать или скрывать логотип приложения в верхней панели",
+  "Show search and YouTube URL field": "Показывать поле поиска и ссылок YouTube",
+  "Show or hide the search field; it also accepts pasted YouTube links": "Показывать или скрывать поле поиска; в него также можно вставлять ссылки YouTube",
+  "Show Downloads button": "Показывать кнопку «Загрузки»",
+  "Show or hide Downloads in the top bar": "Показывать или скрывать загрузки в верхней панели",
+  "Show Settings button in header": "Показывать кнопку настроек в верхней панели",
+  "Show or hide Settings in the top bar": "Показывать или скрывать настройки в верхней панели"
 }

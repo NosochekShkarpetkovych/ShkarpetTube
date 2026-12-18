@@ -992,5 +992,21 @@
   "Delete comment?": "コメントを削除しますか？",
   "This comment will be permanently deleted.": "このコメントは完全に削除されます。",
   "Comment deleted": "コメントを削除しました",
-  "Couldn't delete the comment": "コメントを削除できませんでした"
+  "Couldn't delete the comment": "コメントを削除できませんでした",
+  "Show Back button": "戻るボタンを表示",
+  "Show or hide Back navigation in the top bar": "上部バーの戻る操作を表示または非表示にします",
+  "Show Forward button": "進むボタンを表示",
+  "Show or hide Forward navigation in the top bar": "上部バーの進む操作を表示または非表示にします",
+  "Show Refresh button": "更新ボタンを表示",
+  "Show or hide Refresh in the top bar": "上部バーの更新ボタンを表示または非表示にします",
+  "Show New tab button": "新しいタブボタンを表示",
+  "Show or hide the New tab button in the top bar": "上部バーの新しいタブボタンを表示または非表示にします",
+  "Show app logo": "アプリのロゴを表示",
+  "Show or hide the app logo in the top bar": "上部バーのアプリロゴを表示または非表示にします",
+  "Show search and YouTube URL field": "検索・YouTube URL 入力欄を表示",
+  "Show or hide the search field; it also accepts pasted YouTube links": "検索欄を表示または非表示にします。YouTube のリンクも貼り付けられます",
+  "Show Downloads button": "ダウンロードボタンを表示",
+  "Show or hide Downloads in the top bar": "上部バーのダウンロードを表示または非表示にします",
+  "Show Settings button in header": "ヘッダーに設定ボタンを表示",
+  "Show or hide Settings in the top bar": "上部バーの設定ボタンを表示または非表示にします"
 }

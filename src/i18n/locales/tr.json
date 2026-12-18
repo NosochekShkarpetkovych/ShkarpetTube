@@ -992,5 +992,21 @@
   "Delete comment?": "Yorum silinsin mi?",
   "This comment will be permanently deleted.": "Bu yorum kalıcı olarak silinecek.",
   "Comment deleted": "Yorum silindi",
-  "Couldn't delete the comment": "Yorum silinemedi"
+  "Couldn't delete the comment": "Yorum silinemedi",
+  "Show Back button": "Geri düğmesini göster",
+  "Show or hide Back navigation in the top bar": "Üst çubuktaki Geri gezinmesini göster veya gizle",
+  "Show Forward button": "İleri düğmesini göster",
+  "Show or hide Forward navigation in the top bar": "Üst çubuktaki İleri gezinmesini göster veya gizle",
+  "Show Refresh button": "Yenile düğmesini göster",
+  "Show or hide Refresh in the top bar": "Üst çubuktaki Yenile düğmesini göster veya gizle",
+  "Show New tab button": "Yeni sekme düğmesini göster",
+  "Show or hide the New tab button in the top bar": "Üst çubuktaki Yeni sekme düğmesini göster veya gizle",
+  "Show app logo": "Uygulama logosunu göster",
+  "Show or hide the app logo in the top bar": "Üst çubuktaki uygulama logosunu göster veya gizle",
+  "Show search and YouTube URL field": "Arama ve YouTube bağlantısı alanını göster",
+  "Show or hide the search field; it also accepts pasted YouTube links": "Arama alanını göster veya gizle; alana YouTube bağlantıları da yapıştırılabilir",
+  "Show Downloads button": "İndirmeler düğmesini göster",
+  "Show or hide Downloads in the top bar": "Üst çubuktaki İndirmeler düğmesini göster veya gizle",
+  "Show Settings button in header": "Üst çubukta Ayarlar düğmesini göster",
+  "Show or hide Settings in the top bar": "Üst çubuktaki Ayarlar düğmesini göster veya gizle"
 }

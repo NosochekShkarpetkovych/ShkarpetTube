@@ -992,5 +992,21 @@
   "Delete comment?": "حذف التعليق؟",
   "This comment will be permanently deleted.": "سيتم حذف هذا التعليق نهائيًا.",
   "Comment deleted": "تم حذف التعليق",
-  "Couldn't delete the comment": "تعذر حذف التعليق"
+  "Couldn't delete the comment": "تعذر حذف التعليق",
+  "Show Back button": "إظهار زر الرجوع",
+  "Show or hide Back navigation in the top bar": "إظهار أو إخفاء التنقل للخلف في الشريط العلوي",
+  "Show Forward button": "إظهار زر التقدم",
+  "Show or hide Forward navigation in the top bar": "إظهار أو إخفاء التنقل للأمام في الشريط العلوي",
+  "Show Refresh button": "إظهار زر التحديث",
+  "Show or hide Refresh in the top bar": "إظهار أو إخفاء التحديث في الشريط العلوي",
+  "Show New tab button": "إظهار زر علامة تبويب جديدة",
+  "Show or hide the New tab button in the top bar": "إظهار أو إخفاء زر علامة التبويب الجديدة في الشريط العلوي",
+  "Show app logo": "إظهار شعار التطبيق",
+  "Show or hide the app logo in the top bar": "إظهار أو إخفاء شعار التطبيق في الشريط العلوي",
+  "Show search and YouTube URL field": "إظهار حقل البحث وروابط YouTube",
+  "Show or hide the search field; it also accepts pasted YouTube links": "إظهار حقل البحث أو إخفاؤه؛ ويمكن أيضًا لصق روابط YouTube فيه",
+  "Show Downloads button": "إظهار زر التنزيلات",
+  "Show or hide Downloads in the top bar": "إظهار أو إخفاء التنزيلات في الشريط العلوي",
+  "Show Settings button in header": "إظهار زر الإعدادات في الشريط العلوي",
+  "Show or hide Settings in the top bar": "إظهار زر الإعدادات أو إخفاؤه في الشريط العلوي"
 }

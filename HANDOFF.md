@@ -17,11 +17,12 @@
 ## Поточний стан репозиторію
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`
 - Робоча гілка: `ChatGPT-RustTube`
-- HEAD перед оптимізацією CI: `66a80c2110fa461ae8d977edaaa5c7a1d74594a0`.
-- Останній кодовий commit: `f28c9a29326f3e8fa2212a9d01b77c3e8d2d565a`.
-- `src/main.rs`: `recursion_limit = "1024"`.
+- HEAD перед поточним патчем: `63e60b8ec4f1cdb870962453c683077f9c738fa0` (HEAD гілки PR #2; попередній commit змінював лише HANDOFF).
+- Останній кодовий commit перед поточним патчем: `6482fb59683c234200dde7a5e1ebbdad3639bf20`.
+- Windows run `50203992297` для PR HEAD `63e60b8ec4f1cdb870962453c683077f9c738fa0`: Build SUCCESS, Test SUCCESS; Package/Upload artifact skipped.
+- `src/main.rs`: `recursion_limit = "1024"`; не змінювати без конкретного доказу macro-expansion потреби.
 - `src/ui/pages/home.rs` підключає `home_cache.rs`; кеш винесений у `src/ui/pages/home_cache.rs`.
-- HANDOFF має бути оновлений після наступного commit, щоб вказувати новий точний HEAD.
+- Наступний commit має включити всі поточні зміни коду разом із цим HANDOFF.
 
 ## Остання CI-діагностика (17.12.2026)
 | Windows run | SHA / варіант | Build | Test | Висновок |
@@ -53,9 +54,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 2. **Home cache — pending-user-test:** reuse між сторінками й перезапусками при віці <45 хв; Home/logo повторно на Home та F5 примусово оновлюють; свіжий кеш одразу, прострочений не миготить; persistence, timestamp, continuation, мережеві помилки, incognito, джерела стрічки; max persisted age 3 дні. Автоматичні Windows Build/Test пройшли.
 3. **Список мов — implementation verified:** на HEAD `1d6a082111bbd972d1265194b1227f0820e3a70b` перевірено `src/i18n.rs` і `src/ui/pages/settings.rs`: Russian не selectable, назва в каталозі перекреслена, елемент dropdown disabled/сірий/із lock і має guard у click handler; `set_app_language` відхиляє Russian; порядок опцій за українським алфавітом, є unit tests на порядок і блокування. Ці файли входили в Windows #182 Build+Test success. Не переписувати повторно без виявленого дефекту. UI вручну не перевірено.
 4. **Quick Comments UX — implementation verified:** у `src/ui/pages/watch.rs` меню груп має активні/неактивні стани, окремий send/disabled trailing action для кожної групи, keep_open при перемиканні; arrow trigger використовує `toggle_quick_comments_menu`. У `src/ui/app.rs` індикатор групи — компактне 19px коло, прозоре без галочки в off state, зелене з білою галочкою в on state та 180ms animation. Клік по рядку перемикає групу і оновлює вікна. Реалізація вже відповідає записаному UX; ці файли були включені в Windows #182 Build+Test success. Ручна перевірка UI pending; не переписувати без дефекту.
-5. **Player — активна задача:** speed controls реалізовані в `src/player/view.rs` і `src/ui/pages/settings.rs` (кнопка, hover-slider, wheel 0.1x–3x, feedback overlay, спільне значення, Default speed 0.1x–3x); Windows #186/#187 Build+Test success. Наступний підетап — налаштування видимості Fill Window/Auto Play у нижній панелі та Auto Play над рекомендаціями; потім ручна перевірка швидкості, субтитрів, seeking і next video.
-6. **Top bar/sidebar:** незалежна видимість back/forward/refresh/plus/logo/search/YouTube URL/download/Settings; плавне компонування без порожніх слотів; persistence; Settings під Downloads.
-7. **Українська локалізація:** аудит Settings, описів, player, Quick Comments, панелей; перекласти залишкові англійські рядки; виправити Hide Shorts → «Приховати Shorts»; нові ключі додавати в усі локалі.
+5. **Player — implementation complete:** speed controls і незалежні перемикачі Fill Window/Player Autoplay/Related Autoplay реалізовані та перевірені Windows Build/Test; ручна перевірка швидкості, субтитрів, seeking і next video лишається pending-user-test.
+6. **Top bar/sidebar:** новий патч додає незалежну видимість кнопок Back/Forward/Refresh/New tab/Logo/Search+YouTube URL/Downloads/Settings; приховані елементи не залишають порожніх слотів. Settings у sidebar переміщено від нижнього краю одразу після Downloads, перед списком Subscriptions та Explore. Windows Build/Test цього патча очікується.
+7. **Українська локалізація:** наступний великий етап — повний аудит Settings, описів, player, Quick Comments і панелей; перекласти залишкові англійські рядки; виправити Hide Shorts → «Приховати Shorts»; нові ключі додавати в усі локалі.
 8. **Packaging/branding:** перевірити Windows icons/logos у реальному installer, Package/Upload artifact із package=true, build version у «Про застосунок», статистику за потреби.
 
 ## Журнал handoff
@@ -430,3 +431,16 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Windows run `50203209823` (SHA `46f5483d4220bea0efe5e9adc9f41ce8deddf1fe`) and `50203527848` (SHA `8511cecc606e8442fb98aac665d2901bad486014`) were still building when checked.
 - Current code SHA before this documentation-only update: `6482fb59683c234200dde7a5e1ebbdad3639bf20`; Windows run `50203616433` was still in Build, Test pending. Re-run/complete validation for the resulting documentation HEAD as well.
 - All of these are Windows job results; Linux workflows are not used as the acceptance gate. No recursion-limit change was made. Manual UI testing remains unperformed.
+
+
+## Top bar/sidebar visibility customization (18.12.2026)
+- Added eight persistent Settings fields with default `true`: Back, Forward, Refresh, New tab, app logo, search/YouTube URL input, Downloads and Settings header button.
+- Each control is conditionally omitted from the top-bar element tree. Hiding a control removes its layout slot rather than leaving an empty placeholder. Existing width-aware behavior remains: Refresh and New tab still require the roomy breakpoint, while remaining controls reflow naturally.
+- The search field is the same input for search queries and pasted YouTube links (`parse_youtube_url`); the current UI has no separate URL field/button. Its visibility toggle deliberately controls both behaviors together. Ctrl+L/Ctrl+K/slash focus is disabled while that field is hidden.
+- Settings in the full sidebar now appears immediately after Downloads and before the channel-subscription list and Explore section. The compact rail also gets a Settings entry after Downloads. The top-bar Settings button remains independently hideable; the sidebar entry stays available as a recovery path.
+- Added all eight titles and descriptions to every locale JSON in `src/i18n/locales`, including contextual Ukrainian wording. Old `settings.json` files retain the visible-by-default behavior through struct-level Serde defaults.
+- Added tests for default visibility, compatibility with legacy settings objects, and explicit false values.
+- Source files: `src/store.rs`, `src/ui/app.rs`, `src/ui/pages/settings.rs`; translations: all locale JSON files; this HANDOFF is included atomically.
+- Baseline parent `63e60b8ec4f1cdb870962453c683077f9c738fa0` had Windows run `50203992297` Build SUCCESS and Test SUCCESS. The new source patch requires its own Windows Build/Test. Manual UI testing has not been performed.
+- Next implementation backlog: full Ukrainian UI/localization audit (including natural contextual translations and Shorts terminology), then the «Можливості» catalog in Settings, then CI-generated build metadata/About and a separate safe updater/upstream-sync design. Do not replace the existing upstream updater until its release/assets/signature audit is complete.
+
