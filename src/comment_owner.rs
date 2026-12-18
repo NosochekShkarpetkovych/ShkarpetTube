@@ -1,7 +1,12 @@
 use crate::api::types::Comment;
 
 fn normalize_identity(value: &str) -> String {
-    value.trim().trim_start_matches('@').trim().to_lowercase()
+    value.trim()
+        .trim_start_matches('@')
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// Determines ownership by the active YouTube channel ID. Older account-menu
