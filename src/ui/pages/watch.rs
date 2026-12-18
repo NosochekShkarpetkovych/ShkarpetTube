@@ -1041,7 +1041,7 @@ impl WatchPage {
                                     .child(div().id("w-quick-comment").flex().items_center().gap_2().h_full().px_3().rounded_l_full().cursor_pointer()
                                         .hover(move |st| st.bg(p.hover))
                                         .child(icon("message-square").size_4().text_color(p.text))
-                                        .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(t("Comments")))
+                                        .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(translate("Comments")))
                                         .on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx))))
                                     .child(div().w(px(1.)).h_6().bg(p.border))
                                     .child(div().id("w-quick-comment-menu").flex().items_center().justify_center().h_full().px_3().rounded_r_full().cursor_pointer()
