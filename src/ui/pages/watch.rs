@@ -1933,7 +1933,7 @@ impl WatchPage {
             .collect();
 
         if range.start > 0 {
-            list = list.child(div().h(px(QUEUE_ROW_HEIGHT * range.start as f32)));
+            list = list.child(div().h(px(QUEUE_ROW_HEIGHT * range.start as f32)).flex_none());
         }
         for (i, v) in &visible_queue {
             let index = *i;
@@ -1970,6 +1970,8 @@ impl WatchPage {
             list = list.child(
                 div()
                     .flex()
+                    .flex_none()
+                    .h(px(QUEUE_ROW_HEIGHT))
                     .items_center()
                     .gap_1()
                     .px_2()
@@ -1992,7 +1994,7 @@ impl WatchPage {
             );
         }
         if range.end < queue_len {
-            list = list.child(div().h(px(QUEUE_ROW_HEIGHT * (queue_len - range.end) as f32)));
+            list = list.child(div().h(px(QUEUE_ROW_HEIGHT * (queue_len - range.end) as f32)).flex_none());
         }
         let plc2 = pl.clone();
         let plc3 = pl.clone();

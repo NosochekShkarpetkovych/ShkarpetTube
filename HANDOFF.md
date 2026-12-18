@@ -386,3 +386,6 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 
 
 - Pre-CI source review corrected the virtual queue row callbacks to capture copied absolute indices rather than references into the temporary visible-row vector. Also removed a duplicated `plc2` binding introduced while restructuring the queue panel. These are included in the queue-virtualization commit below.
+
+
+- Fixed queue row geometry to exactly `QUEUE_ROW_HEIGHT` and marked row/spacer elements non-shrinking. The scroll-to-index calculation and the actual flex layout now use the same height, so the virtual range stays aligned even deep in a very long queue.
