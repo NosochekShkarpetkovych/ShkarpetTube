@@ -546,14 +546,23 @@ impl PlaylistPage {
         self.load_failed = false;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            // the whole list, not only the pages loaded so far
-            let mut more = Vec::new();
+            // Append each continuation page immediately. This avoids retaining a second
+            // Vec containing every full VideoItem until the entire playlist is fetched.
             let mut pager = innertube::PlaylistPager::new(first, innertube::MAX_PLAYLIST_PAGES);
             while let Some(tok) = pager.take_next() {
                 match blocking(move || innertube::playlist_continue(&tok, authed)).await {
-                    Ok((vids, next)) => {
-                        more.extend(vids);
+                    Ok((videos, next)) => {
                         pager.advance(next);
+                        let keep_going = this.update(cx, |this, _cx| {
+                            if this.load_serial != serial {
+                                return false;
+                            }
+                            this.append_videos(videos);
+                            true
+                        }).unwrap_or(false);
+                        if !keep_going {
+                            return;
+                        }
                     }
                     Err(_) => break,
                 }
@@ -563,7 +572,6 @@ impl PlaylistPage {
                     return;
                 }
                 this.loading_more = false;
-                this.append_videos(more);
                 cx.notify();
                 let watched: Vec<String> = this.videos.ready().map(|v| v.iter().filter(|v| is_watched(&v.id, cx)).map(|v| v.id.clone()).collect()).unwrap_or_default();
                 if watched.is_empty() {
@@ -603,12 +611,15 @@ impl PlaylistPage {
             Source::Remote(pid) => {
                 let pid = pid.clone();
                 cx.spawn(async move |this, cx| {
-                    let ids2 = ids.clone();
-                    let res = blocking(move || crate::api::auth::remove_many_from_playlist(&pid, &ids2)).await;
+                    let (res, ids) = blocking(move || {
+                        let result = crate::api::auth::remove_many_from_playlist(&pid, &ids);
+                        (result, ids)
+                    }).await;
                     let _ = this.update(cx, |this, cx| {
                         match res {
                             Ok(()) => {
                                 this.invalidate_remote_backing(&ids);
+                                let ids: std::collections::HashSet<String> = ids.into_iter().collect();
                                 if let Some(v) = this.videos.ready_mut() {
                                     v.retain(|v| !ids.contains(&v.id));
                                 }

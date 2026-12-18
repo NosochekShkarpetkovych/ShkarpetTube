@@ -774,6 +774,9 @@ pub(crate) fn db() -> &'static Mutex<Connection> {
         // on every 5-second playback progress save.
         conn.execute_batch(&format!("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; {TABLES}"))
         .expect("init db");
+        // Bound old playlist backing rows on startup too, even before a playlist is opened.
+        let now = chrono::Utc::now().timestamp();
+        let _ = playlist_remote_video_cache_prune_on(&conn, now, PLAYLIST_REMOTE_VIDEO_MAX_ITEMS);
         migrate_history_sync(&conn);
         // built-in playlists
         let n: i64 = conn
@@ -1970,6 +1973,24 @@ pub fn playlist_item(id: i64, video_id: &str) -> Option<VideoItem> {
 }
 
 const PLAYLIST_REMOTE_VIDEO_MAX_AGE_SECS: i64 = 3 * 24 * 60 * 60;
+/// Share the same global bound as feed full-model backing; TTL alone can grow across many playlists.
+pub const PLAYLIST_REMOTE_VIDEO_MAX_ITEMS: i64 = 20_000;
+
+fn playlist_remote_video_cache_prune_on(conn: &Connection, now: i64, max_items: i64) -> bool {
+    let cutoff = now.saturating_sub(PLAYLIST_REMOTE_VIDEO_MAX_AGE_SECS);
+    conn.execute(
+        "DELETE FROM playlist_remote_items WHERE cached_at < ?1 OR cached_at > ?2",
+        params![cutoff, now],
+    ).is_ok()
+        && conn.execute(
+            "DELETE FROM playlist_remote_items
+             WHERE rowid NOT IN (
+                 SELECT rowid FROM playlist_remote_items
+                 ORDER BY cached_at DESC, rowid DESC LIMIT ?1
+             )",
+            [max_items],
+        ).is_ok()
+}
 
 fn playlist_remote_video_is_fresh(cached_at: i64, now: i64) -> bool {
     cached_at <= now && now.saturating_sub(cached_at) <= PLAYLIST_REMOTE_VIDEO_MAX_AGE_SECS
@@ -2079,15 +2100,7 @@ pub fn playlist_remote_videos_set(namespace: &str, playlist_id: &str, videos: &[
         return false;
     };
     let now = chrono::Utc::now().timestamp();
-    // Keep the shared table bounded to the three-day retention policy, including
-    // playlists that are never opened again after their first cached visit.
-    if transaction.execute(
-        "DELETE FROM playlist_remote_items WHERE cached_at < ?1 OR cached_at > ?2",
-        params![now.saturating_sub(PLAYLIST_REMOTE_VIDEO_MAX_AGE_SECS), now],
-    ).is_err() {
-        let _ = transaction.rollback();
-        return false;
-    }
+    // Prune after inserts so the newest page remains eligible under the global row cap.
     for video in videos {
         let json = match serde_json::to_string(video) {
             Ok(json) => json,
@@ -2106,6 +2119,10 @@ pub fn playlist_remote_videos_set(namespace: &str, playlist_id: &str, videos: &[
             let _ = transaction.rollback();
             return false;
         }
+    }
+    if !playlist_remote_video_cache_prune_on(&transaction, now, PLAYLIST_REMOTE_VIDEO_MAX_ITEMS) {
+        let _ = transaction.rollback();
+        return false;
     }
     transaction.commit().is_ok()
 }
@@ -2600,6 +2617,69 @@ mod playlist_remote_cache_freshness_tests {
 }
 
 
+#[cfg(test)]
+mod playlist_remote_cache_prune_tests {
+    use super::playlist_remote_video_cache_prune_on;
+    use rusqlite::Connection;
+
+    fn db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE playlist_remote_items (
+                namespace TEXT NOT NULL,
+                playlist_id TEXT NOT NULL,
+                video_id TEXT NOT NULL,
+                cached_at INTEGER NOT NULL,
+                json TEXT NOT NULL,
+                PRIMARY KEY(namespace, playlist_id, video_id)
+            );"
+        ).unwrap();
+        conn
+    }
+
+    fn add(conn: &Connection, namespace: &str, playlist: &str, video: &str, at: i64) {
+        conn.execute(
+            "INSERT INTO playlist_remote_items(namespace, playlist_id, video_id, cached_at, json)
+             VALUES (?1, ?2, ?3, ?4, '{}')",
+            rusqlite::params![namespace, playlist, video, at],
+        ).unwrap();
+    }
+
+    #[test]
+    fn global_limit_keeps_the_newest_rows_across_accounts_and_playlists() {
+        let conn = db();
+        add(&conn, "account:a", "PL:one", "oldest", 990);
+        add(&conn, "account:a", "PL:one", "middle", 995);
+        add(&conn, "account:b", "PL:two", "newer", 999);
+        add(&conn, "account:c", "PL:three", "newest", 1_000);
+
+        assert!(playlist_remote_video_cache_prune_on(&conn, 1_000, 3));
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM playlist_remote_items", [], |row| row.get(0)).unwrap();
+        assert_eq!(count, 3);
+        let oldest: i64 = conn.query_row("SELECT COUNT(*) FROM playlist_remote_items WHERE video_id='oldest'", [], |row| row.get(0)).unwrap();
+        assert_eq!(oldest, 0);
+        let newest: i64 = conn.query_row("SELECT COUNT(*) FROM playlist_remote_items WHERE video_id IN ('middle','newer','newest')", [], |row| row.get(0)).unwrap();
+        assert_eq!(newest, 3);
+    }
+
+    #[test]
+    fn prune_removes_expired_and_future_rows_before_applying_global_limit() {
+        let conn = db();
+        let now = 1_000_000;
+        add(&conn, "account:a", "PL:one", "expired", now - 3 * 24 * 60 * 60 - 1);
+        add(&conn, "account:a", "PL:one", "future", now + 1);
+        add(&conn, "account:b", "PL:two", "fresh", now);
+
+        assert!(playlist_remote_video_cache_prune_on(&conn, now, 20_000));
+        let mut statement = conn.prepare("SELECT video_id FROM playlist_remote_items ORDER BY video_id").unwrap();
+        let ids: Vec<String> = statement
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect();
+        assert_eq!(ids, vec!["fresh".to_string()]);
+    }
+}
 #[cfg(test)]
 mod playlist_video_metadata_tests {
     use super::PlaylistVideoMetadataJson;
