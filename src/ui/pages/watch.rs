@@ -1194,7 +1194,6 @@ impl WatchPage {
         crate::comment_owner::comment_owned_by_account(
             comment,
             crate::api::web::account_channel_id_for_session(&account).as_deref(),
-            crate::api::web::account_name().as_deref(),
             crate::api::web::account_channel_handle_for_session(&account).as_deref(),
         )
     }
