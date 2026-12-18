@@ -339,6 +339,9 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
+        assert_eq!(AppLanguage::Ukrainian.translate("Shorts: play next automatically"), "Автоматично відтворювати наступне відео Shorts");
+        assert_eq!(AppLanguage::Ukrainian.translate("YouTube-style Shorts layout"), "Компонування Shorts у стилі YouTube");
+        assert_eq!(AppLanguage::Ukrainian.translate("Place the up/down Short buttons on the far right edge"), "Розміщувати кнопки переходу між відео Shorts біля самого правого краю.");
         assert_eq!(AppLanguage::Ukrainian.translate("Muted preview when the pointer rests on a thumbnail"), "Беззвучний попередній перегляд під час наведення вказівника на мініатюру.");
         assert_eq!(AppLanguage::Ukrainian.translate("Search history"), "Історія пошуку");
         assert_eq!(AppLanguage::Ukrainian.translate("Search history cleared"), "Історію пошуку очищено.");

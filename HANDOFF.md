@@ -90,3 +90,5 @@
 - 18.12.2026: terminology/branding follow-up — corrected Ukrainian `Search history` and `Search history cleared`, corrected German `About` from the legacy product name to `ShkarpetTube`, and added a test guard against the old `Stream Tube` wording appearing in any translated catalog value. HANDOFF updated in the same commit.
 
 - 18.12.2026: Ukrainian wording polish — changed the awkward `Muted preview` translation to “Беззвучний попередній перегляд під час наведення вказівника на мініатюру.” and added a regression assertion. HANDOFF updated in the same commit.
+
+- 18.12.2026: Shorts terminology polish — retained the product name `Shorts` and clarified the Ukrainian labels for auto-next playback, YouTube-style layout and edge navigation. Added three Ukrainian regression assertions. HANDOFF updated in the same commit.
