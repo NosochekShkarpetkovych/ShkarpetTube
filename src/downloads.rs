@@ -1307,7 +1307,12 @@ mod name_tests {
 
 #[cfg(test)]
 mod download_memory_tests {
-    use super::*;
+    // Import only the download-memory surface; the parent module also imports
+    // the full GPUI prelude, which is not needed by these tests.
+    use super::{compact_download_video, prune_completed_history, Job, JobStatus};
+    use crate::api::types::VideoItem;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
 
     fn job(id: u64, status: JobStatus) -> Job {
         Job {
