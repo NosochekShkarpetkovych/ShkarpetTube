@@ -275,6 +275,7 @@ mod tests {
             let messages = catalog.messages();
             assert_eq!(messages.len(), reference.len(), "{}", language.code());
             for source in reference.keys() {
+                assert!(!source.contains("Stream Tube"), "{} has a stale legacy product name in its catalog: {source}", language.code());
                 let translated = &messages[source];
                 assert!(
                     !translated.trim().is_empty(),
@@ -332,6 +333,7 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
+        assert_eq!(AppLanguage::Ukrainian.translate("libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer."), "Файл libmpv-2.dll не знайдено. Повністю розпакуйте ZIP-архів ShkarpetTube для Windows перед запуском streamtube.exe або скористайтеся інсталятором Windows.");
         assert_eq!(AppLanguage::Ukrainian.translate("Removed from watch history"), "Вилучено з історії переглядів");
         assert_eq!(AppLanguage::Ukrainian.translate("Your watch history is empty"), "Ваша історія переглядів порожня.");
         assert_eq!(AppLanguage::Ukrainian.translate("All watch history on this device and resume positions will be deleted."), "Усю історію переглядів на цьому пристрої та всі позиції відтворення буде видалено.");
