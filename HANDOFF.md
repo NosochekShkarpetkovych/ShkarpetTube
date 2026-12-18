@@ -7,7 +7,7 @@
 - Перед кожною зміною перевіряй актуальний HEAD, стан PR/гілки та SHA файлів, які змінюєш.
 - **Після КОЖНОЇ правки коду, конфігурації або документації оновлюй цей HANDOFF у тому самому коміті.** Фіксуй змінені файли, суть, commit SHA, актуальний HEAD, CI та наступний крок. HANDOFF-only commit дозволений для виправлення застарілого стану.
 - Для кожного логічного етапу перевіряй Windows Build і Test. Не оголошуй успіх до завершення обох. Аналізуй логи невдалих запусків до виправлення.
-- Не змінюй Linux workflow і не запускай його навмисно; якщо він запускається автоматично, лише зафіксуй результат.
+- **Linux CI і Linux-специфічні білди повністю ігнорувати.** Не аналізувати їхні помилки, не виправляти, не запускати вручну, не витрачати на них час і не включати їх у критерії готовності. Автоматичні Linux runs не впливають на рішення щодо роботи. Не змінювати Linux workflow.
 - Package/artifact перевіряй окремо. Не називай пропущені кроки успішними.
 - Ручне тестування UI може виконати лише користувач — не позначай його виконаним.
 - Не змінюй recursion_limit без конкретного доказу потреби; зараз `src/main.rs` використовує 1024.
@@ -42,6 +42,7 @@
 - `docs/UPSTREAM_SYNC.md`: процедура безпечної source-only синхронізації. Android APK та unofficial macOS build позначені як upstream.
 
 ## Наступні кроки (актуальний порядок)
+0. **Жорсткий пріоритет CI: лише Windows Build + Test. Linux повністю ігнорувати** — його статуси, логи та помилки не аналізувати й не виправляти.
 1. **Windows packaging/artifact:** `.github/workflows/windows.yml` має `workflow_dispatch` input `package` (boolean, default false); запускати потрібно з `package=true`. У цьому чаті немає доступної GitHub Actions dispatch-дії, тож запуск лишається pending. Не змінювати Linux workflow. Перевірити реальний installer, іконки/логотипи та вміст portable artifact. Build/Test green не дорівнює packaging green.
 2. **Updater provenance security review — candidate identified, integration blocked pending review:** `attestation-verify` 0.1.0 (MIT OR Apache-2.0, Rust 1.88, README claims 54 unique deps) is the closest fit. Its CI #61 / run `47029139441` passed tests, Clippy, docs, cargo-deny, MSRV, fuzz smoke, Sigstore conformance and cross-builds. It verifies `actions/attest-build-provenance` SLSA v1 bundles with Rekor v1, Fulcio/SCT and strict GitHub source/signer policy. It fails closed on unsupported Rekor v2, GitHub-native TSA release attestations, private-repo profile and other predicates. GitHub's current API returns short-lived `bundle_url` values with raw-snappy data; the crate's `BundleSet::from_github_response` explicitly rejects the current non-inline shape, so caller-side bounded fetch/decompression and strict URL-host/redirect handling are required. Its public-good trust root is embedded/pinned (no in-crate TUF refresh); the project states it has not been independently audited and DESIGN.md still lists a second-implementer X.509 review as open. **Decision: do not add it yet.** Keep updater SHA-256-only until the critical path, trust-root update plan and API acquisition layer receive review and a real ShkarpetTube release fixture can be tested.
 3. **Продовжити повний аудит локалізації:** Settings, описи, player, Quick Comments, panels/sidebar; виправлено шість неточностей у `uk.json` і чотири hardcoded quick-comment labels у Watch/Shorts. Перевіряти hardcoded UI strings поза locale JSON; не ламати терміни Shorts/feed.
@@ -63,3 +64,6 @@
 - 18.12.2026: точковий localization pass — оновлено `src/i18n/locales/uk.json`, додано шість regression assertions у `src/i18n.rs`, HANDOFF оновлено в тому самому коміті. Ручне UI-тестування не виконувалося; після коміту перевірити Windows Build/Test і Linux auto-run.
 
 - 18.12.2026: другий localization pass — чотири quick-comment labels у Watch/Shorts переведено на ключ `Comments` (наявний у всіх 15 мовах), додано український regression assertion; HANDOFF включено в цей самий коміт.
+
+
+- 18.12.2026: Windows #256 (run 50312605431) failed at compile time: `src/ui/pages/watch.rs:1044` called `t("Comments")`, but this module imports the translator as `translate`. Fixed to `translate("Comments")` in commit `0332fd1fa5995129c5e33a4295690b0ac9b3ac26`. Windows #255 (run 50312273846) Build succeeded; Test was still running at inspection. Linux CI explicitly excluded from all future work and acceptance criteria.
