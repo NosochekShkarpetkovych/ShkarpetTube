@@ -85,6 +85,9 @@ pub struct WatchPage {
     replies: HashMap<String, Load<(Vec<Comment>, Option<String>)>>,
     /// Least-recently-used order for expanded reply threads.
     reply_order: VecDeque<String>,
+    /// Monotonic request IDs prevent stale reply pages reopening collapsed threads.
+    reply_request_serial: u64,
+    reply_requests: HashMap<String, u64>,
     related_more_loading: bool,
     scroll: ScrollHandle,
     /// Only display metadata stays on WatchPage; the playlist models live in the player queue.
@@ -279,6 +282,8 @@ impl WatchPage {
             timed_shown: 0,
             replies: HashMap::new(),
             reply_order: VecDeque::new(),
+            reply_request_serial: 0,
+            reply_requests: HashMap::new(),
             related_more_loading: false,
             scroll: ScrollHandle::new(),
             local_playlist,
@@ -791,6 +796,7 @@ impl WatchPage {
             // Replies belong to the previous top-level comment ordering.
             self.replies.clear();
             self.reply_order.clear();
+            self.reply_requests.clear();
         }
         let generation = self.comments_generation;
         cx.spawn(async move |this, cx| {
@@ -832,6 +838,7 @@ impl WatchPage {
         while self.reply_order.len() > REPLY_THREAD_LIMIT {
             if let Some(evicted) = self.reply_order.pop_front() {
                 self.replies.remove(&evicted);
+                self.reply_requests.remove(&evicted);
             }
         }
     }
@@ -842,13 +849,19 @@ impl WatchPage {
         if !append {
             self.replies.insert(comment_id.clone(), Load::Loading);
         }
+        self.reply_request_serial = self.reply_request_serial.wrapping_add(1).max(1);
+        let request_id = self.reply_request_serial;
+        self.reply_requests.insert(comment_id.clone(), request_id);
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::account_comments(&token)).await;
             let _ = this.update(cx, |this, cx| {
-                // A reply thread may have been collapsed or evicted while the request ran.
-                if !this.replies.contains_key(&comment_id) {
+                // A newer request, collapse, or LRU eviction invalidates this response.
+                if this.reply_requests.get(&comment_id) != Some(&request_id)
+                    || !this.replies.contains_key(&comment_id)
+                {
                     return;
                 }
+                this.reply_requests.remove(&comment_id);
                 match res {
                     Ok(p) => {
                         if let Some(Load::Ready((list, cont))) = this.replies.get_mut(&comment_id) {
@@ -1605,6 +1618,7 @@ impl WatchPage {
                                     if this.replies.contains_key(&cid2) {
                                         this.replies.remove(&cid2);
                                         this.reply_order.retain(|id| id != &cid2);
+                                        this.reply_requests.remove(&cid2);
                                         cx.notify();
                                     } else {
                                         this.load_replies(cid2.clone(), tok.clone(), cx);
