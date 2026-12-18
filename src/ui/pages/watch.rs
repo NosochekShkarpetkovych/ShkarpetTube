@@ -189,28 +189,36 @@ impl WatchPage {
         if playing.as_deref() != Some(id.as_str()) {
             let stub = VideoItem { id: id.clone(), thumbnail: innertube::default_thumb(&id), ..Default::default() };
             pl.update(cx, |p, cx| {
-                // keep queue if this video is in it
-                if p.queue_pos.and_then(|pos| p.queue.get(pos)).is_some_and(|v| v.id == id) {
-                    // keep current queue position
-                } else if let Some(pos) = p.queue.iter().position(|v| v.id == id) {
-                    p.queue_pos = Some(pos);
+                // A metadata-backed playlist queue must resolve its selected model
+                // before starting the Watch page; playing the route stub here would
+                // bypass the backing cache and lose the selected video's full fields.
+                if let Some(pos) = p.queue.iter().position(|v| v.id == id) {
+                    p.play_queue_index_with_start(pos, start, cx);
                 } else if let Some((playlist_id, _, items)) = &local_playlist {
                     let backing = (!crate::incognito::active()).then_some(
                         crate::player::controller::PlaylistQueueBacking::Local(*playlist_id)
                     );
+                    let start_idx = items.iter().position(|v| v.id == id).unwrap_or(0);
                     p.set_playlist_queue(
                         items.clone(),
-                        items.iter().position(|v| v.id == id).unwrap_or(0),
+                        start_idx,
                         None,
                         false,
                         false,
                         backing,
                         cx,
                     );
+                    if p.has_playlist_queue_backing() {
+                        p.play_queue_index_with_start(start_idx, start, cx);
+                    } else if let Some(video) = p.queue.get(start_idx).cloned() {
+                        p.play(video, start, cx);
+                    } else {
+                        p.play(stub, start, cx);
+                    }
                 } else {
                     p.reset_queue();
+                    p.play(stub, start, cx);
                 }
-                p.play(stub, start, cx);
             });
         } else if let Some(t) = start {
             pl.update(cx, |p, _| p.seek_to(t));

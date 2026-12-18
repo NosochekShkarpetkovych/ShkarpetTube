@@ -370,3 +370,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 
 
 - Final review of the integrated playback-queue patch caught a duplicated `queue_backing()` getter in `Player`; removed the duplicate before the next Windows validation. This is a source-level method duplication, not a behavioral change.
+
+
+## Watch route starts from the restored queue model (18.12.2026)
+- Fixed the initial Watch-page bootstrap for metadata-backed queues. Previously PlaylistPage populated Player.queue with compact metadata stubs, navigated to Watch, and Watch::new called `p.play(stub, ...)` directly. That bypassed `PlaylistQueueBacking` for the first selected video, even though Next/Previous correctly restored models.
+- Watch::new now finds the selected video in the existing queue and calls `play_queue_index_with_start`, which restores the full local/remote VideoItem first and preserves an optional deep-link start timestamp.
+- When a local playlist queue is created during Watch construction, the same backed queue-selection path is used. Incognito still plays from the full local playlist model without attaching persistent backing.

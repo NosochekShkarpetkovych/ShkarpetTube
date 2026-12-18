@@ -964,6 +964,17 @@ impl Player {
     }
 
     pub fn play_queue_index(&mut self, idx: usize, cx: &mut Context<Self>) {
+        self.play_queue_index_with_start(idx, None, cx);
+    }
+
+    /// Restores the selected full model from queue backing before starting playback.
+    /// The optional start position is used when a Watch route is opened directly.
+    pub fn play_queue_index_with_start(
+        &mut self,
+        idx: usize,
+        start: Option<f64>,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(stub) = self.queue.get(idx).cloned() {
             let mut video = self.queue_backing.as_ref()
                 .and_then(|backing| backing.load_video(&stub))
@@ -972,7 +983,7 @@ impl Player {
             video.feedback_token = stub.feedback_token.clone();
             self.queue_pos = Some(idx);
             let id = video.id.clone();
-            self.play(video, None, cx);
+            self.play(video, start, cx);
             if self.foreground {
                 let source = cx.entity_id();
                 cx.defer(move |cx| {
