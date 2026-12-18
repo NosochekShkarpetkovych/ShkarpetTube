@@ -116,8 +116,8 @@ fn pick_asset(assets: &[Value]) -> Option<Asset> {
             .and_then(Value::as_str)
             .and_then(|d| d.strip_prefix("sha256:"))
             .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
-            .map(str::to_ascii_lowercase);
-        Some(Asset { name: name.to_string(), url: url.to_string(), size, sha256 })
+            .map(str::to_ascii_lowercase)?;
+        Some(Asset { name: name.to_string(), url: url.to_string(), size, sha256: Some(sha256) })
     })
 }
 
@@ -295,7 +295,14 @@ pub fn install(cx: &mut App) {
                 let _ = std::fs::remove_file(&path);
                 return Err(error).context("download failed");
             }
-            if std::fs::metadata(&path)?.len() != size {
+            let downloaded_size = match std::fs::metadata(&path) {
+                Ok(metadata) => metadata.len(),
+                Err(error) => {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(error).context("could not inspect the downloaded installer");
+                }
+            };
+            if downloaded_size != size {
                 let _ = std::fs::remove_file(&path);
                 anyhow::bail!("the download is incomplete");
             }
@@ -461,6 +468,13 @@ mod tests {
         let own_url = format!("https://github.com/{}/releases/download/v1.0.0/{good}", super::REPO);
         let ok = pick_asset(&[asset(&good, &own_url)]).unwrap();
         assert_eq!(ok.sha256.as_deref(), Some("ab".repeat(32).as_str()));
+
+        let mut no_digest = asset(&good, &own_url);
+        no_digest.as_object_mut().unwrap().remove("digest");
+        assert!(pick_asset(&[no_digest]).is_none());
+        let mut invalid_digest = asset(&good, &own_url);
+        invalid_digest["digest"] = serde_json::json!("sha256:short");
+        assert!(pick_asset(&[invalid_digest]).is_none());
 
         // A fork must never replace itself with an upstream or unrelated binary.
         for other_repo in [
