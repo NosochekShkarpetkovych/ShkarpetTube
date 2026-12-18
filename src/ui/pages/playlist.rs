@@ -360,9 +360,12 @@ impl PlaylistPage {
                     .unwrap_or_default();
                 self.videos.ready().map(|entries| {
                     entries.iter().map(|entry| {
-                        entry.resident.clone()
+                        let mut video = entry.resident.clone()
                             .or_else(|| cached.remove(&entry.id))
-                            .unwrap_or_else(|| entry.fallback_video())
+                            .unwrap_or_else(|| entry.fallback_video());
+                        // VideoItem intentionally omits this session-bound token from SQLite.
+                        video.feedback_token = entry.feedback_token.clone();
+                        video
                     }).collect()
                 }).unwrap_or_default()
             }
@@ -397,7 +400,7 @@ impl PlaylistPage {
         let can_evict = playlist_can_evict(&source, has_backing, crate::incognito::active());
         let wanted: std::collections::HashSet<usize> = visible.iter().copied().collect();
         let previous = std::mem::take(&mut self.resident_indices);
-        let mut next_resident_indices = wanted.clone();
+        let mut next_resident_indices = std::collections::HashSet::new();
 
         if let Some(entries) = self.videos.ready_mut() {
             if !can_evict {

@@ -333,3 +333,8 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Windows #215 / run `50195719039`, source SHA `ea20919e265b5019036562acb61742426d83df73`, failed in Build before Test. Exact compiler error E0596 at `src/ui/pages/playlist.rs:349`: `cached.remove(&entry.id)` requires a mutable HashMap binding in `rehydrate_all`; changed `let cached` to `let mut cached`.
 - Removed the unrelated `unused_mut` warning on the playback queue index. No recursion-limit change.
 - Current dedicated-table migration and full resident-window changes still require the newest Windows Build/Test result.
+
+
+## Playlist final resident-set consistency follow-up (18.12.2026)
+- Bulk remote queue reconstruction reattaches each entry's session-bound feedback token after moving its full VideoItem from the dedicated SQLite table. The token remains RAM-only and never enters persisted JSON.
+- Resident-index delta bookkeeping now starts with an empty next set and inserts only rows confirmed to contain a full resident model. Failed/missing backing reads stay out of the set and are retried on subsequent renders rather than being treated as hydrated.
