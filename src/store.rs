@@ -1676,6 +1676,11 @@ fn playlist_remote_video_is_fresh(cached_at: i64, now: i64) -> bool {
     cached_at <= now && now.saturating_sub(cached_at) <= PLAYLIST_REMOTE_VIDEO_MAX_AGE_SECS
 }
 
+fn decode_cached_playlist_video(raw_kv_value: &str) -> Option<CachedPlaylistVideo> {
+    let serialized_cache: String = serde_json::from_str(raw_kv_value).ok()?;
+    serde_json::from_str(&serialized_cache).ok()
+}
+
 /// Reads a remote playlist item from its account-scoped backing cache.
 /// Callers must bypass this cache in Incognito; the guard here is a second barrier.
 pub fn playlist_remote_video_get(namespace: &str, playlist_id: &str, video_id: &str) -> Option<VideoItem> {
@@ -1722,8 +1727,8 @@ pub fn playlist_remote_videos_get(namespace: &str, playlist_id: &str) -> std::co
         let now = chrono::Utc::now().timestamp();
         for row in rows.filter_map(Result::ok) {
             let (key, raw) = row;
-            match serde_json::from_str::<CachedPlaylistVideo>(&raw) {
-                Ok(cached) if playlist_remote_video_is_fresh(cached.cached_at, now) => {
+            match decode_cached_playlist_video(&raw) {
+                Some(cached) if playlist_remote_video_is_fresh(cached.cached_at, now) => {
                     loaded.insert(cached.video.id.clone(), cached.video);
                 }
                 _ => stale_keys.push(key),
@@ -1737,36 +1742,50 @@ pub fn playlist_remote_videos_get(namespace: &str, playlist_id: &str) -> std::co
 }
 
 /// Persists one playlist page in one SQLite transaction without cloning its VideoItems.
-pub fn playlist_remote_videos_set(namespace: &str, playlist_id: &str, videos: &[VideoItem]) {
-    if crate::incognito::active() || videos.is_empty() {
-        return;
+pub fn playlist_remote_videos_set(namespace: &str, playlist_id: &str, videos: &[VideoItem]) -> bool {
+    if crate::incognito::active() {
+        return false;
+    }
+    if videos.is_empty() {
+        return true;
     }
     let mut connection = db().lock();
     let Ok(transaction) = connection.transaction() else {
-        return;
+        return false;
     };
     let cached_at = chrono::Utc::now().timestamp();
     for video in videos {
         let key = playlist_remote_video_key(namespace, playlist_id, &video.id);
         let borrowed = CachedPlaylistVideoRef { cached_at, video };
-        let Ok(value) = serde_json::to_string(&borrowed) else {
-            continue;
+        let value = match serde_json::to_string(&borrowed) {
+            Ok(value) => value,
+            Err(_) => {
+                let _ = transaction.rollback();
+                return false;
+            }
         };
         // kv values are JSON-encoded strings; match kv_set's on-disk representation.
-        let Ok(encoded_value) = serde_json::to_string(&value) else {
-            continue;
+        let encoded_value = match serde_json::to_string(&value) {
+            Ok(value) => value,
+            Err(_) => {
+                let _ = transaction.rollback();
+                return false;
+            }
         };
-        let _ = transaction.execute(
+        if transaction.execute(
             "INSERT INTO kv(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             params![key, encoded_value],
-        );
+        ).is_err() {
+            let _ = transaction.rollback();
+            return false;
+        }
     }
-    let _ = transaction.commit();
+    transaction.commit().is_ok()
 }
 
 /// Persists one remote playlist item for later window rehydration.
-pub fn playlist_remote_video_set(namespace: &str, playlist_id: &str, video: &VideoItem) {
-    playlist_remote_videos_set(namespace, playlist_id, std::slice::from_ref(video));
+pub fn playlist_remote_video_set(namespace: &str, playlist_id: &str, video: &VideoItem) -> bool {
+    playlist_remote_videos_set(namespace, playlist_id, std::slice::from_ref(video))
 }
 
 /// Removes all selected backing entries in one transaction after remote playlist mutation.
@@ -2212,6 +2231,21 @@ mod playlist_remote_cache_key_tests {
         assert!(exact.starts_with(&prefix));
         assert!(!other_playlist.starts_with(&prefix));
         assert!(!other_namespace.starts_with(&prefix));
+    }
+
+    #[test]
+    fn batch_reader_decodes_the_same_double_encoded_value_as_kv_get() {
+        let video = VideoItem {
+            id: "batch-video".into(),
+            title: "Batch title".into(),
+            ..Default::default()
+        };
+        let cached = CachedPlaylistVideoRef { cached_at: 123, video: &video };
+        let serialized = serde_json::to_string(&cached).unwrap();
+        let stored_value = serde_json::to_string(&serialized).unwrap();
+        let decoded = decode_cached_playlist_video(&stored_value).unwrap();
+        assert_eq!(decoded.cached_at, 123);
+        assert_eq!(decoded.video, video);
     }
 }
 

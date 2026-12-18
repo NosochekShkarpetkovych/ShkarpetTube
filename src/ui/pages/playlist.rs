@@ -127,6 +127,8 @@ pub struct PlaylistPage {
     cache_namespace: Option<String>,
     /// Account identity used for the cache namespace; prevents reusing old-account data.
     cache_account_key: Option<u64>,
+    /// Set only after all current playlist models have been committed to remote backing.
+    cache_ready: bool,
     /// Original entry indices that currently own a full VideoItem.
     resident_indices: std::collections::HashSet<usize>,
     continuation: Option<String>,
@@ -193,10 +195,9 @@ impl PlaylistPage {
                         this.cache_namespace = namespace_base
                             .map(|base| format!("{base}:{}:{}", cache_region, cache_language));
                         let namespace = this.remote_cache_namespace().map(str::to_string);
-                        if let Some(ns) = namespace.as_deref() {
-                            store::playlist_remote_videos_set(ns, &id, &p.videos);
-                        }
-                        let can_back = namespace.is_some();
+                        this.cache_ready = namespace.as_deref()
+                            .is_some_and(|ns| store::playlist_remote_videos_set(ns, &id, &p.videos));
+                        let can_back = this.cache_ready;
                         this.videos = Load::Ready(p.videos.into_iter().map(|video| {
                             if can_back { PlaylistVideoEntry::evicted(video) } else { PlaylistVideoEntry::new(video) }
                         }).collect());
@@ -255,6 +256,7 @@ impl PlaylistPage {
             videos: Load::Loading,
             cache_namespace: None,
             cache_account_key: None,
+            cache_ready: false,
             resident_indices: std::collections::HashSet::new(),
             continuation: None,
             seen_continuations: std::collections::HashSet::new(),
@@ -312,9 +314,22 @@ impl PlaylistPage {
                 return;
             }
             let can_back = namespace.is_some() && playlist_id.is_some();
-            if let (Some(namespace), Some(playlist_id)) = (namespace.as_deref(), playlist_id.as_deref()) {
-                store::playlist_remote_videos_set(namespace, playlist_id, &appended);
+            let persisted = if self.cache_ready {
+                match (namespace.as_deref(), playlist_id.as_deref()) {
+                    (Some(namespace), Some(playlist_id)) => {
+                        store::playlist_remote_videos_set(namespace, playlist_id, &appended)
+                    }
+                    _ => false,
+                }
+            } else {
+                false
+            };
+            if !persisted && can_back {
+                // Once a page cannot guarantee durable backing, stop evicting any of its
+                // entries. Existing cached items are rehydrated below; new entries stay full.
+                self.cache_ready = false;
             }
+            let can_back = persisted;
             items.extend(appended.into_iter().map(|video| {
                 if can_back { PlaylistVideoEntry::evicted(video) } else { PlaylistVideoEntry::new(video) }
             }));
@@ -375,7 +390,11 @@ impl PlaylistPage {
             Source::Local(id) => Source::Local(*id),
         };
         let namespace = self.remote_cache_namespace().map(str::to_owned);
-        let can_evict = playlist_can_evict(&source, namespace.is_some(), crate::incognito::active());
+        let has_backing = match &source {
+            Source::Local(_) => true,
+            Source::Remote(_) => namespace.is_some() && self.cache_ready,
+        };
+        let can_evict = playlist_can_evict(&source, has_backing, crate::incognito::active());
         let wanted: std::collections::HashSet<usize> = visible.iter().copied().collect();
         let previous = std::mem::take(&mut self.resident_indices);
         let mut next_resident_indices = wanted.clone();
@@ -384,8 +403,9 @@ impl PlaylistPage {
             if !can_evict {
                 // Incognito and unidentified account sessions preserve all-model residency.
                 // Restore missing entries without reading or writing the remote persistent cache.
+                let readable_namespace = if crate::incognito::active() { None } else { namespace.as_deref() };
                 for entry in entries.iter_mut() {
-                    Self::load_entry(entry, &source, None);
+                    Self::load_entry(entry, &source, readable_namespace);
                 }
                 next_resident_indices = entries.iter().enumerate()
                     .filter_map(|(index, entry)| entry.resident.is_some().then_some(index))
@@ -396,9 +416,17 @@ impl PlaylistPage {
                         entry.resident = None;
                     }
                 }
+                for index in previous.intersection(&wanted) {
+                    if entries.get(*index).is_some_and(|entry| entry.resident.is_some()) {
+                        next_resident_indices.insert(*index);
+                    }
+                }
                 for index in wanted.difference(&previous) {
                     if let Some(entry) = entries.get_mut(*index) {
                         Self::load_entry(entry, &source, namespace.as_deref());
+                        if entry.resident.is_some() {
+                            next_resident_indices.insert(*index);
+                        }
                     }
                 }
             }

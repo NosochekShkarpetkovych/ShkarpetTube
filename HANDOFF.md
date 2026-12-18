@@ -308,3 +308,10 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 ## Playlist fallback rows remain rehydratable (18.12.2026)
 - A missing or blocked backing read no longer stores a metadata-only fallback as if it were a full resident VideoItem. The fallback is now constructed temporarily for rendering/bulk queue use; the resident slot stays empty, allowing a later normal-mode/account-restored render to rehydrate the original full model.
 - The Incognito/unavailable-cache path records only indices that truly have full resident models. Previously evicted remote entries remain nonresident without any persistent cache read/write; visible fallback cards remain present rather than collapsing their spacer slots.
+
+
+## Playlist cache durability and batch-reader correctness (18.12.2026)
+- Fixed the batch remote-cache reader to decode the JSON-string layer written by the existing kv abstraction before deserializing CachedPlaylistVideo. Added a round-trip test using the exact on-disk encoding. This restores remote bulk Play/Download from backing entries; previously the batch reader could misread the double-encoded kv value and fall back to metadata.
+- Remote batch persistence now returns success only after a complete transaction. Serialization/SQLite errors roll back the page write. PlaylistPage evicts full models only when the backing transaction succeeded; otherwise it keeps models resident and disables eviction for that page.
+- If a continuation-page cache write fails after earlier pages were evicted, the page stops eviction and rehydrates previously cached entries using the captured namespace (except in Incognito), while keeping newly fetched models resident.
+- The resident index set now retains only rows that actually have a full VideoItem after a cache miss; subsequent renders retry the backing read rather than treating a fallback as a successful hydration.
