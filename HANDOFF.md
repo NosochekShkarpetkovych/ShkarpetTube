@@ -411,3 +411,9 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 ## Watch route local-playlist membership guard (18.12.2026)
 - Fixed a direct-route regression in Watch::new: a local playlist URL used to default a missing video ID to queue index 0 when the requested video was absent from the playlist or the playlist was empty. That could start the first playlist video instead of the exact ID in the URL.
 - The local-backed queue is now constructed only when the requested ID is found. Otherwise the queue is reset and the requested Watch stub is played, preserving the previous direct-URL behavior.
+
+
+## Avoid duplicate full models in played-before history (18.12.2026)
+- Player previously copied every current full VideoItem into the bounded `played_before` history even when advancing through a playlist-backed queue. That queue already holds compact stubs for every previous position, so the full-model history copy was redundant and could retain up to 50 extra full VideoItems alongside the PlaylistPage's resident window.
+- `remember_played` now skips this duplicate retention when a backed queue advances to an index greater than zero. Previous/Next still uses the queue stubs and rehydrates only the selected model. The first queue item and all ordinary non-backed playback retain the previous-history behavior.
+- Added pure tests for backed queue advancement, first-item behavior and non-backed playback.
