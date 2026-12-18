@@ -2,6 +2,81 @@
 
 Оновлено: 19.12.2026
 
+## **ВАЖЛИВО: ФІНАЛЬНА ЗЕЛЕНА КОНТРОЛЬНА ЗБІРКА ДО ГЛОБАЛЬНОЇ RAM-ОПТИМІЗАЦІЇ**
+
+> **КОНТРОЛЬНА ВЕРСІЯ: `da141fad872b403ffb2dcb750f1abc96268fbc4a`**
+>
+> Це остання контрольна точка з повністю успішними Windows Build + Test **перед початком глобальної оптимізації пам’яті Home/Subscriptions**. Windows workflow #290, run `50379865101`: Build SUCCESS, Test SUCCESS. Package/Artifact у цьому запуску не перевірялися.
+>
+> **Не плутати з поточним HEAD і не робити автоматичний reset до цього SHA.** Це незмінний reference/checkpoint для порівняння, регресій та можливого відновлення лише за прямим рішенням користувача.
+
+### Межа між попереднім станом і глобальною оптимізацією
+
+- До цього checkpoint уже були реалізовані ранні оптимізації плейлистів (посторінкове завантаження та віртуалізація) і попередні обмеження кешу зображень. Їх не треба вважати частиною нової глобальної переробки Home/Subscriptions.
+- Після checkpoint `0f40a04031ddbe225e7292891af8d4e233fba009` додав окреме розширення каталогу «Можливості» (прямі посилання на Logo, YouTube watch history, App language, tab bar, top-bar controls, autoplay, Playback speed та About). Це UI-навігація, а не RAM-оптимізація.
+- **Перший commit глобальної RAM-оптимізації Home/Subscriptions:** `c9d225c838e78a9168cc01043404fbcf1de78ea3` — обмеження повних VideoItem до 500 на стрічку та 120 на channel cache. Саме з нього починається RAM stage 1.
+- Важлива точність для відновлення: повний пізніший варіант каталогу «Можливості» (з додатковими групами та прямими переходами до конкретних setting keys) з’явився в наступних commit-ах, зокрема `3d4d2bf93f6c10683ebde802fb0cec472e1465ef`, і був підтверджений Windows #295. Тобто **`da141fa` — остання зелена pre-RAM контрольна збірка, але не snapshot кожної дрібнішої навігаційної доробки, доданої після неї**. Не стверджувати, що в ній є всі пізніші Features rows.
+- Ключові функції з ранніх побажань користувача в контрольному стані вже були: wheel-volume behavior для звичайного плеєра/PiP, Fill Window visibility switch, Quick Comments із групами, edit/delete власних коментарів та переклад «Згортати в трей». Користувач окремо підтвердив, що кнопки edit/delete тепер видимі й подобаються; це підтвердження видимості, а не повний end-to-end UI test кожної дії.
+- Порівняння контрольного стану з актуальним HEAD: [da141fa...2348e17](https://github.com/NosochekShkarpetkovych/ShkarpetTube/compare/da141fad872b403ffb2dcb750f1abc96268fbc4a...2348e17d70c904fda968dd8f2db84b3658284868). GitHub показує 25 commits і 14 змінених шляхів (разом із HANDOFF); це кумулятивний diff, а не 25 незадокументованих змін.
+
+### Актуальний live state — 19.12.2026
+
+- Repository: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
+- **Live branch HEAD:** `2348e17d70c904fda968dd8f2db84b3658284868` — `fix(memory): bound playlist residency in Incognito and fallback modes`.
+- PR #2: OPEN, Draft, base `main`, head SHA збігається з live HEAD; не merged. `main` не змінювати. Опис PR старіший і не є джерелом актуального стану — цей HANDOFF та live GitHub refs мають пріоритет.
+- Latest Windows run for this HEAD: `50407202539`. Build SUCCESS. Test FAILED під час компіляції test binary: rustc `STATUS_STACK_OVERFLOW`; **самі тести не стартували**. Не позначати Test як pass. У цьому run Package/Artifact пропущені.
+- Попередні Windows #311–#313 також мали rustc test-binary stack overflow; #314 попередньо мав типові помилки E0282/E0631/E0599, які були виправлені в наступних commits. Для поточного HEAD повторно перевіряти Windows Build + Test.
+- Не змінювати `recursion_limit=1024`, не додавати stack-size/`RUST_MIN_STACK` workaround і не маскувати compile failure пропуском тестів. Розбирати причину структурно, щоб Windows test binary реально скомпілювався й виконав тести.
+
+### Оцінка готовності глобальної RAM-оптимізації
+
+**Загальна оцінка: основна архітектура вже значною мірою реалізована (орієнтовно 70–80% саме implementation work), але оптимізацію ще НЕ можна оголошувати завершеною.** Відсоток — інженерна оцінка обсягу реалізації, не вимір RAM і не release-readiness score.
+
+| Напрям | Поточний стан |
+|---|---|
+| Home + Subscriptions | Stage 2 реалізований: compact metadata у page state, SQLite backing для повних моделей, hydration лише видимих rows, resident LRU 64, namespace isolation, TTL 3 дні, глобальний backing cap 20,000. Windows #302–#307 Build/Test успішні; #307 підтвердив compact per-channel cache migration. |
+| Shared image cache | Реалізовані обмежена черга (8 workers + 64 waiting), hard LRU cap 256, cooldown failed loads, response/decode byte caps і потокова обробка GIF/WebP. Раніші Windows перевірки зафіксовані в історії нижче; не робити висновок про фактичний user-visible RAM без вимірювання. |
+| Playlists | Віртуалізація, compact metadata, visible-window hydration, SQLite/remote backing із глобальним cap 20,000 та TTL 3 дні, compact player queue, compact stubs для Download all, streamed Remove watched, resident bounds для Incognito/fallback paths уже внесені. Поточний Build успішний, але Test блокує rustc stack overflow до запуску самих тестів. |
+| Download manager | Реалізовані fixed 3-worker scheduler, compact Job metadata та history cap 500 зі збереженням active jobs. Compile repairs були внесені; повна Windows Test-перевірка цього накопиченого стану ще не завершена через test-binary stack overflow. |
+| Життєвий цикл сторінок/вкладок | Потрібен окремий аудит: що лишається resident після переходу з Home/Subscriptions/Playlist/Watch/Shorts, закриття вкладки, зміни акаунта та виходу з Incognito. Не вважати цей напрям закритим лише через bounded caches. |
+| Вимірювання фактичної RAM | **Не завершене.** Немає порівнюваного before/after benchmark на однаковій Windows-машині для startup/idle, Home, Subscriptions, Watch, Shorts, великих плейлистів, тривалого scroll і закриття вкладок. Немає підтвердження, що пам’ять повертається до базового рівня після закриття сторінок. Не вигадувати цифри економії RAM. |
+
+### Обов’язковий порядок продовження
+
+1. Відновити повноцінний Windows Test на актуальному HEAD: розібрати rustc `STATUS_STACK_OVERFLOW` під час побудови test binary. Тести мають реально виконатися; recursion limit і stack size не підвищувати.
+2. Після зеленого Build/Test завершити аудит власників пам’яті та lifecycle: сторінки, вкладки, playback queue, download queue/history, resident LRU, SQLite snapshots, Incognito та cache fallback.
+3. Переконатися, що всі великі колекції мають явні верхні межі, а тимчасові повні моделі звільняються після bulk actions і переходів.
+4. Провести Windows RAM/performance measurements на однакових сценаріях до/після: startup/idle; Home; Subscriptions; Watch/player; Shorts; playlist 1k/10k+ items; довгий scroll; переключення і закриття tabs; повернення на попередні сторінки. Записувати метод, build SHA, повтори, idle settling time, process memory і пікові значення. Не називати «економією» різницю між непорівнюваними запусками.
+5. Ручну перевірку UI/player/scroll може виконати тільки користувач. Записати його фактичний результат, не підміняти CI.
+6. Окремо завершити Windows packaging: у `.github/workflows/windows.yml` є `workflow_dispatch` input `package=true`. Installer і portable ZIP не вважати готовими, доки реальний artifact не зібраний і не оглянутий.
+7. Після кожного логічного коду/конфігураційного/doc change оновлювати HANDOFF у тому самому commit. Не зливати PR і не змінювати `main` без прямого дозволу.
+
+### Відновлення роботи стороннім ШІ лише з GitHub
+
+**Жодна ChatGPT Library, вкладений у чат файл або приватна пам’ять не потрібні для відновлення source work.** Репозиторій публічний; source, assets, workflow, `Cargo.toml`, `Cargo.lock`, vendored code, README, CONTRIBUTING, цей HANDOFF та `docs/UPSTREAM_SYNC.md` лежать у GitHub. Повний перелік tracked files отримується через `git ls-files`. Не покладатися на текст старого PR description чи на попередній чат.
+
+Recovery procedure:
+```sh
+git clone https://github.com/NosochekShkarpetkovych/ShkarpetTube.git
+cd ShkarpetTube
+git fetch origin --prune
+git switch --track origin/ChatGPT-RustTube
+git status --short --branch
+git rev-parse HEAD
+git log --oneline --decorate -40
+git ls-files
+```
+
+Після clone:
+- Спочатку прочитати цей `HANDOFF.md`, потім `README.md` (особливо Building), `CONTRIBUTING.md`, `docs/UPSTREAM_SYNC.md`, `Cargo.toml`, `Cargo.lock` і `.github/workflows/windows.yml`.
+- Перевірити live branch ref та PR #2 через GitHub перед будь-якою зміною; наведений тут SHA є checkpoint, а не заміна live verification.
+- Для RAM роботи початкові точки читання: `src/api/types.rs`, `src/feed.rs`, `src/store.rs`, `src/downloads.rs`, `src/ui/image_cache.rs`, `src/ui/pages/home.rs`, `src/ui/pages/home_cache.rs`, `src/ui/pages/subscriptions.rs`, `src/ui/pages/playlist.rs`, `src/player/controller.rs`, `src/ui/pages/watch.rs`.
+- Точна контрольна база: `da141fad872b403ffb2dcb750f1abc96268fbc4a`. Для read-only порівняння: `git diff da141fad872b403ffb2dcb750f1abc96268fbc4a...origin/ChatGPT-RustTube`. Не reset/rebase/cherry-pick до неї без дозволу користувача.
+- Локальний Windows build/test setup і prerequisites описані у README та workflow. Орієнтир локальних команд з CONTRIBUTING/README: `cargo build --release`, `cargo test --release`; PR CI використовує `cargo test --locked`. На Windows може знадобитися `libmpv-2.dll` у `third_party/mpv/`; workflow містить власні кроки отримання build prerequisites.
+- **Лише Windows Build/Test є критерієм CI. Linux CI повністю ігнорувати:** не запускати, не аналізувати, не виправляти і не змінювати Linux workflow.
+- Після кожної зміни — окремий зрозумілий commit разом з оновленням HANDOFF. Не змінювати `main`, не merge PR #2, не робити release, не виконувати force push або destructive rewrite без прямого дозволу.
+
+
 ## Обов’язкові правила
 - Працюй тільки в `ChatGPT-RustTube`. Не змінюй `main`, не зливай PR і не роби destructive/rewrite дій без прямого дозволу.
 - Перед кожною зміною перевіряй актуальний HEAD, стан PR/гілки та SHA файлів, які змінюєш.
@@ -16,7 +91,9 @@
 
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- Поточний code HEAD перед Incognito playlist resident-window fix: `0f0da58809df4bae84c28e992420dff4e53d0323` (compact player playlist queue; #314 Build failed with three type/iterator errors, fixed in this commit). PR #2 remains Draft, based on `main`, not merged; do not change `main`.
+- **Live current code HEAD (checked 19.12.2026):** `2348e17d70c904fda968dd8f2db84b3658284868` (`fix(memory): bound playlist residency in Incognito and fallback modes`).
+- PR #2: OPEN, Draft, base `main`, not merged; its live `head_sha` matched `2348e17d70c904fda968dd8f2db84b3658284868` at the last check. Do not change `main`.
+- Windows run `50407202539` for current HEAD: Build SUCCESS; Test FAILED while rustc compiled the test binary (`STATUS_STACK_OVERFLOW`); test functions did not execute. Package/Artifact skipped. Recheck fresh status before resuming.
 - Windows #293 (`50381686002`), #294 (`50383205788`), #295 (`50384376141`), #296 (`50385908033`), #302 (`50393652707`), #303 (`50396216633`), #304 (`50396752115`), #305 (`50397896216`), #306 (`50398313742`) і #307 (`50399605159`) — Build/Test SUCCESS. #303: 328 passed; #304: 330 passed; #307 (current HEAD `4e4c5ec`): 334 passed, 0 failed, 41 ignored. #305 validates session feedback-token hydration; #306 validates the central continuation boundary; #307 validates compact per-channel feed-cache migration.
 - RAM stage 2 уже реалізований у Home і Subscriptions: compact metadata, SQLite backing, 3-day TTL, глобальний disk cap 20,000 full models, per-page resident LRU 64; UI гідратує повну модель лише для видимої картки. Home cache v5 відсікає старі v4 до читання повного списку. Windows #297/#298/#302 green; #299/#300 були test-only fixture/import failures, виправлені у #302.
 - Винесення comment-owner predicate/tests у `src/comment_owner.rs` усунуло rustc `STATUS_STACK_OVERFLOW`. Ownership fail-closed: channel ID authoritative; без ID дозволений лише literal @handle-to-handle match. `recursion_limit` лишається 1024.
@@ -45,14 +122,14 @@
 - `docs/UPSTREAM_SYNC.md`: процедура безпечної source-only синхронізації. Android APK та unofficial macOS build позначені як upstream.
 
 ## Наступні кроки (актуальний порядок)
-1. **RAM/performance audit follow-up.** Windows #312 (`50405346395`) and #313 (`50405593878`) Build SUCCESS, Test FAILED during rustc test-binary linking with `STATUS_STACK_OVERFLOW`; no recursion/stack increase. Windows #314 (`50405941430`) Build FAILED with E0282 (`q` type inference) and E0631/E0599 (`WatchInfo` passed `&VideoItem` to the new owning stub function). This commit fixes both callsites and bounds playlist residents in Incognito/cache-failure paths. Next: Windows Build/Test for this cumulative commit, then inspect remaining page/queue retention and batch download scheduling.
-2. **Windows packaging/artifact (manual dispatch pending):** workflow потребує `package=true`; доступний GitHub toolset не має dispatch operation. Не позначати готовим, доки реальний installer і portable ZIP не зібрані та не перевірені.
-3. **Manual UI tests (pending-user-test):** великі плейлисти та довге гортання/RAM/queue; Home cache між вкладками й після restart, F5/incognito; channel About/links/cache; Quick Comments; player speed/subtitles/seeking/next; top bar/sidebar visibility; language selector; Features direct links. Це може виконати лише користувач; CI не замінює ручну перевірку.
+
+1. **RAM/performance follow-up — пріоритет №1.** Поточний HEAD `2348e17`: Windows Build SUCCESS, Test FAILED до запуску тестів через rustc `STATUS_STACK_OVERFLOW`. Спершу відновити виконання Windows test binary без збільшення `recursion_limit=1024`, stack size або `RUST_MIN_STACK`. Потім завершити lifecycle audit та вимірювання за розділом «Оцінка готовності глобальної RAM-оптимізації» вище.
+2. **Windows packaging/artifact:** workflow потребує `workflow_dispatch package=true`. Installer та portable ZIP ще не перевірені реальним artifact. Не позначати packaging як done, поки артефакти не зібрані й не оглянуті.
+3. **Manual UI tests (pending-user-test):** великі плейлисти та довге гортання/RAM/queue; Home cache між вкладками й після restart, F5/incognito; channel About/links/cache; Quick Comments; player speed/subtitles/seeking/next; top bar/sidebar visibility; language selector; Features direct links. Це може виконати лише користувач; CI не замінює ручну перевірку. Користувач уже підтвердив, що кнопки edit/delete власного коментаря тепер видно; не вважати цим підтвердженим повний end-to-end тест редагування та видалення.
 4. **Updater provenance — відкладено.** Залишити SHA-256 verification. Повернутися до `attestation-verify` лише після незалежного security review, плану оновлення/відкоту trust root, безпечного bounded fetch/decompression для GitHub `bundle_url` та тесту на реальному ShkarpetTube release fixture.
 5. **Merge/release — тільки за прямим дозволом користувача.** PR #2 лишається Draft; не змінювати `main`, не зливати PR і не створювати реліз самостійно.
 6. Перед upstream sync повторити ancestry/merge-base check; переносити лише окремі перевірені source changes, ніколи upstream release binaries.
 
-Статичний аудит локалізації завершений. Пакування, ручні UI-перевірки та RAM stage 2 залишаються відкритими; CI не замінює жоден із цих пунктів.
 
 ## Останній запис
 - 19.12.2026: Incognito playlist resident-window bound + Windows #314 compile repairs — local playlists now start from compact `playlist_item_metadata` in every mode; remote first/continuation pages always use evicted entries; visible/overscan rows are the only ones hydrated. Incognito does not read/write remote persistent cache. `channel_avatar` is included in compact playlist metadata so fallback rows preserve appearance. Added regressions for evicted fallback metadata and metadata-only rows. Fixed #314 E0282 by annotating the queue as `Vec<VideoItem>` and E0631/E0599 by moving WatchInfo playlist items with `mem::take(...).into_iter()` into the consuming queue-stub mapper. Windows Build/Test pending.
@@ -150,7 +227,7 @@
 
 - 18.12.2026: Updater fail-closed asset selection — `pick_asset` now rejects missing/malformed SHA-256 digests before presenting the update as installable; added tests for missing and invalid digest. Download metadata read failures now also remove the partial installer. This complements the existing size cap, byte-count checks and mandatory digest verification. HANDOFF updated in the same commit; validate Windows Build/Test.
 
-## Поточна контрольна точка (18.12.2026)
+## Історична контрольна точка (18.12.2026; НЕ поточний HEAD)
 - PR #2 open Draft, base `main`, not merged. Code HEAD before compact per-channel feed-cache migration: `ea7da4fe16b5c78445c249f80aaf1aebeb7b96de`.
 - Windows #302 (`50393652707`) Build/Test SUCCESS: 328 passed. #303 (`50396216633`) Build/Test SUCCESS: 328 passed, 0 failed, 41 ignored. #304 (`50396752115`) Build/Test SUCCESS: 330 passed, 0 failed, 41 ignored. #305 (`50397896216`) tests session feedback-token hydration; #306 (`50398313742`) tests continuation boundary; both were still in progress at last check.
 - RAM stage 2: Home + Subscriptions keep compact metadata in UI state; full VideoItems in SQLite; visible rows hydrate through per-page LRU64. Full-model DB TTL 3 days/global cap 20k; metadata cap 20k. Legacy per-channel `feed_cache` now stores compact metadata only; full models live in the shared 20k backing table. Legacy full JSON remains readable as metadata and falls back when backing rows are evicted.
@@ -163,3 +240,5 @@
 - 18.12.2026: RAM follow-up — кеш зображень тепер синхронно витісняє найдавніший LRU-запис перед новою вставкою, тому кількість записів фізично не може перевищити 256 під час швидкого гортання. Додано regression-тест пріоритету старих сторінок і найстарішого запису поточної сторінки. Windows Build/Test для цього коміту очікуються окремо.
 
 - 18.12.2026: Image decode peak-memory hardening — `src/api/http.rs` додає limited-response reader із жорстким byte cap (8 MiB для зображень, включно з chunked-відповідями); `src/ui/image_cache.rs` перевіряє розміри до повного decode, задає decoder allocation limits та обробляє GIF/WebP двома проходами: перший рахує до 150 кадрів без збереження, другий масштабує кожен кадр одразу. Це прибирає накопичення до 150 повнорозмірних кадрів у RAM. Додано regression-тести для byte cap, обмеження кадрів і streaming scaling. Windows Build/Test pending; одночасно триває перевірка image-cache hard-cap коміту (#281).
+
+- 19.12.2026: **HANDOFF recovery/optimization checkpoint refresh (docs-only).** Зафіксовано `da141fad872b403ffb2dcb750f1abc96268fbc4a` як останню повністю зелену Windows Build/Test контрольну точку перед глобальним RAM stage 1 (Windows #290, run `50379865101`, Build/Test SUCCESS); уточнено, що пізніша деталізація Features catalog була додана окремими commits і не входить повністю до цього pre-RAM SHA. Записано перший RAM commit `c9d225c...`, live HEAD `2348e17d70c904fda968dd8f2db84b3658284868`, PR #2 Draft state і поточний Windows run `50407202539` (Build success, Test rustc stack overflow до запуску тестів). Додано оцінку готовності RAM робіт, залишкові задачі та процедуру відновлення стороннім ШІ лише через public GitHub clone. Code unchanged; no branch/PR/main ref changes.
