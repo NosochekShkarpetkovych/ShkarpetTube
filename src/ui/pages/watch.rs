@@ -31,6 +31,7 @@ struct LiveChat {
 }
 
 const CHAT_KEEP: usize = 250;
+const WATCH_COMMENTS_KEEP: usize = 400;
 const REPLY_THREAD_LIMIT: usize = 20;
 const REPLIES_PER_THREAD_LIMIT: usize = 100;
 /// Prevent long Watch sessions from retaining an unbounded Up Next list.
@@ -774,7 +775,7 @@ impl WatchPage {
                     }
                     // keep loading pages (up to a few hundred comments) to find more timestamps
                     if let Some(Load::Ready(c)) = &this.comments {
-                        if let (Some(tok), false, true) = (c.continuation.clone(), this.comments_more_loading, c.comments.len() < 400) {
+                        if let (Some(tok), false, true) = (c.continuation.clone(), this.comments_more_loading, c.comments.len() < WATCH_COMMENTS_KEEP) {
                             this.comments_more_loading = true;
                             this.load_comments(tok, true, cx);
                         }
@@ -807,8 +808,9 @@ impl WatchPage {
                 match (res, append) {
                     (Ok(page), true) => {
                         if let Some(Load::Ready(c)) = this.comments.as_mut() {
-                            c.comments.extend(page.comments);
-                            c.continuation = page.continuation;
+                            let remaining = WATCH_COMMENTS_KEEP.saturating_sub(c.comments.len());
+                            c.comments.extend(page.comments.into_iter().take(remaining));
+                            c.continuation = if c.comments.len() < WATCH_COMMENTS_KEEP { page.continuation } else { None };
                         }
                     }
                     (Ok(mut page), false) => {
@@ -816,6 +818,10 @@ impl WatchPage {
                             if let Some(w) = this.info.ready() {
                                 (page.sort_top_token, page.sort_new_token) = w.comments_sort.clone();
                             }
+                        }
+                        page.comments.truncate(WATCH_COMMENTS_KEEP);
+                        if page.comments.len() >= WATCH_COMMENTS_KEEP {
+                            page.continuation = None;
                         }
                         this.comments = Some(Load::Ready(page))
                     }
@@ -1803,7 +1809,7 @@ impl WatchPage {
             reached.reverse();
             let later = total - reached.len();
             col = col.child(div().text_sm().text_color(p.text2).child(if total == 0 {
-                if data.continuation.is_some() && data.comments.len() < 400 {
+                if data.continuation.is_some() && data.comments.len() < WATCH_COMMENTS_KEEP {
                     tf!("Looking for comments with timestamps… ({0} checked)", data.comments.len())
                 } else {
                     tf!("None of the {0} comments checked mention a timestamp.", data.comments.len())
@@ -2447,7 +2453,7 @@ impl Render for WatchPage {
             // folded comments don't load more: Up Next is what's at the bottom then
             let comments_shown = !self.narrow || self.comments_open;
             if let (Some(Load::Ready(c)), true) = (&self.comments, comments_shown) {
-                if let (Some(tok), false) = (c.continuation.clone(), self.comments_more_loading) {
+                if let (Some(tok), false) = (c.continuation.clone(), self.comments_more_loading) && c.comments.len() < WATCH_COMMENTS_KEEP {
                     self.comments_more_loading = true;
                     let t = tok.clone();
                     cx.defer_in_entity(move |this, cx| this.load_comments(t, true, cx));
