@@ -16,8 +16,8 @@
 
 ## Репозиторій і перевірений стан
 - Репозиторій: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- Поточний code HEAD перед Subscriptions metadata bound fix: `823372a31ac7698479c301b27c298e3fdd8e5d53`. PR #2 відкритий Draft, base `main`, не злитий; `main` не змінювати.
-- Windows #293 (`50381686002`), #294 (`50383205788`), #295 (`50384376141`), #296 (`50385908033`) і #302 (`50393652707`) — Build/Test SUCCESS. #302: 328 passed, 0 failed, 41 ignored. #303 (`50396216633`) перевіряє browser cache identity v6.
+- Поточний code HEAD перед Subscriptions row token rehydration fix: `35a39698acf1cfdd94e3bc0d5887662072b87824`. PR #2 відкритий Draft, base `main`, не злитий; `main` не змінювати.
+- Windows #293 (`50381686002`), #294 (`50383205788`), #295 (`50384376141`), #296 (`50385908033`) і #302 (`50393652707`) — Build/Test SUCCESS. #302: 328 passed, 0 failed, 41 ignored. #303 (`50396216633`) validates Home cache identity v6; #304 (`50396752115`) validates the Subscriptions 20k metadata cap; both are still running.
 - RAM stage 2 уже реалізований у Home і Subscriptions: compact metadata, SQLite backing, 3-day TTL, глобальний disk cap 20,000 full models, per-page resident LRU 64; UI гідратує повну модель лише для видимої картки. Home cache v5 відсікає старі v4 до читання повного списку. Windows #297/#298/#302 green; #299/#300 були test-only fixture/import failures, виправлені у #302.
 - Винесення comment-owner predicate/tests у `src/comment_owner.rs` усунуло rustc `STATUS_STACK_OVERFLOW`. Ownership fail-closed: channel ID authoritative; без ID дозволений лише literal @handle-to-handle match. `recursion_limit` лишається 1024.
 - Windows #291 E0502 у Features navigation виправлений і перевірений; #293 і #295 green.
@@ -55,6 +55,7 @@
 Статичний аудит локалізації завершений. Пакування, ручні UI-перевірки та RAM stage 2 залишаються відкритими; CI не замінює жоден із цих пунктів.
 
 ## Останній запис
+- 18.12.2026: Subscription row hydration now reattaches the live metadata feedback token after restoring a full VideoItem from SQLite. The token remains Serde-skipped and memory-only; LRU rebinding also clears tokens when the current metadata has none, preventing reuse across sessions. Added regression coverage and clarified the bounded aggregate feed comment. Windows Build/Test required.
 - 18.12.2026: Subscriptions metadata hard bound — compact feed metadata now has a global 20,000-row cap for local aggregation and signed-in account pagination. The aggregate prunes intermediate growth at 40,000 rows, retains the newest unique entries, disables continuation at the cap, and persists only bounded snapshots. Bumped account-feed cache v3→v4 so older unbounded metadata snapshots are rejected from the small header before parsing their Vec. Added bound/newest-first tests. Windows Build/Test required.
 - 18.12.2026: Home browser-cache privacy fix — replace the non-cryptographic FNV hash of stored Google account name with the already persisted random browser-session history key. This avoids dictionary-reversible account-derived cache namespaces and prevents two accounts with the same display name from sharing Home backing data. Bump Home cache schema v5→v6 and reject the previous identity namespace before deserializing metadata. Windows Build/Test required.
 - 18.12.2026: LRU fixture ownership fix — clone the test video ID when constructing the VideoItem passed to FeedVideoResidentCache::remember, avoiding E0505 while the same ID is borrowed as the LRU key. The previous Arc import fix is retained. Windows Build/Test required.
@@ -138,10 +139,10 @@
 - 18.12.2026: Updater fail-closed asset selection — `pick_asset` now rejects missing/malformed SHA-256 digests before presenting the update as installable; added tests for missing and invalid digest. Download metadata read failures now also remove the partial installer. This complements the existing size cap, byte-count checks and mandatory digest verification. HANDOFF updated in the same commit; validate Windows Build/Test.
 
 ## Поточна контрольна точка (18.12.2026)
-- PR #2 open Draft, base `main`, not merged. Code HEAD before Subscriptions metadata bound fix: `823372a31ac7698479c301b27c298e3fdd8e5d53`.
-- Windows #302 (`50393652707`) Build/Test SUCCESS: 328 passed, 0 failed, 41 ignored. #303 (`50396216633`) validates Home browser cache session-key namespace and cache v6. Subscriptions metadata bound commit requires its own Windows Build/Test.
-- RAM stage 2: Home + Subscriptions use compact metadata in UI state, full models in SQLite, namespace/account/locale isolation, 3-day TTL, global 20,000 full-model row cap and per-page resident LRU 64. Home metadata cap 20,000; this commit adds the same 20,000 metadata cap for local aggregate and account continuation, with cache v4 header rejection.
-- Browser Home cache uses persisted random browser-session history_key rather than FNV of account name; Home schema v6 rejects older namespace format.
+- PR #2 open Draft, base `main`, not merged. Code HEAD before subscription row token rehydration fix: `35a39698acf1cfdd94e3bc0d5887662072b87824`.
+- Windows #302 (`50393652707`) Build/Test SUCCESS: 328 passed, 0 failed, 41 ignored. #303 (`50396216633`) checks Home browser cache v6; #304 (`50396752115`) checks Subscriptions metadata cap; both still running at this checkpoint.
+- RAM stage 2: Home + Subscriptions store compact metadata in UI state and full VideoItems in SQLite. Full models hydrate only for visible ListState rows via per-page LRU64. Full-model DB TTL 3 days/global cap 20k; metadata pages are capped at 20k, and continuation stops at that finite bound. Home cache v6 uses persisted random browser-session key; account Subscriptions cache v4 rejects prior metadata format.
+- Subscriptions LRU hydration reattaches live session-only feedback token from metadata after SQLite restore and clears stale tokens when absent; token remains skipped by Serde.
 - Comment ownership fail-closed; Features catalog grouped/localized; recursion_limit=1024.
 - Windows packaging/installer/ZIP and manual UI/peak-RAM tests remain pending. Do not merge PR or modify main. Ignore Linux CI completely.
 - Update HANDOFF in the same commit after each code/config/docs change.

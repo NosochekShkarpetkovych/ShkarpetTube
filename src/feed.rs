@@ -43,7 +43,7 @@ pub fn bounded_feed_metadata(mut videos: Vec<FeedVideoMetadata>) -> Vec<FeedVide
     videos
 }
 
-/// Compact aggregate for Subscriptions. It retains metadata for all cached channels.
+/// Compact aggregate for Subscriptions, retaining the newest unique metadata rows across cached channels.
 pub fn cached_feed_metadata(channel_filter: Option<&[String]>) -> (Vec<FeedVideoMetadata>, Option<i64>) {
     let mut all = Vec::new();
     let mut oldest: Option<i64> = None;

@@ -1097,6 +1097,20 @@ pub fn feed_video_cache_remove_namespace(namespace: &str) {
     );
 }
 
+/// Restore a session-only feedback token from the live metadata row.
+/// The token is deliberately skipped by Serde and must never enter SQLite.
+fn bind_session_feedback_token(
+    video: Arc<VideoItem>,
+    feedback_token: Option<&str>,
+) -> Arc<VideoItem> {
+    if video.feedback_token.as_deref() == feedback_token {
+        return video;
+    }
+    let mut rebound = video.as_ref().clone();
+    rebound.feedback_token = feedback_token.map(str::to_owned);
+    Arc::new(rebound)
+}
+
 /// Small LRU for the models currently needed by visible feed rows. The list of
 /// metadata may be large; full VideoItems never grow beyond this resident window.
 #[derive(Default)]
@@ -1136,6 +1150,33 @@ impl FeedVideoResidentCache {
             return Some(self.remember(namespace, video_id, video));
         }
         let video = Arc::new(feed_video_cache_get(namespace, video_id)?);
+        Some(self.remember(namespace, video_id, video))
+    }
+
+    /// Hydrate a row and reattach its current session-only feedback token.
+    /// Passing None also clears any token left in a resident entry by an older session.
+    pub fn get_with_feedback_token(
+        &mut self,
+        namespace: &str,
+        video_id: &str,
+        feedback_token: Option<&str>,
+    ) -> Option<Arc<VideoItem>> {
+        if crate::incognito::active() {
+            self.clear();
+            return None;
+        }
+        let key = (namespace.to_owned(), video_id.to_owned());
+        if let Some(cached) = self.entries.get(&key).cloned() {
+            let video = bind_session_feedback_token(cached, feedback_token);
+            self.entries.insert(key.clone(), video.clone());
+            if let Some(index) = self.order.iter().position(|entry| entry == &key) {
+                self.order.remove(index);
+            }
+            self.order.push_back(key);
+            return Some(video);
+        }
+        let video = Arc::new(feed_video_cache_get(namespace, video_id)?);
+        let video = bind_session_feedback_token(video, feedback_token);
         Some(self.remember(namespace, video_id, video))
     }
 
@@ -2589,9 +2630,9 @@ mod topbar_visibility_settings_tests {
 #[cfg(test)]
 mod feed_video_cache_tests {
     use super::{
-        feed_cache_metadata_from_json, feed_video_cache_get_on, feed_video_cache_prune_on,
-        feed_video_cache_put_on, FeedVideoResidentCache, FEED_VIDEO_CACHE_MAX_AGE_SECS,
-        FEED_VIDEO_MEMORY_CAPACITY,
+        bind_session_feedback_token, feed_cache_metadata_from_json, feed_video_cache_get_on,
+        feed_video_cache_prune_on, feed_video_cache_put_on, FeedVideoResidentCache,
+        FEED_VIDEO_CACHE_MAX_AGE_SECS, FEED_VIDEO_MEMORY_CAPACITY,
     };
     use crate::api::types::VideoItem;
     use rusqlite::Connection;
@@ -2658,6 +2699,23 @@ mod feed_video_cache_tests {
         assert_eq!(metadata[0].title, "Title");
         let compact = serde_json::to_string(&metadata).unwrap();
         assert!(!compact.contains("large description"));
+    }
+
+    #[test]
+    fn visible_row_rebinds_and_clears_session_only_feedback_tokens() {
+        let full_model = Arc::new(VideoItem {
+            id: "video".into(),
+            feedback_token: None,
+            ..Default::default()
+        });
+        let current_session = bind_session_feedback_token(full_model, Some("current-session-token"));
+        assert_eq!(current_session.feedback_token.as_deref(), Some("current-session-token"));
+
+        let next_session = bind_session_feedback_token(current_session, Some("next-session-token"));
+        assert_eq!(next_session.feedback_token.as_deref(), Some("next-session-token"));
+
+        let cached_without_token = bind_session_feedback_token(next_session, None);
+        assert_eq!(cached_without_token.feedback_token, None);
     }
 
     #[test]

@@ -589,7 +589,9 @@ impl Render for FeedPage {
                             let channel_namespace = metadata.channel_id.as_deref().map(store::feed_channel_namespace);
                             let namespace = account_namespace.as_deref().map(str::to_owned).or(channel_namespace);
                             let restored = namespace.as_deref()
-                                .and_then(|namespace| resident_cache.lock().get(namespace, &metadata.id));
+                                .and_then(|namespace| resident_cache.lock().get_with_feedback_token(
+                                    namespace, &metadata.id, metadata.feedback_token.as_deref()
+                                ));
                             let video = restored.unwrap_or_else(|| Arc::new(metadata.clone().into_video()));
                             if kind == Kind::Shorts {
                                 shorts_card(&video, card_w, cx)
