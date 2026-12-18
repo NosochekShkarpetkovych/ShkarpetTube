@@ -1,6 +1,7 @@
 use crate::api::types::{FeedVideoMetadata, VideoItem};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::collections::VecDeque;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum JobStatus {
@@ -23,6 +24,48 @@ pub struct Job {
 }
 
 pub(crate) const DOWNLOAD_HISTORY_LIMIT: usize = 500;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct Saved {
+    pub(crate) video: VideoItem,
+    pub(crate) format: String,
+    pub(crate) path: Option<String>,
+    pub(crate) error: Option<String>,
+}
+
+pub(crate) struct BoundedSavedHistory(pub(crate) VecDeque<Saved>);
+
+impl<'de> serde::Deserialize<'de> for BoundedSavedHistory {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct BoundedHistoryVisitor;
+        impl<'de> serde::de::Visitor<'de> for BoundedHistoryVisitor {
+            type Value = BoundedSavedHistory;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a sequence of saved download jobs")
+            }
+
+            fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                let mut recent = VecDeque::with_capacity(DOWNLOAD_HISTORY_LIMIT);
+                while let Some(saved) = sequence.next_element::<Saved>()? {
+                    if recent.len() == DOWNLOAD_HISTORY_LIMIT {
+                        recent.pop_front();
+                    }
+                    recent.push_back(saved);
+                }
+                Ok(BoundedSavedHistory(recent))
+            }
+        }
+        deserializer.deserialize_seq(BoundedHistoryVisitor)
+    }
+}
+
 pub(crate) const DOWNLOAD_HISTORY_PRUNE_INTERVAL: usize = 100;
 
 /// Download cards and history need only the compact fields, not the long description.

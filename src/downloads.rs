@@ -1,6 +1,11 @@
 //! Download manager (yt-dlp when available, native fallback) and external player launching.
 pub(crate) mod transcript;
 
+use crate::download_memory::{
+    compact_download_video, prune_completed_history, BoundedSavedHistory, Saved,
+    DOWNLOAD_HISTORY_LIMIT, DOWNLOAD_HISTORY_PRUNE_INTERVAL,
+};
+pub use crate::download_memory::{Job, JobStatus};
 use crate::api::streams::{self, hide_window};
 use crate::i18n::{t as translate, tf};
 use crate::api::types::{CaptionTrack, VideoItem};
@@ -21,12 +26,6 @@ struct DownloadTask {
 }
 
 const MAX_DOWNLOAD_WORKERS: usize = 3;
-
-use crate::download_memory::{
-    compact_download_video, prune_completed_history, DOWNLOAD_HISTORY_LIMIT,
-    DOWNLOAD_HISTORY_PRUNE_INTERVAL,
-};
-pub use crate::download_memory::{Job, JobStatus};
 
 pub struct Downloads {
     pub jobs: Arc<Mutex<Vec<Job>>>,
@@ -833,46 +832,6 @@ pub fn summary(cx: &App) -> (usize, f32) {
 
 // ── history: finished downloads survive restarts ──
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Saved {
-    video: VideoItem,
-    format: String,
-    path: Option<String>,
-    error: Option<String>,
-}
-
-struct BoundedSavedHistory(VecDeque<Saved>);
-
-impl<'de> serde::Deserialize<'de> for BoundedSavedHistory {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        struct BoundedHistoryVisitor;
-        impl<'de> serde::de::Visitor<'de> for BoundedHistoryVisitor {
-            type Value = BoundedSavedHistory;
-
-            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                formatter.write_str("a sequence of saved download jobs")
-            }
-
-            fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
-            where
-                A: serde::de::SeqAccess<'de>,
-            {
-                let mut recent = VecDeque::with_capacity(DOWNLOAD_HISTORY_LIMIT);
-                while let Some(saved) = sequence.next_element::<Saved>()? {
-                    if recent.len() == DOWNLOAD_HISTORY_LIMIT {
-                        recent.pop_front();
-                    }
-                    recent.push_back(saved);
-                }
-                Ok(BoundedSavedHistory(recent))
-            }
-        }
-        deserializer.deserialize_seq(BoundedHistoryVisitor)
-    }
-}
 const HISTORY_KEY: &str = "download_history";
 
 fn save_history(cx: &mut App) {
