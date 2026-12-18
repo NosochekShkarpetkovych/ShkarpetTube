@@ -399,14 +399,28 @@ mod tests {
         std::fs::write(dir.join("libmpv-2.dll"), []).unwrap();
         assert!(!installer_command(setup, Some(&executable)).get_args().any(|arg| arg == "/PORTABLEUPDATE=1"));
 
+        let marker = dir.join("streamtube.portable");
+        std::fs::write(&marker, []).unwrap();
+        let marked_command = installer_command(setup, Some(&executable));
+        assert!(marked_command.get_args().any(|arg| arg == "/PORTABLEUPDATE=1"));
+
+        std::fs::remove_file(&marker).unwrap();
         // ZIPs released before the marker shipped include the README.
         std::fs::write(dir.join("README.md"), []).unwrap();
-        let command = installer_command(setup, Some(&executable));
+        let legacy_command = installer_command(setup, Some(&executable));
         let mut destination = std::ffi::OsString::from("/DIR=");
-        destination.push(dir);
-        assert!(command.get_args().any(|arg| arg == "/PORTABLEUPDATE=1"));
-        assert!(command.get_args().any(|arg| arg == destination));
+        destination.push(&dir);
+        assert!(legacy_command.get_args().any(|arg| arg == "/PORTABLEUPDATE=1"));
+        assert!(legacy_command.get_args().any(|arg| arg == destination));
     }
+    #[test]
+    fn uninstaller_only_removes_an_empty_install_directory() {
+        let script = include_str!("../installer/streamtube.iss");
+        assert!(script.contains("Uninstallable=not IsPortableUpdate"));
+        assert!(script.contains("Type: dirifempty; Name: \"{app}\""));
+        assert!(!script.contains("Type: filesandordirs; Name: \"{app}\""));
+    }
+
     #[test]
     fn versions() {
         assert!(is_newer("v0.1.0", "0.1.0-alpha"));
