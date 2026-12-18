@@ -298,7 +298,7 @@ impl PlaylistPage {
             Source::Local(id) => Source::Local(*id),
         };
         let namespace = self.remote_cache_namespace().map(str::to_owned);
-        let can_evict = matches!(&source, Source::Local(_)) || namespace.is_some();
+        let can_evict = playlist_can_evict(&source, namespace.is_some(), crate::incognito::active());
         let keep: std::collections::HashSet<usize> = visible.iter().copied().collect();
         if let Some(entries) = self.videos.ready_mut() {
             if !can_evict {
@@ -842,6 +842,10 @@ fn playlist_virtual_range(total: usize, scroll_top: f32, viewport_height: f32) -
     start..end.max(start + 1)
 }
 
+fn playlist_can_evict(source: &Source, has_backing: bool, incognito: bool) -> bool {
+    !incognito && (matches!(source, Source::Local(_)) || has_backing)
+}
+
 fn playlist_queue_index(queue: &[VideoItem], selected_id: &str) -> Option<usize> {
     queue.iter().position(|video| video.id == selected_id)
 }
@@ -912,6 +916,17 @@ mod playlist_virtualization_tests {
         assert_eq!(fallback.channel_name, "Channel");
         assert_eq!(fallback.thumbnail, "thumb");
         assert_eq!(fallback.duration_secs, Some(123));
+    }
+
+    #[::core::prelude::v1::test]
+    fn incognito_never_evicts_models_without_an_ephemeral_backing_store() {
+        let local = Source::Local(1);
+        let remote = Source::Remote("PL-test".into());
+        assert!(playlist_can_evict(&local, false, false));
+        assert!(!playlist_can_evict(&local, false, true));
+        assert!(!playlist_can_evict(&remote, false, false));
+        assert!(playlist_can_evict(&remote, true, false));
+        assert!(!playlist_can_evict(&remote, true, true));
     }
 
     #[::core::prelude::v1::test]

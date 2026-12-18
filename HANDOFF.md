@@ -280,3 +280,6 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Remote first-page and continuation responses are now converted directly into compact metadata entries after the per-video backing write. When a safe cache namespace exists, full VideoItem models are dropped as each entry is constructed instead of remaining resident until the first UI render. Incognito and unidentified-account sessions keep the full models resident as required.
 - Local playlists now query only video ID, title, channel name, duration and thumbnail from stored JSON when constructing the page. Full local VideoItem models are loaded from SQLite only for the current virtual row window. This removes the previous full-list deserialization spike on local playlist entry.
 - Added tests for compact metadata parsing and compatibility with older JSON entries that omit optional metadata fields.
+
+
+- Incognito policy clarified and tested for both local and remote playlists: no full-model eviction occurs in Incognito, even when local SQLite reads are available. Existing evicted entries are rehydrated from non-writing fallback paths; remote persistent cache remains bypassed. The normal local-playlist path still uses point reads and bounded residency.
