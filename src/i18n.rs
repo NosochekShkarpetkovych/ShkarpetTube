@@ -339,6 +339,7 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
         assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
+        assert_eq!(AppLanguage::Ukrainian.translate("Muted preview when the pointer rests on a thumbnail"), "Беззвучний попередній перегляд під час наведення вказівника на мініатюру.");
         assert_eq!(AppLanguage::Ukrainian.translate("Search history"), "Історія пошуку");
         assert_eq!(AppLanguage::Ukrainian.translate("Search history cleared"), "Історію пошуку очищено.");
         assert_eq!(AppLanguage::Ukrainian.translate("libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer."), "Файл libmpv-2.dll не знайдено. Повністю розпакуйте ZIP-архів ShkarpetTube для Windows перед запуском streamtube.exe або скористайтеся інсталятором Windows.");
