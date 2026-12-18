@@ -406,3 +406,8 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Windows #f2cc4c1 / run `50202254699` failed in Build with E0597 at `src/ui/pages/watch.rs:1938`: row menu closures captured a reference to the index in the temporary `visible_queue` vector, requiring that vector to live for `'static`. Fixed in `ab958bb` by copying `let index = *i` before constructing each callback and capturing the owned usize.
 - The same run reported an unused `can_back` local in `PlaylistPage::append_videos`; removed it here. A prior duplicate `plc2` binding was also removed before this HEAD.
 - Test was skipped for #f2cc4c1 because Build failed. The exact fix is included in later HEADs; Windows Build/Test validation is pending for the latest commits.
+
+
+## Watch route local-playlist membership guard (18.12.2026)
+- Fixed a direct-route regression in Watch::new: a local playlist URL used to default a missing video ID to queue index 0 when the requested video was absent from the playlist or the playlist was empty. That could start the first playlist video instead of the exact ID in the URL.
+- The local-backed queue is now constructed only when the requested ID is found. Otherwise the queue is reset and the requested Watch stub is played, preserving the previous direct-URL behavior.

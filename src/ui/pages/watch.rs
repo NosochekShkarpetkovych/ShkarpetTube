@@ -195,24 +195,31 @@ impl WatchPage {
                 if let Some(pos) = p.queue.iter().position(|v| v.id == id) {
                     p.play_queue_index_with_start(pos, start, cx);
                 } else if let Some((playlist_id, _, items)) = &local_playlist {
-                    let backing = (!crate::incognito::active()).then_some(
-                        crate::player::controller::PlaylistQueueBacking::Local(*playlist_id)
-                    );
-                    let start_idx = items.iter().position(|v| v.id == id).unwrap_or(0);
-                    p.set_playlist_queue(
-                        items.clone(),
-                        start_idx,
-                        None,
-                        false,
-                        false,
-                        backing,
-                        cx,
-                    );
-                    if p.has_playlist_queue_backing() {
-                        p.play_queue_index_with_start(start_idx, start, cx);
-                    } else if let Some(video) = p.queue.get(start_idx).cloned() {
-                        p.play(video, start, cx);
+                    if let Some(start_idx) = items.iter().position(|video| video.id == id) {
+                        let backing = (!crate::incognito::active()).then_some(
+                            crate::player::controller::PlaylistQueueBacking::Local(*playlist_id)
+                        );
+                        p.set_playlist_queue(
+                            items.clone(),
+                            start_idx,
+                            None,
+                            false,
+                            false,
+                            backing,
+                            cx,
+                        );
+                        if p.has_playlist_queue_backing() {
+                            p.play_queue_index_with_start(start_idx, start, cx);
+                        } else if let Some(video) = p.queue.get(start_idx).cloned() {
+                            p.play(video, start, cx);
+                        } else {
+                            p.play(stub, start, cx);
+                        }
                     } else {
+                        // A direct Watch URL may point to a video that is no longer
+                        // in this saved playlist (or the playlist may be empty).
+                        // Never substitute the playlist's first item for that URL.
+                        p.reset_queue();
                         p.play(stub, start, cx);
                     }
                 } else {
