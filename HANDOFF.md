@@ -315,3 +315,12 @@ Windows run #181: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions
 - Remote batch persistence now returns success only after a complete transaction. Serialization/SQLite errors roll back the page write. PlaylistPage evicts full models only when the backing transaction succeeded; otherwise it keeps models resident and disables eviction for that page.
 - If a continuation-page cache write fails after earlier pages were evicted, the page stops eviction and rehydrates previously cached entries using the captured namespace (except in Incognito), while keeping newly fetched models resident.
 - The resident index set now retains only rows that actually have a full VideoItem after a cache miss; subsequent renders retry the backing read rather than treating a fallback as a successful hydration.
+
+
+## Playlist remote backing moved to a dedicated SQLite table (18.12.2026)
+- Replaced the experimental general-kv key/value cache with a dedicated `playlist_remote_items` table keyed by (namespace, playlist_id, video_id), plus an index on cached_at. Namespace includes account/public identity and region/language.
+- Single-row rehydration and bulk playlist lookup now query this table directly through its composite primary-key index. This avoids scanning unrelated settings/cache keys and removes the former double-encoded JSON-string layer.
+- Batch writes serialize borrowed page models in a transaction, verify every write, and only permit eviction after successful commit. Batch remove uses the same composite key.
+- Every successful batch write prunes expired/future-dated rows globally under the three-day retention policy using the cached_at index. Reads additionally delete corrupt, expired or ID-mismatched rows for the requested playlist.
+- Existing databases receive the new table/index through the regular CREATE TABLE IF NOT EXISTS schema initialization and database repair schema. The old experimental kv keys are no longer read by this feature.
+- Windows Build/Test is required for this schema/storage migration and the current resident-window implementation.
