@@ -341,6 +341,9 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
         assert_eq!(AppLanguage::Ukrainian.translate("This hasn't started yet."), "Це ще не почалося.");
         assert_eq!(AppLanguage::Ukrainian.translate("Channel blocked. Manage in Settings → Content filters"), "Канал заблоковано. Керувати цим можна в розділі «Налаштування → Фільтри вмісту».");
+        assert_eq!(AppLanguage::Ukrainian.translate("Takes effect after restart"), "Набуває чинності після перезапуску.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Check for updates at startup"), "Перевіряти наявність оновлень під час запуску.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Maximum resolution to start videos at. Above 4K, videos are scaled down to 4K"), "Максимальна роздільна здатність для відтворення. Якщо відео має роздільну здатність понад 4K, її буде зменшено до 4K.");
         assert_eq!(AppLanguage::Ukrainian.translate("Shorts: play next automatically"), "Автоматично відтворювати наступне відео Shorts");
         assert_eq!(AppLanguage::Ukrainian.translate("YouTube-style Shorts layout"), "Компонування Shorts у стилі YouTube");
         assert_eq!(AppLanguage::Ukrainian.translate("Place the up/down Short buttons on the far right edge"), "Розміщувати кнопки переходу між відео Shorts біля самого правого краю.");
