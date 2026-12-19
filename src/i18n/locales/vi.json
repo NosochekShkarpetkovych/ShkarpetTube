@@ -1123,5 +1123,6 @@
   "Image memory": "Bộ nhớ hình ảnh",
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Tải hình ảnh, hình thu nhỏ được lưu trong bộ nhớ đệm và khung hình động đều có giới hạn bộ nhớ nghiêm ngặt.",
   "Recent changes": "Thay đổi gần đây",
-  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, giới hạn bộ nhớ cho danh sách phát và hình ảnh, bộ nhớ đệm Trang chủ và thẻ, trang kênh đầy đủ hơn và cập nhật an toàn hơn."
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, giới hạn bộ nhớ cho danh sách phát và hình ảnh, bộ nhớ đệm Trang chủ và thẻ, trang kênh đầy đủ hơn và cập nhật an toàn hơn.",
+  "Search results limit reached": "Đã đạt đến giới hạn kết quả tìm kiếm"
 }

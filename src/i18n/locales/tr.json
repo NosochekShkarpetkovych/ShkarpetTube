@@ -1123,5 +1123,6 @@
   "Image memory": "Görsel belleği",
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Görsel indirmeleri, önbelleğe alınmış küçük resimler ve animasyon kareleri sıkı bellek sınırlarına tabidir.",
   "Recent changes": "Son değişiklikler",
-  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, sınırlı oynatma listesi ve görsel belleği, Ana sayfa ve sekme önbelleği, gelişmiş kanal sayfaları ve daha güvenli güncellemeler."
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, sınırlı oynatma listesi ve görsel belleği, Ana sayfa ve sekme önbelleği, gelişmiş kanal sayfaları ve daha güvenli güncellemeler.",
+  "Search results limit reached": "Arama sonuçları sınırına ulaşıldı"
 }

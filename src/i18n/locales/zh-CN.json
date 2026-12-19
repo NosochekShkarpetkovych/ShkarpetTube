@@ -1123,5 +1123,6 @@
   "Image memory": "图像内存",
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "图像下载、缓存的缩略图和动画帧均有严格的内存限制。",
   "Recent changes": "近期更改",
-  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU、Quick Comments、播放列表和图像内存限制、首页和标签页缓存、更丰富的频道页面，以及更安全的更新。"
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU、Quick Comments、播放列表和图像内存限制、首页和标签页缓存、更丰富的频道页面，以及更安全的更新。",
+  "Search results limit reached": "已达到搜索结果上限"
 }

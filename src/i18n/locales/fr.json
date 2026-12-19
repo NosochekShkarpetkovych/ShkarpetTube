@@ -1123,5 +1123,6 @@
   "Image memory": "Mémoire des images",
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Les téléchargements d’images, les miniatures en cache et les images animées sont soumis à des limites mémoire strictes.",
   "Recent changes": "Modifications récentes",
-  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, mémoire limitée pour les playlists et les images, cache de l’accueil et des onglets, pages de chaînes enrichies et mises à jour plus sûres."
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, mémoire limitée pour les playlists et les images, cache de l’accueil et des onglets, pages de chaînes enrichies et mises à jour plus sûres.",
+  "Search results limit reached": "Limite des résultats de recherche atteinte"
 }

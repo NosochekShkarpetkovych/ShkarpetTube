@@ -1123,5 +1123,6 @@
   "Image memory": "画像メモリ",
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "画像のダウンロード、キャッシュされたサムネイル、アニメーションのフレームには厳格なメモリ上限があります。",
   "Recent changes": "最近の変更",
-  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU、Quick Comments、プレイリストと画像メモリの上限、ホームとタブのキャッシュ、詳細なチャンネルページ、安全性を高めたアップデート。"
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU、Quick Comments、プレイリストと画像メモリの上限、ホームとタブのキャッシュ、詳細なチャンネルページ、安全性を高めたアップデート。",
+  "Search results limit reached": "検索結果の上限に達しました"
 }

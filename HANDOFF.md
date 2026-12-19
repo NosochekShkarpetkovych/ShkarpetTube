@@ -319,3 +319,6 @@ git ls-files
 
 
 - 19.12.2026: Windows CI now includes a PowerShell Parser syntax check for `scripts/measure-memory.ps1` before Rust Build/Test. This validates script grammar on the Windows runner; it does not execute a real process capture or replace the user's manual RAM scenarios.
+
+
+- 19.12.2026: Search-page memory bound — Search results are compacted on arrival (video descriptions and channel descriptions capped at 400 characters; unused Channel About links/facts dropped from search-row data) and the page retains at most 5,000 unique results across all continuation pages. Once the cap is reached, continuation stops and a localized footer explains why. Existing result order, card metadata, session feedback tokens and virtualized scrolling are preserved. Added tests for the result cap and text compaction; added the new message to all 15 locale catalogs and a Ukrainian regression assertion. This is a deliberate per-tab result cap, not a measured RAM saving.

@@ -1123,5 +1123,6 @@
   "Image memory": "圖片記憶體",
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "圖片下載、快取的縮圖和動畫影格都有嚴格的記憶體限制。",
   "Recent changes": "近期變更",
-  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU、Quick Comments、播放清單與圖片記憶體限制、首頁與分頁快取、更完整的頻道頁面，以及更安全的更新。"
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU、Quick Comments、播放清單與圖片記憶體限制、首頁與分頁快取、更完整的頻道頁面，以及更安全的更新。",
+  "Search results limit reached": "已達到搜尋結果上限"
 }

@@ -1123,5 +1123,6 @@
   "Image memory": "ذاكرة الصور",
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "تخضع تنزيلات الصور والصور المصغّرة المخزّنة وإطارات الرسوم المتحركة لحدود صارمة للذاكرة.",
   "Recent changes": "أبرز التغييرات",
-  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU وQuick Comments وذاكرة محدودة لقوائم التشغيل والصور وتخزين الصفحة الرئيسية وعلامات التبويب وصفحات قنوات أكثر تفصيلاً وتحديثات أكثر أمانًا."
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU وQuick Comments وذاكرة محدودة لقوائم التشغيل والصور وتخزين الصفحة الرئيسية وعلامات التبويب وصفحات قنوات أكثر تفصيلاً وتحديثات أكثر أمانًا.",
+  "Search results limit reached": "تم بلوغ الحد الأقصى لنتائج البحث"
 }

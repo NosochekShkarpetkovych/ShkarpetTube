@@ -1123,5 +1123,6 @@
   "Image memory": "Пам’ять зображень",
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Завантаження зображень, кешовані мініатюри й кадри анімації мають суворі обмеження пам’яті.",
   "Recent changes": "Останні зміни",
-  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, швидкі коментарі, обмеження пам’яті плейлистів і зображень, кеш головної сторінки та вкладок, розширені сторінки каналів і безпечніші оновлення."
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, швидкі коментарі, обмеження пам’яті плейлистів і зображень, кеш головної сторінки та вкладок, розширені сторінки каналів і безпечніші оновлення.",
+  "Search results limit reached": "Досягнуто ліміту результатів пошуку"
 }

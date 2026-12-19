@@ -1123,5 +1123,6 @@
   "Image memory": "Şəkil yaddaşı",
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Şəkil endirmələri, keşlənmiş miniatürlər və animasiya kadrları üçün yaddaş məhdudiyyətləri var.",
   "Recent changes": "Son dəyişikliklər",
-  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, pleylist və şəkil yaddaşı məhdudiyyətləri, Ana səhifə və tab keşlənməsi, daha zəngin kanal səhifələri və daha təhlükəsiz yeniləmələr."
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, pleylist və şəkil yaddaşı məhdudiyyətləri, Ana səhifə və tab keşlənməsi, daha zəngin kanal səhifələri və daha təhlükəsiz yeniləmələr.",
+  "Search results limit reached": "Axtarış nəticələrinin limitinə çatıldı"
 }

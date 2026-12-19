@@ -1123,5 +1123,6 @@
   "Image memory": "Кескін жады",
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Кескіндерді жүктеу, кэштелген миниатюралар және анимация кадрлары қатаң жад шектеулерімен басқарылады.",
   "Recent changes": "Соңғы өзгерістер",
-  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, плейлист пен кескін жадының шектеулері, басты бет пен қойындылар кэші, кеңейтілген арна беттері және қауіпсіз жаңартулар."
+  "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, Quick Comments, плейлист пен кескін жадының шектеулері, басты бет пен қойындылар кэші, кеңейтілген арна беттері және қауіпсіз жаңартулар.",
+  "Search results limit reached": "Іздеу нәтижелерінің шегіне жетті"
 }
