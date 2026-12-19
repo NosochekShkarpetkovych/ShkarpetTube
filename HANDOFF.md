@@ -298,3 +298,6 @@ git ls-files
 
 
 - 19.12.2026: Windows #339 (run 50467641213, commit 2ef7850ba56ed7d956c50de22eae6ad06b9cdba1) Build FAILED before Test: downloads-row helper declared the thumbnail corner radius as Pixels while the existing rem-based helper returns Rems. Corrected the helper parameter type in the next commit; the virtualized list logic itself was not implicated. New Windows Build/Test required.
+
+
+- 19.12.2026: Player previous-history compaction — `played_before` now stores only video ID strings instead of up to 50 full `VideoItem` models. The only consumer used the stored ID to reopen the Watch route, so descriptions, thumbnails and other model fields were not needed. Previous/Next queue logic and the 50-entry retention order remain unchanged. Added tests for the limit and duplicate promotion. This reduces retained data, but no numeric RAM saving is claimed without Windows measurement.

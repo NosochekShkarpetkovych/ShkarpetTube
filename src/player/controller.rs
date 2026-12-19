@@ -189,7 +189,7 @@ pub struct Player {
     pub(crate) autoplay_next: Option<VideoItem>,
     /// Videos played before the current one in this session, newest last,
     /// for "previous" when there is no queue to step back through.
-    played_before: Vec<VideoItem>,
+    played_before: Vec<String>,
     /// The video "previous" is going back to, whose `play` isn't remembered.
     going_back: Option<String>,
     queue_serial: u64,
@@ -272,6 +272,15 @@ const PLAYED_BEFORE_LIMIT: usize = 50;
 /// Don't keep a second full-model copy in played_before when stepping within it.
 fn should_remember_played(queue_is_backed: bool, current_is_in_queue: bool) -> bool {
     !(queue_is_backed && current_is_in_queue)
+}
+
+/// Keep only the IDs needed to reopen a previously played video. The caller
+/// never uses the old VideoItem itself, so retaining its full model is wasteful.
+fn remember_played_id(played_before: &mut Vec<String>, id: String) {
+    played_before.retain(|existing| existing != &id);
+    played_before.push(id);
+    let excess = played_before.len().saturating_sub(PLAYED_BEFORE_LIMIT);
+    played_before.drain(..excess);
 }
 
 pub fn enqueue(v: VideoItem, cx: &mut App) {
@@ -1078,17 +1087,14 @@ impl Player {
         if going_back || current.id == next.id || current.is_short || next.is_short {
             return;
         }
-        self.played_before.retain(|v| v.id != current.id);
-        self.played_before.push(current);
-        let excess = self.played_before.len().saturating_sub(PLAYED_BEFORE_LIMIT);
-        self.played_before.drain(..excess);
+        remember_played_id(&mut self.played_before, current.id.clone());
     }
 
     /// The video "previous" goes back to; the `play` that follows isn't remembered.
-    pub(crate) fn take_played_before(&mut self) -> Option<VideoItem> {
-        let v = self.played_before.pop()?;
-        self.going_back = Some(v.id.clone());
-        Some(v)
+    pub(crate) fn take_played_before(&mut self) -> Option<String> {
+        let id = self.played_before.pop()?;
+        self.going_back = Some(id.clone());
+        Some(id)
     }
 
     pub fn replace_queue(&mut self, queue: Vec<VideoItem>, pos: Option<usize>) {
@@ -3350,7 +3356,7 @@ fn retain_unwatched(queue: &mut Vec<VideoItem>, pos: Option<usize>, watched: &Ha
 
 #[cfg(test)]
 mod played_before_queue_tests {
-    use super::should_remember_played;
+    use super::{remember_played_id, should_remember_played, PLAYED_BEFORE_LIMIT};
 
     #[test]
     fn a_video_already_in_a_backed_queue_is_not_copied_to_history() {
@@ -3362,6 +3368,24 @@ mod played_before_queue_tests {
         assert!(should_remember_played(true, false));
         assert!(should_remember_played(false, true));
         assert!(should_remember_played(false, false));
+    }
+
+    #[test]
+    fn previous_video_history_keeps_only_recent_ids() {
+        let mut history = Vec::new();
+        for index in 0..(PLAYED_BEFORE_LIMIT + 10) {
+            remember_played_id(&mut history, format!("video-{index}"));
+        }
+        assert_eq!(history.len(), PLAYED_BEFORE_LIMIT);
+        assert_eq!(history.first().map(String::as_str), Some("video-10"));
+        assert_eq!(history.last().map(String::as_str), Some("video-59"));
+    }
+
+    #[test]
+    fn remembering_an_existing_id_moves_it_to_the_newest_position() {
+        let mut history = vec!["a".into(), "b".into(), "c".into()];
+        remember_played_id(&mut history, "a".into());
+        assert_eq!(history, vec!["b", "c", "a"]);
     }
 }
 
