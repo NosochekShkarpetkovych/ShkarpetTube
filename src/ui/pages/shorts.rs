@@ -11,10 +11,15 @@ use crate::ui::pages::watch::{CommentDraft, reply_count_label, reply_parents, th
 use crate::ui::widgets::{Load, comment_body, has_text_selection, selectable_text};
 use gpui_kit::component::input::{Input, InputState};
 use rand::Rng;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 const SLIDE_DURATION: Duration = Duration::from_millis(280);
+const SHORTS_MAX_RETAINED: usize = 300;
+const SHORTS_KEEP_BEHIND: usize = 30;
+const SHORTS_COMMENTS_KEEP: usize = 200;
+const SHORTS_REPLY_THREAD_LIMIT: usize = 12;
+const SHORTS_REPLIES_PER_THREAD_KEEP: usize = 100;
 
 struct ShortSlide {
     previous: usize,
@@ -48,6 +53,9 @@ pub struct ShortsPage {
     comments_more: bool,
     /// opened reply threads, by comment id
     replies: HashMap<String, Load<(Vec<Comment>, Option<String>)>>,
+    reply_order: VecDeque<String>,
+    reply_request_serial: u64,
+    reply_requests: HashMap<String, u64>,
     /// a comment or reply being written, and the comments whose like is being sent
     comment_draft: Option<CommentDraft>,
     sending_reactions: HashSet<String>,
@@ -104,6 +112,9 @@ impl ShortsPage {
             comments_for: String::new(),
             comments_more: false,
             replies: HashMap::new(),
+            reply_order: VecDeque::new(),
+            reply_request_serial: 0,
+            reply_requests: HashMap::new(),
             comment_draft: None,
             sending_reactions: HashSet::new(),
             comments_bounds: Default::default(),
@@ -171,10 +182,15 @@ impl ShortsPage {
                 let s = store::settings_snapshot();
                 let mut seen: std::collections::HashSet<String> = this.list.iter().map(|v| v.id.clone()).collect();
                 for v in res.0 {
+                    if this.list.len() >= SHORTS_MAX_RETAINED {
+                        break;
+                    }
                     if !store::is_filtered(&VideoItem { is_short: false, ..v.clone() }, &s) && seen.insert(v.id.clone()) {
                         this.list.push(v);
                     }
                 }
+                // Keep the continuation even at the window cap. It is fetched after
+                // old consumed Shorts are pruned and room becomes available.
                 this.continuation = res.1;
                 this.reel_feed = res.2;
 
@@ -200,6 +216,18 @@ impl ShortsPage {
     fn play_current(&mut self, cx: &mut Context<Self>) {
         self.initial_play = false;
         let Some(mut v) = self.list.get(self.idx).cloned() else { return };
+        let next_id = self.list.get(self.idx + 1).map(|short| short.id.clone());
+        self.meta.retain(|id, _| id == &v.id || next_id.as_deref() == Some(id.as_str()));
+        self.votes.retain(|id, _| id == &v.id);
+        if self.comments_for != v.id {
+            self.comments = None;
+            self.comments_for.clear();
+            self.comments_more = false;
+            self.replies.clear();
+            self.reply_order.clear();
+            self.reply_requests.clear();
+            self.comment_draft = None;
+        }
         v.is_short = true;
         let pl = self.player.clone();
         pl.update(cx, |p, cx| {
@@ -225,8 +253,10 @@ impl ShortsPage {
                 let id2 = id.clone();
                 if let Ok(vt) = blocking(move || services::ryd_votes(&id2)).await {
                     let _ = this.update(cx, |t, cx| {
-                        t.votes.insert(id, vt);
-                        cx.notify();
+                        if t.list.get(t.idx).is_some_and(|short| short.id == id) {
+                            t.votes.insert(id, vt);
+                            cx.notify();
+                        }
                     });
                 }
             })
@@ -238,7 +268,11 @@ impl ShortsPage {
 
     fn load_more_if_needed(&mut self, cx: &mut Context<Self>) {
         if self.idx + 3 >= self.list.len() {
-            if let Some(tok) = self.continuation.take() {
+            if self.slide.is_none() {
+                self.prune_consumed_shorts();
+            }
+            if self.idx + 3 >= self.list.len() && self.list.len() < SHORTS_MAX_RETAINED {
+                if let Some(tok) = self.continuation.take() {
                 let reel = self.reel_feed;
                 cx.spawn(async move |this, cx| {
                     let res = blocking(move || {
@@ -264,18 +298,23 @@ impl ShortsPage {
                     .await;
                     if let Ok((items, cont)) = res {
                         let _ = this.update(cx, |t, cx| {
-                            t.continuation = cont;
                             let settings = store::settings_snapshot();
+                            let mut seen: HashSet<String> = t.list.iter().map(|short| short.id.clone()).collect();
                             for v in items {
-                                if !t.list.iter().any(|x| x.id == v.id) && !store::is_filtered(&VideoItem { is_short: false, ..v.clone() }, &settings) {
+                                if t.list.len() >= SHORTS_MAX_RETAINED {
+                                    break;
+                                }
+                                if seen.insert(v.id.clone()) && !store::is_filtered(&VideoItem { is_short: false, ..v.clone() }, &settings) {
                                     t.list.push(v);
                                 }
                             }
+                            t.continuation = cont;
                             cx.notify();
                         });
                     }
                 })
                 .detach();
+                }
             }
         }
     }
@@ -289,6 +328,11 @@ impl ShortsPage {
             let id2 = id.clone();
             let res = blocking(move || innertube::watch_next(&id2, None)).await;
             let _ = this.update(cx, |t, cx| {
+                // Keep full WatchInfo only for the current and next Short.
+                if !t.wants_meta(&id) {
+                    t.meta.remove(&id);
+                    return;
+                }
                 match res {
                     Ok(w) => {
                         if let Some(v) = t.list.iter_mut().find(|v| v.id == id) {
@@ -335,6 +379,8 @@ impl ShortsPage {
         }
         self.comments_for = id.clone();
         self.replies.clear();
+        self.reply_order.clear();
+        self.reply_requests.clear();
         self.comment_draft = None;
         let token = self.meta.get(&id).and_then(|w| w.comments_token.clone());
         let Some(token) = token else {
@@ -376,6 +422,9 @@ impl ShortsPage {
         self.comments_more = append;
         if !append {
             self.comments = Some(Load::Loading);
+            self.replies.clear();
+            self.reply_order.clear();
+            self.reply_requests.clear();
         }
         let id = self.comments_for.clone();
         cx.spawn(async move |this, cx| {
@@ -390,6 +439,10 @@ impl ShortsPage {
                         if p.sort_top_token.is_none() && p.sort_new_token.is_none() {
                             (p.sort_top_token, p.sort_new_token) = t.meta.get(&id).map(|w| w.comments_sort.clone()).unwrap_or_default();
                         }
+                        p.comments.truncate(SHORTS_COMMENTS_KEEP);
+                        if p.comments.len() >= SHORTS_COMMENTS_KEEP {
+                            p.continuation = None;
+                        }
                         t.comments = Some(Load::Ready(p))
                     }
                     (Err(e), false) => t.comments = Some(Load::Error(e.to_string())),
@@ -397,8 +450,9 @@ impl ShortsPage {
                         if let Some(Load::Ready(c)) = t.comments.as_mut() {
                             match res {
                                 Ok(p) => {
-                                    c.comments.extend(p.comments);
-                                    c.continuation = p.continuation;
+                                    let remaining = SHORTS_COMMENTS_KEEP.saturating_sub(c.comments.len());
+                                    c.comments.extend(p.comments.into_iter().take(remaining));
+                                    c.continuation = if c.comments.len() < SHORTS_COMMENTS_KEEP { p.continuation } else { None };
                                 }
                                 Err(_) => c.continuation = None,
                             }
@@ -412,25 +466,47 @@ impl ShortsPage {
         cx.notify();
     }
 
+    fn touch_reply_thread(&mut self, comment_id: &str) {
+        self.reply_order.retain(|id| id != comment_id);
+        self.reply_order.push_back(comment_id.to_owned());
+        while self.reply_order.len() > SHORTS_REPLY_THREAD_LIMIT {
+            if let Some(evicted) = self.reply_order.pop_front() {
+                self.replies.remove(&evicted);
+                self.reply_requests.remove(&evicted);
+            }
+        }
+    }
+
     fn load_replies(&mut self, comment_id: String, token: String, cx: &mut Context<Self>) {
         let append = matches!(self.replies.get(&comment_id), Some(Load::Ready(_)));
+        self.touch_reply_thread(&comment_id);
         if !append {
             self.replies.insert(comment_id.clone(), Load::Loading);
         }
+        self.reply_request_serial = self.reply_request_serial.wrapping_add(1).max(1);
+        let request_id = self.reply_request_serial;
+        self.reply_requests.insert(comment_id.clone(), request_id);
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::account_comments(&token)).await;
             let _ = this.update(cx, |t, cx| {
-                // closed while loading: leave it closed
-                if !t.replies.contains_key(&comment_id) {
+                // A newer request, collapsed/evicted thread, or another Short invalidates this response.
+                if t.reply_requests.get(&comment_id) != Some(&request_id)
+                    || !t.replies.contains_key(&comment_id)
+                {
                     return;
                 }
+                t.reply_requests.remove(&comment_id);
                 match res {
                     Ok(p) => {
                         if let Some(Load::Ready((list, cont))) = t.replies.get_mut(&comment_id) {
-                            list.extend(p.comments);
-                            *cont = p.continuation;
+                            let remaining = SHORTS_REPLIES_PER_THREAD_KEEP.saturating_sub(list.len());
+                            list.extend(p.comments.into_iter().take(remaining));
+                            *cont = if list.len() < SHORTS_REPLIES_PER_THREAD_KEEP { p.continuation } else { None };
                         } else {
-                            t.replies.insert(comment_id, Load::Ready((p.comments, p.continuation)));
+                            let mut comments: Vec<Comment> = p.comments.into_iter().take(SHORTS_REPLIES_PER_THREAD_KEEP).collect();
+                            let continuation = if comments.len() < SHORTS_REPLIES_PER_THREAD_KEEP { p.continuation } else { None };
+                            comments.shrink_to_fit();
+                            t.replies.insert(comment_id, Load::Ready((comments, continuation)));
                         }
                     }
                     Err(e) => {
@@ -564,6 +640,8 @@ impl ShortsPage {
                                     let token = page.and_then(|p| p.comments.iter().find(|c| &c.id == id)).and_then(|c| c.replies_token.clone());
                                     if let Some(token) = token {
                                         this.replies.remove(id);
+                                        this.reply_order.retain(|reply_id| reply_id != id);
+                                        this.reply_requests.remove(id);
                                         this.load_replies(id.clone(), token, cx);
                                     }
                                 }
@@ -736,6 +814,8 @@ impl ShortsPage {
                 .child(reply_count_label(&c.reply_count))
                 .on_click(cx.listener(move |t, _, _, cx| {
                     if t.replies.remove(&cid2).is_some() {
+                        t.reply_order.retain(|reply_id| reply_id != &cid2);
+                        t.reply_requests.remove(&cid2);
                         cx.notify();
                     } else {
                         t.load_replies(cid2.clone(), tok.clone(), cx);
@@ -1022,9 +1102,43 @@ impl ShortsPage {
         }
     }
 
+    fn prune_consumed_shorts(&mut self) {
+        let remove_count = self.idx.saturating_sub(SHORTS_KEEP_BEHIND);
+        if remove_count == 0 {
+            return;
+        }
+        let removed: HashSet<String> = self.list.drain(..remove_count).map(|short| short.id).collect();
+        self.idx -= remove_count;
+        for id in &removed {
+            self.meta.remove(id);
+            self.votes.remove(id);
+        }
+        if self.next_meta.as_ref().is_some_and(|id| removed.contains(id)) {
+            self.next_meta = None;
+        }
+        if removed.contains(&self.comments_for) {
+            self.comments = None;
+            self.comments_for.clear();
+            self.comments_more = false;
+            self.replies.clear();
+            self.reply_order.clear();
+            self.reply_requests.clear();
+            self.comment_draft = None;
+        }
+    }
+
+    fn wants_meta(&self, id: &str) -> bool {
+        self.list.get(self.idx).is_some_and(|short| short.id == id)
+            || self.list.get(self.idx + 1).is_some_and(|short| short.id == id)
+    }
+
     fn clear_slide(&mut self, window: Option<&mut Window>, cx: &mut App) {
+        let prune_after_animation = window.is_some();
         if let Some(frame) = self.slide.take().and_then(|slide| slide.frame) {
             cx.drop_image(frame, window);
+        }
+        if prune_after_animation {
+            self.prune_consumed_shorts();
         }
     }
 
@@ -1045,6 +1159,9 @@ impl ShortsPage {
         }
         self.idx = next;
         self.play_current(cx);
+        if self.slide.is_none() {
+            self.prune_consumed_shorts();
+        }
     }
 }
 
