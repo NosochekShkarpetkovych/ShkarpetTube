@@ -270,3 +270,7 @@ git ls-files
 - Removed the now-unneeded `Clone` implementation from `Tab` so future code cannot accidentally duplicate all retained navigation handles.
 - This prevents the inactive-tab copy from keeping pages alive after the active tab prunes them from Back/Forward history. The configured 40-entry combined history limit and navigation behavior are unchanged. This is a lifecycle/ownership correction; RAM savings are not yet measured.
 - Windows #335 (run `50459850523`, HEAD `8020dc529fb6085b98d4741fadbc4985cac976ff`) Build and Test SUCCESS. Packaging and libmpv validation were skipped. The new lifecycle change requires its own Windows Build/Test. Linux CI remains explicitly excluded.
+
+
+- 19.12.2026: Windows #336 (run `50465981143`, commit `acaa89ba3ae9ef26b00e25f4c11a15cf23a2aee8`) Build and Test SUCCESS. Package, libmpv and artifact upload steps were skipped; do not claim packaging validation from this run.
+- 19.12.2026: Bounded navigation page residency: tab Back/Forward histories now keep all route entries (up to the existing 40-entry history limit) but retain full `AnyView` page handles only for the three nearest entries in each direction. Older entries keep their `Route` and rebuild the page when revisited, using the existing page/feed/data caches. Added regression tests for recent-page retention, zero cache budget and route preservation. This is a count-based lifecycle bound, not a measured RAM saving. Validate with Windows Build/Test; Linux CI remains excluded.

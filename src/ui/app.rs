@@ -1000,8 +1000,8 @@ struct Tab {
     /// built the first time the tab is shown, so a video opened in the
     /// background doesn't start playing on its own
     page: Option<AnyView>,
-    history: Vec<(Route, AnyView)>,
-    forward: Vec<(Route, AnyView)>,
+    history: Vec<(Route, Option<AnyView>)>,
+    forward: Vec<(Route, Option<AnyView>)>,
     /// the queue and position of the video this tab was playing when it was
     /// left, so coming back resumes it with its queue (one player is shared)
     playback: Option<(String, Vec<crate::api::types::VideoItem>, Option<usize>, Option<crate::player::controller::PlaylistQueueBacking>, f64)>,
@@ -1027,7 +1027,66 @@ impl Tab {
 /// At most this many tabs; more would only hold pages nobody looks at.
 const MAX_TABS: usize = 12;
 const MAX_BACKGROUND_PLAYERS: usize = 2;
+/// Keep only the nearest pages alive in each navigation direction. Older routes
+/// remain available, but their view entities are recreated when revisited.
+const MAX_CACHED_HISTORY_PAGES: usize = 3;
 const MAX_PAGE_HISTORY: usize = 40;
+
+/// Drop cached page handles from older history entries without removing routes.
+fn trim_cached_pages<T>(entries: &mut [(Route, Option<T>)], keep_recent: usize) {
+    let evict_before = entries.len().saturating_sub(keep_recent);
+    for entry in &mut entries[..evict_before] {
+        entry.1 = None;
+    }
+}
+
+#[cfg(test)]
+mod page_history_cache_tests {
+    use super::{trim_cached_pages, Route};
+
+    #[test]
+    fn keeps_only_the_nearest_cached_pages() {
+        let mut entries = vec![
+            (Route::Home, Some(10)),
+            (Route::History, Some(20)),
+            (Route::Library, Some(30)),
+            (Route::Settings, Some(40)),
+            (Route::Downloads, Some(50)),
+        ];
+
+        trim_cached_pages(&mut entries, 3);
+
+        assert_eq!(entries.len(), 5, "route history must remain intact");
+        assert!(entries[0].1.is_none());
+        assert!(entries[1].1.is_none());
+        assert_eq!(entries[2].1, Some(30));
+        assert_eq!(entries[3].1, Some(40));
+        assert_eq!(entries[4].1, Some(50));
+    }
+
+    #[test]
+    fn zero_cache_budget_releases_every_page() {
+        let mut entries = vec![
+            (Route::Home, Some(1)),
+            (Route::Watch { id: "video".into(), playlist: None, start: None }, Some(2)),
+        ];
+
+        trim_cached_pages(&mut entries, 0);
+
+        assert!(entries.iter().all(|(_, page)| page.is_none()));
+        assert_eq!(entries.len(), 2);
+    }
+
+    #[test]
+    fn an_unfilled_cache_budget_does_not_evict_pages() {
+        let mut entries = vec![(Route::Home, Some(1)), (Route::History, Some(2))];
+
+        trim_cached_pages(&mut entries, 3);
+
+        assert_eq!(entries[0].1, Some(1));
+        assert_eq!(entries[1].1, Some(2));
+    }
+}
 
 #[cfg(all(test, windows))]
 mod tab_playback_smoke {
@@ -1541,8 +1600,8 @@ pub struct AppView {
     /// space is down: released quickly it toggles pause, held it plays at 2x
     space_down: bool,
     page: AnyView,
-    pub history: Vec<(Route, AnyView)>,
-    forward: Vec<(Route, AnyView)>,
+    pub history: Vec<(Route, Option<AnyView>)>,
+    forward: Vec<(Route, Option<AnyView>)>,
     search: Entity<InputState>,
     suggestions: Vec<String>,
     history_suggestions: Vec<String>,
@@ -2526,10 +2585,11 @@ impl AppView {
             self.remember_tab_video(&id, cx);
         }
         // Don't keep stale watch pages in history for the same video
-        self.history.push((old_route, old_page));
+        self.history.push((old_route, Some(old_page)));
         if self.history.len() > MAX_PAGE_HISTORY {
             self.history.remove(0);
         }
+        trim_cached_pages(&mut self.history, MAX_CACHED_HISTORY_PAGES);
         self.forward.clear();
         window.set_window_title(&format!("{} - ShkarpetTube", self.route.title()));
         window.focus(&self.focus, cx);
@@ -2965,10 +3025,11 @@ impl AppView {
     /// `keep_playing` is set only by the explicit Miniplayer action, which must
     /// still minimize even when automatic minimization is turned off.
     fn back_inner(&mut self, keep_playing: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((r, p)) = self.history.pop() {
+        if let Some((r, cached_page)) = self.history.pop() {
             crate::ui::slot::clear_slot(cx);
+            let restored_page = cached_page.unwrap_or_else(|| build_page(&r, window, cx));
             let cur_r = std::mem::replace(&mut self.route, r);
-            let cur_p = std::mem::replace(&mut self.page, p);
+            let cur_p = std::mem::replace(&mut self.page, restored_page);
             pause_short_on_leave(&cur_r, &self.route, cx);
             self.note_video_page();
             if !keep_playing {
@@ -2979,7 +3040,8 @@ impl AppView {
                 let id = id.clone();
                 self.remember_tab_video(&id, cx);
             }
-            self.forward.push((cur_r, cur_p));
+            self.forward.push((cur_r, Some(cur_p)));
+            trim_cached_pages(&mut self.forward, MAX_CACHED_HISTORY_PAGES);
             if cx.global::<UiState>().fullscreen && !matches!(self.route, Route::Watch { .. } | Route::Shorts(_)) {
                 toggle_fullscreen(window, cx);
             }
@@ -2996,10 +3058,11 @@ impl AppView {
     }
 
     pub fn forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((r, p)) = self.forward.pop() {
+        if let Some((r, cached_page)) = self.forward.pop() {
             crate::ui::slot::clear_slot(cx);
+            let restored_page = cached_page.unwrap_or_else(|| build_page(&r, window, cx));
             let cur_r = std::mem::replace(&mut self.route, r);
-            let cur_p = std::mem::replace(&mut self.page, p);
+            let cur_p = std::mem::replace(&mut self.page, restored_page);
             pause_short_on_leave(&cur_r, &self.route, cx);
             self.note_video_page();
             let new_route = self.route.clone();
@@ -3008,7 +3071,8 @@ impl AppView {
                 let id = id.clone();
                 self.remember_tab_video(&id, cx);
             }
-            self.history.push((cur_r, cur_p));
+            self.history.push((cur_r, Some(cur_p)));
+            trim_cached_pages(&mut self.history, MAX_CACHED_HISTORY_PAGES);
             if cx.global::<UiState>().fullscreen && !matches!(self.route, Route::Watch { .. } | Route::Shorts(_)) {
                 toggle_fullscreen(window, cx);
             }
@@ -5469,8 +5533,8 @@ pub fn refresh_all_pages(cx: &mut App) {
     let ids: Vec<EntityId> = {
         let a = app.read(cx);
         [a.page.entity_id(), a.mini_view.entity_id()].into_iter()
-            .chain(a.history.iter().map(|(_, v)| v.entity_id()))
-            .chain(a.forward.iter().map(|(_, v)| v.entity_id()))
+            .chain(a.history.iter().filter_map(|(_, page)| page.as_ref().map(|v| v.entity_id())))
+            .chain(a.forward.iter().filter_map(|(_, page)| page.as_ref().map(|v| v.entity_id())))
             .collect()
     };
     for id in ids {
