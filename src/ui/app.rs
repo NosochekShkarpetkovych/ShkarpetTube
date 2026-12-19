@@ -330,21 +330,68 @@ pub(crate) fn showing_watch_page(video_id: &str, cx: &App) -> bool {
 }
 
 /// Video and channel titles seen this session, by id, for tab labels.
-static KNOWN_TITLES: std::sync::LazyLock<parking_lot::Mutex<std::collections::HashMap<String, String>>> =
-    std::sync::LazyLock::new(Default::default);
+// Bounded session-only tab labels. FIFO eviction keeps long browsing sessions
+// from retaining every video/channel title ever encountered.
+const KNOWN_TITLE_LIMIT: usize = 512;
 
-pub(crate) fn remember_title(id: &str, title: &str) {
-    if id.is_empty() || title.trim().is_empty() {
-        return;
+#[derive(Default)]
+struct KnownTitles {
+    entries: std::collections::VecDeque<(String, String)>,
+}
+
+impl KnownTitles {
+    fn remember(&mut self, id: &str, title: &str) {
+        if id.is_empty() || title.trim().is_empty() {
+            return;
+        }
+        if let Some((_, old)) = self.entries.iter_mut().find(|(key, _)| key == id) {
+            if old != title {
+                *old = title.to_owned();
+            }
+            return;
+        }
+        if self.entries.len() >= KNOWN_TITLE_LIMIT {
+            self.entries.pop_front();
+        }
+        self.entries.push_back((id.to_owned(), title.to_owned()));
     }
-    let mut titles = KNOWN_TITLES.lock();
-    if titles.get(id).map(String::as_str) != Some(title) {
-        titles.insert(id.to_owned(), title.to_owned());
+
+    fn get(&self, id: &str) -> Option<String> {
+        self.entries.iter().find(|(key, _)| key == id).map(|(_, title)| title.clone())
     }
 }
 
+static KNOWN_TITLES: std::sync::LazyLock<parking_lot::Mutex<KnownTitles>> =
+    std::sync::LazyLock::new(Default::default);
+
+pub(crate) fn remember_title(id: &str, title: &str) {
+    KNOWN_TITLES.lock().remember(id, title);
+}
+
 fn known_title(id: &str) -> Option<String> {
-    KNOWN_TITLES.lock().get(id).cloned()
+    KNOWN_TITLES.lock().get(id)
+}
+
+#[cfg(test)]
+mod known_title_tests {
+    use super::{KnownTitles, KNOWN_TITLE_LIMIT};
+
+    #[test]
+    fn bounds_session_titles_and_updates_existing_entries() {
+        let mut titles = KnownTitles::default();
+        for i in 0..KNOWN_TITLE_LIMIT {
+            titles.remember(&i.to_string(), "title");
+        }
+        titles.remember("0", "updated");
+        assert_eq!(titles.get("0").as_deref(), Some("updated"));
+        titles.remember("new", "new title");
+        assert_eq!(titles.entries.len(), KNOWN_TITLE_LIMIT);
+        assert_eq!(titles.get("0"), None);
+        assert_eq!(titles.get("new").as_deref(), Some("new title"));
+        titles.remember("", "ignored");
+        titles.remember("blank", "  ");
+        assert_eq!(titles.get("blank"), None);
+    }
 }
 
 /// Starts moving the mini player from a press on its video, once the pointer has
