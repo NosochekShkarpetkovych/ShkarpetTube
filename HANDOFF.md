@@ -1,5 +1,18 @@
 # ShkarpetTube — handoff
 
+## ОНОВЛЕННЯ ДІАГНОСТИКИ ТА WINDOWS MEDIA LIFETIME HARDENING (20.12.2026)
+
+- Користувач запустив mdsched.exe; Windows Memory Diagnostic повідомила, що помилок пам'яті не знайдено. Це зменшує підозру на фізичну несправність RAM, але не виключає intermittent hardware/driver faults або commit exhaustion.
+- Windows repair: DISM /Online /Cleanup-Image /RestoreHealth завершився успішно; перший sfc /scannow знайшов і виправив пошкоджені системні файли; повторний sfc /scannow не знайшов порушень цілісності. Не робити висновок, що це було root cause аварії ShkarpetTube.
+- Важливий WinDbg уточнювальний результат із crash dump PID 4140: після .ecxr RIP=streamtube+0x12f5c70, RAX=0x00007ffb126c1508; інструкція jmp qword ptr [rax+10h] намагається прочитати 0x00007ffb126c1518. !address показує, що ця адреса раніше належала Windows.Media.MediaControl.dll (base 0x7ffb12660000, end 0x7ffb126ea000) і модуль був unloaded.
+- Технічна інтерпретація: у COM IUnknown vtable offset +0x10 — третій слот Release. Отже, інструкція дуже схожа на виклик Release для WinRT/COM interface pointer, чий vtable знаходиться в уже вивантаженому Windows.Media.MediaControl.dll. Це сильна ознака проблеми lifetime/stale COM interface pointer, але без full dump і точних private symbols не встановлено, який саме об'єкт/власник зробив pointer недійсним. Не називати це доведеним double-free або конкретним багом SystemMediaTransportControls.
+- У доступному app source єдиний прямий користувацький код, який створює SystemMediaTransportControls, — src/media_controls.rs. Перед зміною він копіював SystemMediaTransportControls у кілька observer closures; кнопковий event handler і async receiver жили незалежно, а cleanup лише знімав event на app quit.
+- У цьому commit src/media_controls.rs переводить WinRT transport у єдиного Rc<RefCell<MediaControls>> owner на GPUI thread; player observers лише тимчасово позичають transport; app quit встановлює stopping flag, від'єднує поточний player observer, потім знімає ButtonPressed і вимикає transport. Event callback та receiver ігнорують нові події після початку shutdown. Це lifetime/race hardening, не доказ остаточного усунення AV і не підстава закривати incident.
+- Memory issue лишається окремо відкритим: custom image cache і playlist residency мають hard bounds, але вони не охоплюють усі GPUI/GPU/driver allocations, тимчасові decode buffers, інші player resources або allocator retention. Поточний patch не зменшує cache budgets і не заявляє RAM saving.
+- Після цього commit обов'язково перевірити Windows Build + Test на точному новому HEAD. Windows #403 (run 50512062123) — SUCCESS на code parent de68a68390a92967efb727c74d9e9a8a4508f589 (360 passed, 0 failed, 41 ignored); він не валідує поточний lifetime patch. Linux не відкривати/не аналізувати.
+- Наступний крок після зеленого Windows CI: отримати portable package для користувацького smoke test; за можливості увімкнути full LocalDumps лише з поясненням admin права та приватності дампа. Повторювати 1500-item scrub test тільки на новій збірці, після того як користувач підтвердить готовність; виміряти Working Set, Private Bytes, system commit та STREAMTUBE_IMAGE_STATS. Raw full dump не завантажувати в публічний GitHub.
+
+
 
 ## 🔴 КРИТИЧНИЙ USER-REPORTED BUG — аварія та різке зростання Private Bytes під час швидкого скролу великого плейлиста (19.12.2026)
 
@@ -83,15 +96,15 @@ WER report, який користувач передав раніше:
 - Не додавати ці показники один до одного: це різні/перекривні види обліку.
 - Різниця Working Set 523.8 MB vs Private Bytes 4,560.1 MB не дає змоги визначити, де саме розміщені всі nonresident сторінки; для цього потрібен системний commit/pagefile context і профілювання.
 
-## АКТУАЛЬНИЙ ПРОГРЕС — виправлення Windows #402
+## АКТУАЛЬНИЙ ПРОГРЕС — Windows Media lifetime hardening
 
-- Робоча гілка: `provenance-session-diagnostics`; PR #3 залишається Draft до `main`. `main` не змінювали і не зливали.
-- Windows workflow #402 (run `50509132405`, SHA до цього виправлення `7f6347721965ab28b670191d06187e788f87a764`): **Build SUCCESS, Test FAILURE**. Результат: 359 passed, 1 failed, 41 ignored.
-- Єдиний failure: `player::proxy::range_prefetch_tests::requests_the_next_range_before_the_first_body_finishes`. У helper читання HTTP headers отримало Windows socket error 10035 (`WouldBlock`) на `read_line` після того, як listener було переведено в non-blocking mode. Це тестова проблема налаштування accepted socket, а не compile failure чи помилка нової updater/session реалізації.
-- Виправлення в цьому commit: тестовий helper явно викликає `socket.set_nonblocking(false)` перед синхронним читанням. Виробнича логіка проксі/плеєра не змінюється.
-- Windows Build/Test для цього виправлення ще очікує нового workflow run; не позначати цей тест зеленим до фактичного завершення CI. Package/installer у PR workflow пропускається й не перевірений.
-- Підтверджений main HEAD до цього виправлення: `4c52cc3bf11c6046c551a1c6caa8c3d2d7ac4acb`. Main залишається незмінною.
-- Windows-only критерій. Linux CI повністю ігнорувати — не запускати, не аналізувати й не виправляти.
+- Робоча гілка: provenance-session-diagnostics; PR #3 залишається Draft до main. main не змінювали; PR не зливали.
+- Поточний parent перед цим patch: 607fe68e3cf1901e3cd5e3a9840cf782152f0bdb; code parent de68a68390a92967efb727c74d9e9a8a4508f589.
+- Windows #403 (run 50512062123) завершився Build SUCCESS + Test SUCCESS на code SHA de68a68390a92967efb727c74d9e9a8a4508f589: 360 passed, 0 failed, 41 ignored. Цей run передує поточному Media Controls patch і не є його перевіркою.
+- Цей commit змінює src/media_controls.rs і цей HANDOFF. Після push чекати/перевірити саме новий Windows PR workflow; не зараховувати #403 як validation нового SHA.
+- Crash evidence refined: jmp [rax+0x10] відповідає COM IUnknown::Release slot; stale vtable лежить у діапазоні unloaded Windows.Media.MediaControl.dll. Найімовірніша зона для першої цільової перевірки — WinRT/COM object lifetime у src/media_controls.rs; це ще не доведений root cause.
+- Memory/Private Bytes incident не виправлено цим patch. Image cache 256 entries / 48 MiB та playlist resident window ~50 — це лише обмеження окремих підсистем; потрібне runtime підтвердження й пошук поза image cache, якщо метрики лишаться низькими.
+- Windows-only. Linux CI назавжди ігнорувати. Не змінювати main, не merge PR #3 без прямого дозволу. HANDOFF має оновлюватися в кожному code/doc commit.
 
 ---
 
