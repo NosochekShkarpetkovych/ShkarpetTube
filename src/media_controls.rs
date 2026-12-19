@@ -76,6 +76,11 @@ fn observe_player(
     controls: &Rc<RefCell<MediaControls>>,
     cx: &mut App,
 ) -> Subscription {
+    {
+        let mut state = controls.borrow_mut();
+        let MediaControls { transport, published } = &mut *state;
+        let _ = published.update(transport, active.read(cx));
+    }
     let controls = Rc::clone(controls);
     cx.observe(active, move |entity, cx| {
         let mut controls = controls.borrow_mut();
@@ -123,7 +128,7 @@ pub(crate) fn init(window: &Window, cx: &mut App) {
     let observed_controls = Rc::clone(&controls);
     let observed_binding = Rc::clone(&binding);
     let observed_stopping = Arc::clone(&stopping);
-    cx.observe_global::<PlayerHandle>(move |cx| {
+    let global_binding = cx.observe_global::<PlayerHandle>(move |cx| {
         if observed_stopping.load(Ordering::Acquire) {
             return;
         }
@@ -133,7 +138,7 @@ pub(crate) fn init(window: &Window, cx: &mut App) {
         if binding.as_ref().map(|(id, _)| *id) != Some(active_id) {
             *binding = Some((active_id, observe_player(&active, &observed_controls, cx)));
         }
-    }).detach();
+    });
 
     let task_stopping = Arc::clone(&stopping);
     cx.spawn(async move |cx| {
@@ -176,6 +181,7 @@ pub(crate) fn init(window: &Window, cx: &mut App) {
     // observer still issuing methods on the transport interface.
     cx.on_app_quit(move |_| {
         stopping.store(true, Ordering::Release);
+        drop(global_binding);
         binding.borrow_mut().take();
         let controls = controls.borrow();
         let _ = controls.transport.RemoveButtonPressed(token);
