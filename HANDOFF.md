@@ -295,3 +295,6 @@ git ls-files
 
 - 19.12.2026: Windows #337 (run 50467329673, commit 0cad0989abaecbb754f1d42a46b9cbbbfe855965) Build FAILED before Test: pending_watch_sync still pushed AnyView directly after the history type changed to Option<AnyView>. Corrected immediately in bb0545bb0292c5433759696203ebc9232543586c by wrapping it in Some and applying the history-page trim. Windows #338 checks that correction; do not count #337 as current-HEAD validation.
 - 19.12.2026: Background-tab lifecycle bound — when a tab is parked, keep its current page handle for fast tab restoration but release every cached page handle in its Back/Forward histories. Route entries remain intact and older pages rebuild on navigation. This prevents up to six historical page entities per each of 11 inactive tabs from accumulating alongside the active tab's own bounded history. Windows Build/Test required for this change; Linux remains excluded.
+
+
+- 19.12.2026: Windows #339 (run 50467641213, commit 2ef7850ba56ed7d956c50de22eae6ad06b9cdba1) Build FAILED before Test: downloads-row helper declared the thumbnail corner radius as Pixels while the existing rem-based helper returns Rems. Corrected the helper parameter type in the next commit; the virtualized list logic itself was not implicated. New Windows Build/Test required.

@@ -64,7 +64,7 @@ impl DownloadsPage {
     }
 }
 
-fn render_download_row(row: &DownloadRow, radius: Pixels, cx: &mut App) -> AnyElement {
+fn render_download_row(row: &DownloadRow, radius: Rems, cx: &mut App) -> AnyElement {
     let p = pal(cx);
     let (status, color): (String, Hsla) = match &row.status {
         DownloadRowStatus::Queued => (t("Queued").into(), p.text2),
