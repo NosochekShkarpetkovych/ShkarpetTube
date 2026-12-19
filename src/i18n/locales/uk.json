@@ -1131,5 +1131,6 @@
   "Saved browser profile removed": "Збережений профіль браузера видалено",
   "Saved browser profile detected. Connect to reuse it, or forget it to remove the saved sign-in.": "Знайдено збережений профіль браузера. Підключіться, щоб використати його, або забудьте його, щоб видалити збережений вхід.",
   "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.": "Браузер використовує окремий профіль ShkarpetTube і зберігає в ньому вхід для наступного разу. Він не пов’язаний із вашим основним профілем браузера.",
-  "Choose the Google account and YouTube channel to use in ShkarpetTube.": "Виберіть Google-акаунт і канал YouTube, які використовуватимуться у ShkarpetTube."
+  "Choose the Google account and YouTube channel to use in ShkarpetTube.": "Виберіть Google-акаунт і канал YouTube, які використовуватимуться у ShkarpetTube.",
+  "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Збережений вхід у браузері для {0}. Підключіться, щоб використати його, або змініть акаунт."
 }
