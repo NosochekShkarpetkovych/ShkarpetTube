@@ -862,8 +862,9 @@ impl SettingsPage {
                     };
                     (
                         desc,
-                        pill("web-incognito-off", Some("incognito"), "Turn off Incognito", cx)
-                            .on_click(|_, _, cx| crate::ui::app::set_incognito(false, cx)),
+                        div().flex()
+                            .child(pill("web-incognito-off", Some("incognito"), "Turn off Incognito", cx)
+                                .on_click(|_, _, cx| crate::ui::app::set_incognito(false, cx))),
                     )
                 } else {
                     match crate::api::web::account_name().filter(|_| crate::api::web::connected()) {
@@ -890,11 +891,13 @@ impl SettingsPage {
                         ),
                         None if crate::api::auth::signed_in() => (
                             "Your YouTube sign-in already does this: videos you watch here show in your YouTube history and resume on your phone. A browser session is a fallback for when that stops working".to_string(),
-                            pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)),
+                            div().flex()
+                                .child(pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx))),
                         ),
                         None => (
                             "Sign in through your browser so videos you watch here show in your YouTube history and resume on your phone. It also plays age-restricted videos and ones YouTube shows a bot check for".to_string(),
-                            pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)),
+                            div().flex()
+                                .child(pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx))),
                         ),
                     }
                 };
