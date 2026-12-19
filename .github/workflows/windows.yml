@@ -63,12 +63,12 @@ jobs:
 
       # libmpv is loaded at runtime, so building and testing don't need it
       - name: Build
-        run: cargo build --release --locked
+        run: cargo build --release
 
       # Tests do not need release LTO; compiling the large GPUI app test harness
       # with release LTO overflows rustc's Windows thread stack.
       - name: Test
-        run: cargo test --locked
+        run: cargo test
 
       - name: Get libmpv
         if: inputs.package
@@ -142,4 +142,14 @@ jobs:
           path: |
             dist/*-setup.exe
             dist/*.zip
+          if-no-files-found: error
+
+      # Temporary bootstrap: the runner resolves Sigstore's transitive graph once,
+      # then the resulting lockfile is committed and --locked is restored.
+      - name: Upload resolved Cargo.lock for bootstrap
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cargo-lock-bootstrap
+          path: Cargo.lock
           if-no-files-found: error

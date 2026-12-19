@@ -2,6 +2,22 @@
 
 Оновлено: 19.12.2026
 
+## АКТУАЛЬНА РОБОТА — після злиття PR #2
+
+- Єдина основна гілка продукту: `main`, вихідний стан на початок цієї роботи: `4c52cc3bf11c6046c551a1c6caa8c3d2d7ac4acb`.
+- PR #2 закритий через merge, merge-коміт `fdbe4f7a74b25b54e9308263a7e80611e6e34793`. Старі нижні інструкції, де написано «PR #2 OPEN / працювати тільки у ChatGPT-RustTube / не торкатися main», — історичні й більше не є live-правилами.
+- Нова робота ведеться окремо у гілці `provenance-session-diagnostics`; `main` не змінюється автоматично. Після перевірки Windows Build/Test буде підготовлено PR до `main`, а не прямий push.
+- Windows #381 на merge-коміті `fdbe4f7...`: Build SUCCESS, Test SUCCESS; Package/Artifact пропущені. Це перевіряє merge tree, але не документаційний HEAD `4c52cc3...`.
+- Поточний bootstrap commit тимчасово дозволяє Cargo оновити lockfile і завантажує `Cargo.lock` як workflow artifact. Це одноразовий технічний крок для додавання Sigstore verifier; до feature-коду командами `--locked` буде відновлена. Не залишати незаблоковану dependency resolution у фінальному workflow.
+- Напрями цієї роботи: (1) перевірка GitHub/Sigstore provenance інсталятора до його запуску; (2) керування окремим постійним Chromium-профілем sign-in: перемикання акаунта, disconnect та безпечне повне забуття локальної сесії; (3) обмежена прихована діагностика image-cache.
+- Sigstore verification повинна вимагати exact workflow identity `https://github.com/NosochekShkarpetkovych/ShkarpetTube/.github/workflows/release.yml@refs/tags/{tag}` та issuer `https://token.actions.githubusercontent.com`, перевіряти bundle signature/certificate chain, SLSA provenance predicate, asset filename та SHA-256 subject. GitHub artifact attestations використовують окремий Sigstore trust domain; не послаблювати перевірку certificate chain і не дозволяти неперевірені assets. Для GitHub instance може знадобитися `skip_sct` і `skip_tlog_unsafe` через властивості цього trust domain; signature, identity/issuer та chain verification залишаються обов'язковими.
+- Browser profile: тільки app-owned `signin-browser-profile`; ніколи не читати основний Chrome/Edge профіль, не зберігати пароль. Повне очищення має відмовляти, якщо профіль використовується або підмінений symlink; очищати лише точний app-owned каталог.
+- Image telemetry: тільки opt-in через наявний `STREAMTUBE_IMAGE_STATS` файл. Лічильники агреговані й обмежені; не записувати URL, user/channel identity чи cookies, не створювати unbounded per-image map, не підвищувати RAM ceilings.
+- Після КОЖНОГО коду/doc commit оновлювати цей HANDOFF у тому самому commit. Windows-only acceptance; Linux CI назавжди ігнорувати — не запускати, не аналізувати, не виправляти.
+
+---
+
+
 ## **ВАЖЛИВО: ФІНАЛЬНА ЗЕЛЕНА КОНТРОЛЬНА ЗБІРКА ДО ГЛОБАЛЬНОЇ RAM-ОПТИМІЗАЦІЇ**
 
 > **КОНТРОЛЬНА ВЕРСІЯ: `da141fad872b403ffb2dcb750f1abc96268fbc4a`**
