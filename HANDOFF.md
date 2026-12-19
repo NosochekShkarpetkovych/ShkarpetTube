@@ -1,5 +1,88 @@
 # ShkarpetTube — handoff
 
+
+## 🔴 КРИТИЧНИЙ USER-REPORTED BUG — аварія та різке зростання Private Bytes під час швидкого скролу великого плейлиста (19.12.2026)
+
+**Цей інцидент має найвищий пріоритет для наступного агента. Не вважати RAM-оптимізацію плейлистів завершеною лише тому, що звичайний scroll працює добре. Не змінювати ліміти навмання: спочатку зібрати докази та локалізувати власника пам'яті.**
+
+### Відтворення зі слів користувача
+
+- Користувач має лише portable build; вихідні файли, Rust toolchain і локальний checkout на його ПК відсутні. Усі source changes, builds і unit tests мають виконуватися через GitHub/Windows CI. Не просити його встановлювати Rust, клонувати repo чи збирати програму локально.
+- Звичайний інтенсивний перегляд Home, Subscriptions і відео у фоні пройшов нормально; видиме споживання RAM лишалося адекватним.
+- Потім користувач відкрив найбільший playlist приблизно на **1,500 відео**. Звичайне швидке прокручування вниз затиснутим middle mouse button працювало плавно, без помітного навантаження.
+- Далі користувач кілька хвилин дуже енергійно переміщувався вгору/вниз по всьому playlist за допомогою scrollbar thumb, повторно показуючи вже раніше переглянуті ділянки. За його описом, повні video models уже були завантажені/підтримувалися backing/cache, а під час такого переміщення повторно завантажувалися переважно thumbnails, metadata та UI resources.
+- У цей час програма залишалася плавною, без помітних зависань. У Task Manager звичайне споживання RAM зросло приблизно з типових ~300 MB до ~400–500 MB (оцінка користувача), тобто саме фізичний RAM зростав помірно.
+- **Після цього стрес-тесту ShkarpetTube аварійно завершився.** Користувач підтвердив, що виліт стався саме в цьому сценарії швидкого scrollbar scrubbing великого playlist, а не в попередньому Home/Subscriptions перегляді.
+- Це user-reported reproduction path; точна інструкція/стан scrollbar, build SHA portable binary, crash timestamp і точний dump PID ще мають бути зіставлені.
+
+### CSV process telemetry — фактичні значення, передані/проаналізовані в чаті
+
+PowerShell sampler спостерігав за процесом ShkarpetTube PID **10644**, записав близько **400 samples / 6 хв 40 с**. У попередньому аналізі CSV були отримані такі значення:
+
+| Metric | Початок | Кінець |
+|---|---:|---:|
+| Working Set (physical resident RAM) | 277.6 MB | 523.8 MB |
+| Private Bytes / PrivateMemorySize64 | 550.5 MB | **4,560.1 MB** |
+| Handles | 915 | 1,008 |
+| Threads | 98 | 120 |
+
+Private Bytes зросли приблизно на **4.0 GB** за короткий час, тоді як Working Set — приблизно на 246 MB. Не називати ці 4.56 GB «RAM у Task Manager»: це приватна committed virtual memory процесу, не тотожна resident physical RAM. Частина може бути resident, частина — nonresident/pagefile-backed; для системного commit pressure це все одно суттєво. Working Set і Private Bytes — різні метрики, вони не повинні додаватися.
+
+**Важливе застереження:** попередній аналіз показував кінцеві значення й загальний тренд; треба повторно перевірити оригінальний CSV, якщо він буде доступний, перш ніж робити висновки про точний момент/форму стрибка. CSV зберігався користувачем як `C:\Users\Komp\ShkarpetTube-stress-test.csv`. У цьому інциденті sampler був простим PowerShell process sampler, а не heap profiler; він не показує, які саме allocations зросли.
+
+### Попередній Windows crash evidence
+
+WER report, який користувач передав раніше:
+- Problem Event Name: `BEX64`
+- Faulting application/module: `streamtube.exe`
+- Exception code: `0xc0000409`
+- Exception data / first parameter: `0x7`
+- Exception offset: `0x0000000001d82d6d`
+- OS: Windows 10.0.19045
+
+Це сумісно з fail-fast termination (`FAST_FAIL_FATAL_APP_EXIT` для fast-fail code 7), але короткий WER summary **не встановлює root cause**. Не стверджувати без WinDbg dump analysis, що це buffer overflow, Rust panic, heap corruption або конкретний bug.
+
+Раніше користувач повідомляв про такі файли в `%LOCALAPPDATA%\CrashDumps` (список із PowerShell; timestamps локальні):
+- `streamtube.exe.15376.dmp` — 49,724,485 bytes, 19.12.2026 19:41:51
+- `streamtube.exe.12332.dmp` — 18,694,461 bytes, 19.12.2026 15:14:25
+- `streamtube.exe.25676.dmp` — 18,674,501 bytes, 19.12.2026 13:55:21
+- `streamtube.exe.15864.dmp` — 18,685,767 bytes, 19.12.2026 13:00:03
+- `streamtube.exe.17864.dmp` — 5,568,009 bytes, 19.12.2026 11:50:34
+- `streamtube.exe.7124.dmp` — 18,687,865 bytes, 19.12.2026 11:43:59
+- `streamtube.exe.17044.dmp` — 18,622,735 bytes, 19.12.2026 01:30:12
+
+Також у папці були дампи Discord/Telegram/Chrome. Не плутати сторонні процеси з ShkarpetTube. **Не припускати, що dump PID 15376 є саме аварією sampler PID 10644:** PID/timestamp/build мають бути звірені. Користувач уже мав проблему з доступом denied при створенні HKLM LocalDumps key без elevated PowerShell; не змушувати його змінювати реєстр без пояснення та admin elevation.
+
+### Що вже є в коді (перевірено в `main` та/або гілці на час розслідування)
+
+- `src/ui/pages/playlist.rs`: playlist virtualization має `PLAYLIST_ROW_HEIGHT=110`, `PLAYLIST_OVERSCAN=18`, `PLAYLIST_MAX_RESIDENT_ROWS=50`. `playlist_virtual_range` обмежує побудовані rows приблизно 50-ма (але не менше реально видимих на дуже високому viewport). `maintain_resident_window` очищає `resident` для попередніх індексів поза wanted visible+overscan window і гідрує нові.
+- `src/ui/image_cache.rs`: bounded LRU image cache — 8 worker threads, 64 pending queue slots, 256 cache entries, 48 MiB decoded image budget, 64 avatar retention; image responses max 8 MiB, decoded pixel cap 4M, decode allocation cap 24 MiB (animated 16 MiB); web image target max 854x480. Off-screen trimming запускається через 1.2s timer, коли cache byte/entry budget перевищено; off-screen визначається за 1s since last draw.
+- У cache є opt-in агрегована діагностика `STREAMTUBE_IMAGE_STATS=<file>`, приблизно кожні 4 секунди: cache entries/decoded MB/largest dimensions, cache hits/misses, inflight reuse, retries, queue submitted/full/evicted/retry, queue wait, network/decode duration, failures. Вона не записує URL, image keys, account/channel identity чи cookies; файл обмежується приблизно 1 MiB.
+- Ці межі обмежують конкретний app-level image cache/queue, але **не гарантують обмеження всіх allocations GPUI, GPU/driver resources, HTTP buffers, task state, strings/metadata, video/player/decoder або OS runtime**. `size_of(RenderImage)` — оцінка decoded dimensions × frames × 4, не повний облік GPU/allocator memory.
+- Немає доказу, що саме image cache є джерелом 4.56 GB Private Bytes. Це лише перша підозра через відтворюваний image-heavy сценарій.
+
+### Обов'язковий план розслідування для наступного агента
+
+1. **Не закривати incident.** Додати його до активних критичних завдань і зберігати цей розділ у HANDOFF. Не називати playlist memory leak виправленим до повторного stress test користувачем.
+2. Звірити точний portable build SHA/version із тим branch commit, який користувач тестував. Не припускати, що portable binary відповідає поточному branch HEAD.
+3. Перевірити Windows CI на поточній робочій гілці: тільки Windows Build + Test. Linux CI назавжди ігнорувати. Зараз у верхньому status section HANDOFF може бути застарілий run; завжди перевіряти live GitHub run і SHA, не повторювати старий статус як актуальний.
+4. Попросити користувача передати **CSV** і, якщо доступний, **image stats log**. CSV має містити часові ряди Working Set, Private Bytes, Handles, Threads. Для наступного sampler бажано додати `PageFileUsage`/process commit, `VirtualMemorySize64`, `PagedMemorySize64`, `PeakWorkingSet64`, timestamp і автоматичне збереження останнього sample при exit; не записувати тільки min/max.
+5. Увімкнути/перевірити Windows LocalDumps для `streamtube.exe` із full dump (DumpType=2), достатньою кількістю копій і user-writable dump folder. HKLM configuration вимагає elevated PowerShell; пояснити це, не просити користувача виконувати неперевірені registry commands. Переконатися, що dump створився після crash і його PID/timestamp збігається з тестовим запуском.
+6. Dump може містити приватні дані з пам'яті процесу (cookies, account/session data, URLs, текст). **Не просити публічно викладати повний dump і не додавати його в GitHub repo.** Спочатку попросити WinDbg текстовий звіт `!analyze -v`, `.exr -1`, `.ecxr`, `kv`, `lm`; редагувати чутливі шляхи/імена. Full dump передавати лише через приватний безпечний канал за усвідомленою згодою користувача.
+7. У коді дослідити всі allocations/lifetimes під час швидкого scrollbar scrubbing: virtualization rerenders, visible/resident rows, `Arc<RenderImage>` clones, `cx.drop_image` behavior, GPUI image cache ownership, GPU texture lifecycle, image decode buffers, cancelled/evicted queue requests, futures/tasks, response buffers, video/player background tasks, metadata hydration, layout/element retention. Перевірити, чи canceled request ще тримає URL/buffer/task і чи eviction реально звільняє ресурс.
+8. Перевірити, чи `maintain_resident_window` викликається достатньо часто при scrollbar drag і чи GPUI scroll/render lifecycle справді перестворює/від'єднує off-screen elements. Перевірити `shown`/metadata backing: компактні 1,500 metadata entries очікувані; 1,500 повних VideoItem/RenderImage/element trees — ні.
+9. Додати/використати структуровані low-overhead діагностичні логи з timestamp + scenario/event counters (scroll range, resident rows, cache entries/bytes, in-flight/queue length, decode/network completion, trim count/freed bytes, active image tasks). Не логувати URLs, tokens, cookies, user/account/channel identifiers. Додати ротацію/ліміт файлу та opt-in env var, як у наявному image stats. Для Windows crash capture розглянути контрольований minidump handler / panic hook лише після перевірки, що він не заважає fail-fast/SEH і не створює небезпечного false sense of safety.
+10. Порівняти Private Bytes, Working Set і system commit у Task Manager/Performance Monitor; якщо Private Bytes зростає, а image cache metrics залишаються в межах 48 MiB, розширити пошук за межі image cache. Не трактувати невеликий приріст Working Set як доказ відсутності memory leak.
+11. Після змін — окремий commit з HANDOFF update в тому самому commit, Windows Build + Test, потім portable artifact/package (якщо workflow підтримує) і user-run повторення того самого сценарію: playlist ~1,500 items, scrollbar thumb scrubbing up/down кілька хвилин, потім idle/leave page і перевірка, чи Private Bytes/Working Set стабілізуються/спадають, і чи немає crash. Не змінювати main/не merge PR без явного дозволу користувача.
+
+### Примітка для пояснення метрик користувачу
+
+- `Working Set` (`WorkingSet64`) — фізичні сторінки процесу, які зараз resident у RAM.
+- `Private Bytes` (`PrivateMemorySize64`) — committed private virtual memory процесу; не дорівнює фізичній RAM і не є «пам'яттю, що ховається». Може бути resident або nonresident/pagefile-backed; збільшує системний commit charge.
+- `Virtual Bytes` — reserved/committed address space; не дорівнює реально використаній RAM.
+- Не додавати ці показники один до одного: це різні/перекривні види обліку.
+- Різниця Working Set 523.8 MB vs Private Bytes 4,560.1 MB не дає змоги визначити, де саме розміщені всі nonresident сторінки; для цього потрібен системний commit/pagefile context і профілювання.
+
 ## АКТУАЛЬНИЙ ПРОГРЕС — виправлення Windows #402
 
 - Робоча гілка: `provenance-session-diagnostics`; PR #3 залишається Draft до `main`. `main` не змінювали і не зливали.
