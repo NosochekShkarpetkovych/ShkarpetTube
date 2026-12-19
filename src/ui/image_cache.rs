@@ -11,7 +11,8 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use futures::channel::oneshot;
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 /// Web images are decoded to at most this many pixels (854x480), keeping their
 /// shape: cards get 1280x720 thumbnails but draw them about 350 px wide, so
@@ -30,7 +31,11 @@ enum Slot {
     /// app assets (logo SVGs and such): gpui's own loader
     Gpui(ImageCacheItem),
     /// web images: fetched and downscaled here
-    Web { state: Rc<RefCell<Own>>, _task: Task<()> },
+    Web {
+        state: Rc<RefCell<Own>>,
+        priority: Arc<AtomicU64>,
+        _task: Task<()>,
+    },
 }
 
 impl Slot {
@@ -47,11 +52,16 @@ impl Slot {
     fn use_image(&self, window: &Window) -> Option<LoadResult> {
         match self {
             Slot::Gpui(i) => i.use_image(window),
-            Slot::Web { state, .. } => match &mut *state.borrow_mut() {
-                Own::Done(r) => Some(r.clone()),
-                Own::Loading(views) => {
-                    views.insert(window.current_view());
-                    None
+            Slot::Web { state, priority, .. } => {
+                // A redraw means this resource is being requested again now.
+                // Promote it so visible images outrank stale queued work.
+                priority.store(next_image_priority(), Ordering::Relaxed);
+                match &mut *state.borrow_mut() {
+                    Own::Done(r) => Some(r.clone()),
+                    Own::Loading(views) => {
+                        views.insert(window.current_view());
+                        None
+                    }
                 }
             },
         }
@@ -64,8 +74,19 @@ impl Slot {
         };
         let state = Rc::new(RefCell::new(Own::Loading(HashSet::default())));
         let weak = Rc::downgrade(&state);
+        let priority = Arc::new(AtomicU64::new(next_image_priority()));
+        let request_priority = priority.clone();
         let task = cx.spawn(async move |cx| {
-            let result = fetch_in_background(url).await.map_err(|e| ImageCacheError::Other(Arc::new(e)));
+            // Queue pressure/eviction is transient. Do not turn it into a cached
+            // image failure (which would hide a newly visible image for 10 sec).
+            let result = loop {
+                match fetch_in_background(url.clone(), request_priority.clone()).await {
+                    Err(error) if is_image_queue_pressure(&error) => {
+                        cx.background_executor().timer(IMAGE_QUEUE_RETRY_DELAY).await;
+                    }
+                    result => break result.map_err(|e| ImageCacheError::Other(Arc::new(e))),
+                }
+            };
             let Some(state) = weak.upgrade() else { return };
             let prev = std::mem::replace(&mut *state.borrow_mut(), Own::Done(result));
             if let Own::Loading(views) = prev {
@@ -76,39 +97,133 @@ impl Slot {
                 });
             }
         });
-        Slot::Web { state, _task: task }
+        Slot::Web { state, priority, _task: task }
     }
 }
 
-type ImageRequest = (String, oneshot::Sender<anyhow::Result<Arc<RenderImage>>>);
+struct ImageRequest {
+    url: String,
+    result: oneshot::Sender<anyhow::Result<Arc<RenderImage>>>,
+    /// Updated whenever GPUI asks to draw this resource again.
+    priority: Arc<AtomicU64>,
+}
 
 /// Eight workers may be busy at once; keep at most this many requests waiting.
 const IMAGE_WORKERS: usize = 8;
 const PENDING_IMAGE_LOADS: usize = 64;
+/// Queue pressure is temporary. Retry admission promptly without marking the image failed.
+const IMAGE_QUEUE_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(50);
+static IMAGE_PRIORITY_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+
+fn next_image_priority() -> u64 {
+    IMAGE_PRIORITY_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+}
+
+#[derive(Debug)]
+enum ImageQueuePressure {
+    Full,
+    Evicted,
+}
+
+impl std::fmt::Display for ImageQueuePressure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Full => "image load queue is full",
+            Self::Evicted => "image request was displaced by a higher-priority visible image",
+        })
+    }
+}
+
+impl std::error::Error for ImageQueuePressure {}
+
+fn is_image_queue_pressure(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<ImageQueuePressure>().is_some()
+}
+
+fn highest_priority_index(requests: &[ImageRequest]) -> Option<usize> {
+    requests
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, request)| request.priority.load(Ordering::Relaxed))
+        .map(|(index, _)| index)
+}
+
+#[derive(Default)]
+struct ImageWorkQueue {
+    requests: Mutex<Vec<ImageRequest>>,
+    ready: Condvar,
+}
+
+impl ImageWorkQueue {
+    /// Admit a request, displacing the stalest queued request when a newer visible
+    /// resource arrives. The displaced slot receives a transient error and retries.
+    fn try_push(&self, request: ImageRequest) -> Result<(), ImageRequest> {
+        let mut requests = self.requests.lock().unwrap();
+        if requests.len() < PENDING_IMAGE_LOADS {
+            requests.push(request);
+            self.ready.notify_one();
+            return Ok(());
+        }
+
+        let Some(lowest_index) = requests
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, queued)| queued.priority.load(Ordering::Relaxed))
+            .map(|(index, _)| index)
+        else {
+            return Err(request);
+        };
+        let incoming_priority = request.priority.load(Ordering::Relaxed);
+        let lowest_priority = requests[lowest_index].priority.load(Ordering::Relaxed);
+        if incoming_priority <= lowest_priority {
+            return Err(request);
+        }
+
+        let displaced = requests.swap_remove(lowest_index);
+        requests.push(request);
+        drop(requests);
+        let _ = displaced
+            .result
+            .send(Err(anyhow::Error::new(ImageQueuePressure::Evicted)));
+        self.ready.notify_one();
+        Ok(())
+    }
+
+    fn pop_next(&self) -> ImageRequest {
+        let mut requests = self.requests.lock().unwrap();
+        loop {
+            if let Some(index) = highest_priority_index(&requests) {
+                return requests.swap_remove(index);
+            }
+            requests = self.ready.wait(requests).unwrap();
+        }
+    }
+}
 
 /// Keep blocking HTTP off GPUI's workers and bound both active and queued downloads.
-async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
-    static QUEUE: OnceLock<mpsc::SyncSender<ImageRequest>> = OnceLock::new();
+async fn fetch_in_background(
+    url: String,
+    priority: Arc<AtomicU64>,
+) -> anyhow::Result<Arc<RenderImage>> {
+    static QUEUE: OnceLock<Arc<ImageWorkQueue>> = OnceLock::new();
     let queue = QUEUE.get_or_init(|| {
-        let (sender, receiver) = mpsc::sync_channel::<ImageRequest>(PENDING_IMAGE_LOADS);
-        let receiver = Arc::new(Mutex::new(receiver));
+        let queue = Arc::new(ImageWorkQueue::default());
         for _ in 0..IMAGE_WORKERS {
-            let receiver = receiver.clone();
+            let queue = queue.clone();
             std::thread::spawn(move || loop {
-                let job = receiver.lock().unwrap().recv();
-                let Ok((url, result)) = job else { break };
-                if !result.is_canceled() {
-                    let _ = result.send(fetch_decode(&url));
+                let request = queue.pop_next();
+                if !request.result.is_canceled() {
+                    let _ = request.result.send(fetch_decode(&request.url));
                 }
             });
         }
-        sender
+        queue
     });
+
     let (send, receive) = oneshot::channel();
-    queue.try_send((url, send)).map_err(|error| match error {
-        mpsc::TrySendError::Full(_) => anyhow::anyhow!("image load queue is full"),
-        mpsc::TrySendError::Disconnected(_) => anyhow::anyhow!("image workers unavailable"),
-    })?;
+    queue
+        .try_push(ImageRequest { url, result: send, priority })
+        .map_err(|_| anyhow::Error::new(ImageQueuePressure::Full))?;
     receive.await?
 }
 
@@ -551,7 +666,69 @@ pub fn on_navigate(cx: &mut App) {
 
 #[cfg(test)]
 mod memory_bound_tests {
-    use super::{cache_over_limit, cache_trimmed, lru_victim, BUDGET_BYTES, MAX_CACHE_ENTRIES};
+    use super::{
+        cache_over_limit, cache_trimmed, highest_priority_index, is_image_queue_pressure,
+        lru_victim, ImageQueuePressure, ImageRequest, ImageWorkQueue, RenderImage,
+        BUDGET_BYTES, MAX_CACHE_ENTRIES, PENDING_IMAGE_LOADS,
+    };
+    use futures::channel::oneshot;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Arc;
+
+    fn request(
+        url: &str,
+        priority: u64,
+    ) -> (ImageRequest, oneshot::Receiver<anyhow::Result<Arc<RenderImage>>>) {
+        let (result, receiver) = oneshot::channel();
+        (
+            ImageRequest {
+                url: url.to_string(),
+                result,
+                priority: Arc::new(AtomicU64::new(priority)),
+            },
+            receiver,
+        )
+    }
+
+    #[test]
+    fn visible_request_is_selected_before_older_queued_images() {
+        let (old, _old_rx) = request("old", 1);
+        let (middle, _middle_rx) = request("middle", 2);
+        let (visible, _visible_rx) = request("visible", 3);
+        let mut requests = vec![old, middle, visible];
+        assert_eq!(highest_priority_index(&requests), Some(2));
+
+        // A redraw after returning to an old area promotes that existing request.
+        requests[0].priority.store(4, Ordering::Relaxed);
+        assert_eq!(highest_priority_index(&requests), Some(0));
+    }
+
+    #[test]
+    fn newly_visible_image_displaces_the_lowest_priority_queued_request() {
+        let queue = ImageWorkQueue::default();
+        let mut receivers = Vec::new();
+        for priority in 0..PENDING_IMAGE_LOADS as u64 {
+            let (queued, receiver) = request(&format!("queued-{priority}"), priority);
+            assert!(queue.try_push(queued).is_ok());
+            receivers.push(receiver);
+        }
+        assert_eq!(queue.requests.lock().unwrap().len(), PENDING_IMAGE_LOADS);
+
+        let (visible, _visible_rx) = request("visible", PENDING_IMAGE_LOADS as u64 + 100);
+        assert!(queue.try_push(visible).is_ok());
+        assert_eq!(queue.requests.lock().unwrap().len(), PENDING_IMAGE_LOADS);
+        let displaced = receivers[0].try_recv().unwrap().unwrap();
+        assert!(is_image_queue_pressure(displaced.as_ref().unwrap_err()));
+        assert_eq!(queue.pop_next().url, "visible");
+    }
+
+    #[test]
+    fn queue_pressure_is_transient_and_distinct_from_real_image_failures() {
+        assert!(is_image_queue_pressure(&anyhow::Error::new(ImageQueuePressure::Full)));
+        assert!(is_image_queue_pressure(&anyhow::Error::new(ImageQueuePressure::Evicted)));
+        assert!(!is_image_queue_pressure(&anyhow::anyhow!("image decode failed")));
+        assert!(!is_image_queue_pressure(&anyhow::anyhow!("network request failed")));
+    }
 
     #[test]
     fn pending_and_failed_entries_count_toward_the_cache_limit() {

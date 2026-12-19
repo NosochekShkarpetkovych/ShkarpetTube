@@ -2944,7 +2944,13 @@ mod bounded_kv_cache_tests {
 
         kv_set_bounded_on(&mut conn, "channel_cache_v4:a", "A1", "channel_cache_v", 2).unwrap();
         kv_set_bounded_on(&mut conn, "channel_cache_v4:b", "B1", "channel_cache_v", 2).unwrap();
-        kv_set_bounded_on(&mut conn, "settings:theme", "dark", "channel_cache_v", 2).unwrap();
+        // Seed an unrelated namespace directly; the bounded helper correctly
+        // rejects keys outside its own prefix.
+        conn.execute(
+            "INSERT INTO kv(key, value) VALUES (?1, ?2)",
+            ["settings:theme", "\"dark\""],
+        )
+        .unwrap();
         // Updating an existing key refreshes its recency rather than preserving its old rowid.
         kv_set_bounded_on(&mut conn, "channel_cache_v4:a", "A2", "channel_cache_v", 2).unwrap();
         kv_set_bounded_on(&mut conn, "channel_cache_v4:c", "C1", "channel_cache_v", 2).unwrap();
