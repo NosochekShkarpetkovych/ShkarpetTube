@@ -2646,6 +2646,11 @@ impl AppView {
         cur.page = Some(self.page.clone());
         cur.history = std::mem::take(&mut self.history);
         cur.forward = std::mem::take(&mut self.forward);
+        // The current page remains cached on the background tab, but its older
+        // navigation views are cold now. Keep routes for Back/Forward and rebuild
+        // those pages only if the user returns to them.
+        trim_cached_pages(&mut cur.history, 0);
+        trim_cached_pages(&mut cur.forward, 0);
         if self.independent_tab_playback {
             player(cx).update(cx, |p, cx| {
                 p.end_boost();

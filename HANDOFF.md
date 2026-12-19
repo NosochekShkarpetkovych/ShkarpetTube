@@ -280,3 +280,18 @@ git ls-files
 
 
 - 19.12.2026: Downloads-page RAM/UI pass — replaced per-render cloning of the full `Vec<Job>` with compact display-only row snapshots (no cancellation-token clone), and switched the job list to `ListState` virtualization with fixed-height rows. The completed history cap remains 500; all queued/running jobs remain visible and cancellable. This reduces UI allocations and retained row elements for large queues without dropping requested downloads. Validate with Windows Build/Test; Linux CI remains excluded.
+
+
+## Користувацький базовий орієнтир RAM (до глобальної оптимізації)
+
+Це оцінки користувача з попереднього використання, а не лабораторний benchmark; тип лічильника Windows (Working Set / Private Bytes), точний сценарій і метод зняття показників не зафіксовані. Використовувати лише як орієнтир для майбутнього порівнюваного тесту:
+
+- Перший запуск: приблизно **50 МБ**.
+- Гортання та перемикання сторінок: приблизно **100 МБ**.
+- Перегляд відео: приблизно **150–200 МБ**.
+- Часті пікові стрибки під час відео: приблизно **300–400 МБ**.
+
+Не подавати ці оцінки як точні вимірювання або як підтверджену економію після змін. Для before/after треба однаковий Windows-лічильник, машина, збірка-сценарій і час стабілізації.
+
+- 19.12.2026: Windows #337 (run 50467329673, commit 0cad0989abaecbb754f1d42a46b9cbbbfe855965) Build FAILED before Test: pending_watch_sync still pushed AnyView directly after the history type changed to Option<AnyView>. Corrected immediately in bb0545bb0292c5433759696203ebc9232543586c by wrapping it in Some and applying the history-page trim. Windows #338 checks that correction; do not count #337 as current-HEAD validation.
+- 19.12.2026: Background-tab lifecycle bound — when a tab is parked, keep its current page handle for fast tab restoration but release every cached page handle in its Back/Forward histories. Route entries remain intact and older pages rebuild on navigation. This prevents up to six historical page entities per each of 11 inactive tabs from accumulating alongside the active tab's own bounded history. Windows Build/Test required for this change; Linux remains excluded.
