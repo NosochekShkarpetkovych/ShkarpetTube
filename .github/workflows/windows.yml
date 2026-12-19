@@ -161,6 +161,15 @@ jobs:
         if: github.event_name == 'pull_request' && github.head_ref == 'provenance-session-diagnostics' && github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: |
+          $resolvedLock = Join-Path $env:RUNNER_TEMP "Cargo.lock.resolved"
+          Copy-Item Cargo.lock $resolvedLock -Force
+          git fetch origin $env:GITHUB_HEAD_REF
+          $buildManifest = git show "HEAD:Cargo.toml" | Out-String
+          $branchManifest = git show ("origin/{0}:Cargo.toml" -f $env:GITHUB_HEAD_REF) | Out-String
+          if ($buildManifest -ne $branchManifest) { throw "Cargo.toml changed on the PR branch; refusing to commit a lockfile resolved from a different manifest" }
+          git checkout -B $env:GITHUB_HEAD_REF ("origin/{0}" -f $env:GITHUB_HEAD_REF)
+          if ($LASTEXITCODE -ne 0) { throw "could not switch to the PR head branch" }
+          Copy-Item $resolvedLock Cargo.lock -Force
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Cargo.lock
