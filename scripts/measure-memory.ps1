@@ -43,7 +43,7 @@ $timer = [System.Diagnostics.Stopwatch]::StartNew()
 Write-Host "Sampling $($process.ProcessName) (PID $ProcessId) for $Seconds seconds."
 Write-Host "Scenario: $Scenario"
 Write-Host "CSV: $fullOutputPath"
-Write-Host "Stop the measurement with Ctrl+C."
+Write-Host "The sample window ends automatically after the requested duration."
 
 while ($timer.Elapsed.TotalSeconds -lt $Seconds) {
     try {

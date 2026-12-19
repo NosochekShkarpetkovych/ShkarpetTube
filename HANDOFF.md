@@ -293,7 +293,7 @@ git ls-files
 
 Не подавати ці оцінки як точні вимірювання або як підтверджену економію після змін. Для before/after треба однаковий Windows-лічильник, машина, збірка-сценарій і час стабілізації.
 
-- 19.12.2026: Windows #337 (run 50467329673, commit 0cad0989abaecbb754f1d42a46b9cbbbfe855965) Build FAILED before Test: pending_watch_sync still pushed AnyView directly after the history type changed to Option<AnyView>. Corrected immediately in bb0545bb0292c5433759696203ebc9232543586c by wrapping it in Some and applying the history-page trim. Windows #338 checks that correction; do not count #337 as current-HEAD validation.
+- 19.12.2026: Windows #337 (run 50467329673, commit 0cad0989abaecbb754f1d42a46b9cbbbfe855965) Build FAILED before Test: pending_watch_sync still pushed AnyView directly after the history type changed to Option<AnyView>. Corrected immediately in bb0545bb0292c5433759696203ebc9232543586c by wrapping it in Some and applying the history-page trim. Windows #338 (run `50467396921`, SHA `bb0545bb0292c5433759696203ebc9232543586c`) Build and Test SUCCESS; Package/libmpv/artifact steps skipped. Do not count #337 as current-HEAD validation.
 - 19.12.2026: Background-tab lifecycle bound — when a tab is parked, keep its current page handle for fast tab restoration but release every cached page handle in its Back/Forward histories. Route entries remain intact and older pages rebuild on navigation. This prevents up to six historical page entities per each of 11 inactive tabs from accumulating alongside the active tab's own bounded history. Windows Build/Test required for this change; Linux remains excluded.
 
 
@@ -313,3 +313,6 @@ git ls-files
 - Example: `.scripts\measure-memory.ps1 -ProcessId 12345 -Scenario "large-playlist-scroll" -Seconds 180`.
 - Run separate captures for startup/idle, Home, Subscriptions, Watch/video, Shorts, large playlist scrolling, tab switching/closing and post-close settling. Use the same Windows machine/build/counter and similar settling periods for before/after. The CSV supports min/average/max comparison.
 - The helper does not run the UI scenario or measure GPU memory; the user performs the scenario while sampling. Do not infer measured savings from the historical user-provided baseline estimates alone.
+
+
+- 19.12.2026: RAM measurement helper static review — fixed its console wording so it no longer advises Ctrl+C (which could interrupt before CSV export). The helper is committed, but has not yet been executed under Windows PowerShell in this session; first user smoke test should use a 5-second capture before collecting scenario data.
