@@ -277,3 +277,6 @@ git ls-files
  
 
 - 19.12.2026: Navigation page-cache audit follow-up — applied the same three-page resident-view cap to the automatic watch-next route synchronization path in `AppView::render`. This closes the last unbounded-by-cache-limit history insertion found in `src/ui/app.rs`; all history/forward pushes now trim cached `AnyView` handles while preserving route entries. The previous Windows #337 run targets the parent commit and is not validation of this follow-up; run fresh Windows Build/Test. Linux remains excluded.
+
+
+- 19.12.2026: Downloads-page RAM/UI pass — replaced per-render cloning of the full `Vec<Job>` with compact display-only row snapshots (no cancellation-token clone), and switched the job list to `ListState` virtualization with fixed-height rows. The completed history cap remains 500; all queued/running jobs remain visible and cancellable. This reduces UI allocations and retained row elements for large queues without dropping requested downloads. Validate with Windows Build/Test; Linux CI remains excluded.
