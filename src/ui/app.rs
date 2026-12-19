@@ -777,6 +777,12 @@ pub fn import_web_cookies(cx: &mut App) {
 pub fn disconnect_web(cx: &mut App) {
     crate::api::web::disconnect();
     super::history::refresh_current(cx, false);
+    if let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) {
+        app.update(cx, |a, cx| {
+            a.invalidate_background_page_cache();
+            cx.notify();
+        });
+    }
     toast(cx, t("Browser sign-in disconnected"));
     cx.refresh_windows();
 }
@@ -793,6 +799,7 @@ pub fn sign_out(cx: &mut App) {
     toast(cx, t("Signed out"));
     if let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) {
         app.update(cx, |a, cx| {
+            a.invalidate_background_page_cache();
             a.reload_page = true;
             cx.notify();
         });
@@ -895,6 +902,7 @@ fn after_account_change(cx: &mut App) {
     super::history::refresh_current(cx, false);
     if let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) {
         app.update(cx, |a, cx| {
+            a.invalidate_background_page_cache();
             a.reload_page = true;
             cx.notify();
         });
@@ -1657,6 +1665,18 @@ pub struct AppView {
 }
 
 impl AppView {
+    /// Drop background/history page entities that may contain account-scoped data.
+    /// Routes remain available and are rebuilt under the newly active identity.
+    fn invalidate_background_page_cache(&mut self) {
+        trim_cached_pages(&mut self.history, 0);
+        trim_cached_pages(&mut self.forward, 0);
+        for tab in &mut self.tabs {
+            tab.page = None;
+            trim_cached_pages(&mut tab.history, 0);
+            trim_cached_pages(&mut tab.forward, 0);
+        }
+    }
+
     /// Leaves the watch page for the page before it, the video playing on in the
     /// mini player. Earlier watch pages (videos picked from "Up next") are
     /// skipped: going back to one would load that video instead (#321).
@@ -2125,6 +2145,7 @@ impl AppView {
                                 let acc = grant.activate();
                                 t.dialog = None;
                                 t.login.code = None;
+                                t.invalidate_background_page_cache();
                                 t.reload_page = true;
                                 toast(cx, tf!("Signed in as {0}", acc.name));
                                 cx.notify();

@@ -358,3 +358,6 @@ git ls-files
 
 
 - 19.12.2026: HANDOFF live-state refresh — recorded the background-tab page entity budget (3 inactive MRU pages), the exact code HEAD `9c2dfae54a62792b3347087e914983ba66acb6e1`, and the in-progress Windows #356 validation. Manual restoration checks for evicted Watch/Shorts/Playlist pages and RAM measurements remain outstanding. Linux stays excluded.
+
+
+- 19.12.2026: Account/session cache invalidation — on Google account switch, sign-in, sign-out, and browser-session disconnect, all inactive tab page entities and cached Back/Forward page entities are released. Route entries remain, so returning to a background tab/history entry rebuilds it under the currently active identity instead of retaining the previous account's personalized page models. The active Watch page/player is not forcibly rebuilt or stopped; current feed pages still use the existing reload path. Incognito already clears all tab/history page entities and remains unchanged. Windows Build/Test and manual account-switch/tab-return checks required; Linux remains excluded.
