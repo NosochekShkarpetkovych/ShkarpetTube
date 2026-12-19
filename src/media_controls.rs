@@ -128,7 +128,7 @@ pub(crate) fn init(window: &Window, cx: &mut App) {
     let observed_controls = Rc::clone(&controls);
     let observed_binding = Rc::clone(&binding);
     let observed_stopping = Arc::clone(&stopping);
-    let global_binding = cx.observe_global::<PlayerHandle>(move |cx| {
+    let global_binding = Rc::new(RefCell::new(Some(cx.observe_global::<PlayerHandle>(move |cx| {
         if observed_stopping.load(Ordering::Acquire) {
             return;
         }
@@ -138,7 +138,7 @@ pub(crate) fn init(window: &Window, cx: &mut App) {
         if binding.as_ref().map(|(id, _)| *id) != Some(active_id) {
             *binding = Some((active_id, observe_player(&active, &observed_controls, cx)));
         }
-    });
+    })));
 
     let task_stopping = Arc::clone(&stopping);
     cx.spawn(async move |cx| {
@@ -181,7 +181,7 @@ pub(crate) fn init(window: &Window, cx: &mut App) {
     // observer still issuing methods on the transport interface.
     cx.on_app_quit(move |_| {
         stopping.store(true, Ordering::Release);
-        drop(global_binding);
+        global_binding.borrow_mut().take();
         binding.borrow_mut().take();
         let controls = controls.borrow();
         let _ = controls.transport.RemoveButtonPressed(token);
