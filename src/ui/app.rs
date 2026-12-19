@@ -2329,7 +2329,7 @@ impl AppView {
                             div()
                                 .text_xs()
                                 .text_color(p.text3)
-                                .child(t("Videos you watch in ShkarpetTube then show in your YouTube history, and your phone and TV resume them where you stopped. Sign-in uses a separate ShkarpetTube browser profile, so Google usually remembers your account for next time. ShkarpetTube does not store your Google password.")),
+                                .child(t("Videos you watch in ShkarpetTube then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.")),
                         )
                         .child(
                             div()

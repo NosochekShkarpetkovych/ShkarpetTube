@@ -1791,7 +1791,7 @@ impl SettingsPage {
         let p = pal(cx);
         let mut content = card(cx).child(
             div().py_2().text_sm().text_color(p.text2)
-                .child(t("Only the main ShkarpetTube additions and button visibility controls.")),
+                .child(t("Explore the built-in tools in ShkarpetTube and open their settings.")),
         );
 
         // StopRU
@@ -1836,7 +1836,7 @@ impl SettingsPage {
 
         // Top bar
         content = content.child(
-            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Top bar buttons")),
+            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("General")),
         );
         content = content.child(row("Show Back button", "", self.open_setting_button("features-topbar-back", "Show Back button", cx), cx));
         content = content.child(row("Show Forward button", "", self.open_setting_button("features-topbar-forward", "Show Forward button", cx), cx));
@@ -1849,7 +1849,7 @@ impl SettingsPage {
 
         // Player
         content = content.child(
-            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Player buttons")),
+            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Player")),
         );
         content = content.child(row(
             "Show Fill Window button",
@@ -1872,7 +1872,7 @@ impl SettingsPage {
 
         // Branding
         content = content.child(
-            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Branding")),
+            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Appearance")),
         );
         content = content.child(row(
             "Logo",
