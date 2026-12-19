@@ -403,6 +403,10 @@ impl ShortsPage {
                             if p.sort_top_token.is_none() && p.sort_new_token.is_none() {
                                 (p.sort_top_token, p.sort_new_token) = sort;
                             }
+                            p.comments.truncate(SHORTS_COMMENTS_KEEP);
+                            if p.comments.len() >= SHORTS_COMMENTS_KEEP {
+                                p.continuation = None;
+                            }
                             Load::Ready(p)
                         }
                         Err(e) => Load::Error(e.to_string()),
