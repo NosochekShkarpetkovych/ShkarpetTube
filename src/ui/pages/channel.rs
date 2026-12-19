@@ -326,13 +326,12 @@ impl ChannelPage {
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {
-        if self.loading_more {
-            return;
-        }
         let Some(tok) = self.continuation.clone() else {
+            self.loading_more = false;
             return;
         };
-        self.loading_more = true;
+        // Keep a copy for the repeated-token guard; the request closure owns tok.
+        let requested_token = tok.clone();
         let serial = self.serial;
         let info = self.data.ready().map(|d| d.info.clone());
         cx.spawn(async move |this, cx| {
@@ -361,7 +360,7 @@ impl ChannelPage {
                             count = items.len();
                         }
                         this.continuation = if count < MAX_CHANNEL_ITEMS
-                            && p.continuation.as_deref() != Some(tok.as_str())
+                            && p.continuation.as_deref() != Some(requested_token.as_str())
                         { p.continuation } else { None };
                     }
                     Err(_) => this.continuation = None,
