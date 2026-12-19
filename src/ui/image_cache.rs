@@ -14,6 +14,77 @@ use futures::channel::oneshot;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
+
+/// Hidden, opt-in aggregate telemetry. It never stores URLs, account names or per-image keys.
+static IMAGE_STATS_ENABLED: AtomicBool = AtomicBool::new(false);
+static CACHE_HITS: AtomicU64 = AtomicU64::new(0);
+static CACHE_MISSES: AtomicU64 = AtomicU64::new(0);
+static INFLIGHT_REUSES: AtomicU64 = AtomicU64::new(0);
+static FAILED_CACHE_REUSES: AtomicU64 = AtomicU64::new(0);
+static IMAGE_RETRIES: AtomicU64 = AtomicU64::new(0);
+static QUEUE_SUBMITTED: AtomicU64 = AtomicU64::new(0);
+static QUEUE_FULL: AtomicU64 = AtomicU64::new(0);
+static QUEUE_EVICTED: AtomicU64 = AtomicU64::new(0);
+static QUEUE_RETRIES: AtomicU64 = AtomicU64::new(0);
+static QUEUE_WAIT_COUNT: AtomicU64 = AtomicU64::new(0);
+static QUEUE_WAIT_MS: AtomicU64 = AtomicU64::new(0);
+static QUEUE_WAIT_MAX_MS: AtomicU64 = AtomicU64::new(0);
+static NETWORK_COUNT: AtomicU64 = AtomicU64::new(0);
+static NETWORK_MS: AtomicU64 = AtomicU64::new(0);
+static NETWORK_MAX_MS: AtomicU64 = AtomicU64::new(0);
+static DECODE_COUNT: AtomicU64 = AtomicU64::new(0);
+static DECODE_MS: AtomicU64 = AtomicU64::new(0);
+static DECODE_MAX_MS: AtomicU64 = AtomicU64::new(0);
+static IMAGE_FAILURES: AtomicU64 = AtomicU64::new(0);
+
+fn metric_inc(counter: &AtomicU64) {
+    if IMAGE_STATS_ENABLED.load(Ordering::Relaxed) {
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+fn metric_duration(total: &AtomicU64, count: &AtomicU64, max: &AtomicU64, started: std::time::Instant) {
+    if IMAGE_STATS_ENABLED.load(Ordering::Relaxed) {
+        let elapsed = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+        total.fetch_add(elapsed, Ordering::Relaxed);
+        count.fetch_add(1, Ordering::Relaxed);
+        max.fetch_max(elapsed, Ordering::Relaxed);
+    }
+}
+
+fn take_metric(counter: &AtomicU64) -> u64 {
+    counter.swap(0, Ordering::Relaxed)
+}
+
+fn image_metric_summary() -> String {
+    let queue_count = take_metric(&QUEUE_WAIT_COUNT);
+    let network_count = take_metric(&NETWORK_COUNT);
+    let decode_count = take_metric(&DECODE_COUNT);
+    let queue_ms = take_metric(&QUEUE_WAIT_MS);
+    let network_ms = take_metric(&NETWORK_MS);
+    let decode_ms = take_metric(&DECODE_MS);
+    let average = |sum: u64, count: u64| if count == 0 { 0 } else { sum / count };
+    format!(
+        "cache_hit={} cache_miss={} inflight_reuse={} failed_reuse={} retries={} queue_submitted={} queue_full={} queue_evicted={} queue_retry={} queue_wait_avg_ms={} queue_wait_max_ms={} network_avg_ms={} network_max_ms={} decode_avg_ms={} decode_max_ms={} failures={}",
+        take_metric(&CACHE_HITS),
+        take_metric(&CACHE_MISSES),
+        take_metric(&INFLIGHT_REUSES),
+        take_metric(&FAILED_CACHE_REUSES),
+        take_metric(&IMAGE_RETRIES),
+        take_metric(&QUEUE_SUBMITTED),
+        take_metric(&QUEUE_FULL),
+        take_metric(&QUEUE_EVICTED),
+        take_metric(&QUEUE_RETRIES),
+        average(queue_ms, queue_count),
+        take_metric(&QUEUE_WAIT_MAX_MS),
+        average(network_ms, network_count),
+        take_metric(&NETWORK_MAX_MS),
+        average(decode_ms, decode_count),
+        take_metric(&DECODE_MAX_MS),
+        take_metric(&IMAGE_FAILURES),
+    )
+}
+
 /// Web images are decoded to at most this many pixels (854x480), keeping their
 /// shape: cards get 1280x720 thumbnails but draw them about 350 px wide, so
 /// decoding them whole took 3.7 MB each (and as much again on the GPU). Wide
@@ -82,6 +153,7 @@ impl Slot {
             let result = loop {
                 match fetch_in_background(url.clone(), request_priority.clone()).await {
                     Err(error) if is_image_queue_pressure(&error) => {
+                        metric_inc(&QUEUE_RETRIES);
                         cx.background_executor().timer(IMAGE_QUEUE_RETRY_DELAY).await;
                     }
                     result => break result.map_err(|e| ImageCacheError::Other(Arc::new(e))),
@@ -106,6 +178,7 @@ struct ImageRequest {
     result: oneshot::Sender<anyhow::Result<Arc<RenderImage>>>,
     /// Updated whenever GPUI asks to draw this resource again.
     priority: Arc<AtomicU64>,
+    queued_at: std::time::Instant,
 }
 
 /// Eight workers may be busy at once; keep at most this many requests waiting.
@@ -161,6 +234,7 @@ impl ImageWorkQueue {
         let mut requests = self.requests.lock().unwrap();
         if requests.len() < PENDING_IMAGE_LOADS {
             requests.push(request);
+            metric_inc(&QUEUE_SUBMITTED);
             self.ready.notify_one();
             return Ok(());
         }
@@ -181,6 +255,8 @@ impl ImageWorkQueue {
 
         let displaced = requests.swap_remove(lowest_index);
         requests.push(request);
+        metric_inc(&QUEUE_SUBMITTED);
+        metric_inc(&QUEUE_EVICTED);
         drop(requests);
         let _ = displaced
             .result
@@ -213,6 +289,7 @@ async fn fetch_in_background(
             std::thread::spawn(move || loop {
                 let request = queue.pop_next();
                 if !request.result.is_canceled() {
+                    metric_duration(&QUEUE_WAIT_MS, &QUEUE_WAIT_COUNT, &QUEUE_WAIT_MAX_MS, request.queued_at);
                     let _ = request.result.send(fetch_decode(&request.url));
                 }
             });
@@ -221,9 +298,10 @@ async fn fetch_in_background(
     });
 
     let (send, receive) = oneshot::channel();
-    queue
-        .try_push(ImageRequest { url, result: send, priority })
-        .map_err(|_| anyhow::Error::new(ImageQueuePressure::Full))?;
+    if queue.try_push(ImageRequest { url, result: send, priority, queued_at: std::time::Instant::now() }).is_err() {
+        metric_inc(&QUEUE_FULL);
+        return Err(anyhow::Error::new(ImageQueuePressure::Full));
+    }
     receive.await?
 }
 
@@ -248,41 +326,52 @@ fn dimensions_within_decode_limit(width: u32, height: u32) -> bool {
 
 /// Downloads an image and decodes it (BGRA, like gpui), shrinking oversized ones.
 fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
+    let network_started = std::time::Instant::now();
     let bytes = crate::api::http::get_bytes_limited(url, &[], MAX_IMAGE_DOWNLOAD_BYTES)?;
-    if let Some(frames) = animated(&bytes) {
-        return Ok(Arc::new(RenderImage::new(frames)));
-    }
+    metric_duration(&NETWORK_MS, &NETWORK_COUNT, &NETWORK_MAX_MS, network_started);
 
-    // Inspect dimensions before decoding, then apply the decoder's allocation limit.
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes.as_slice()))
-        .with_guessed_format()?;
-    let format = reader
-        .format()
-        .ok_or_else(|| anyhow::anyhow!("unsupported image format"))?;
-    reader.limits(decode_limits(DECODE_ALLOC_LIMIT));
-    let (w, h) = reader.into_dimensions()?;
-    if !dimensions_within_decode_limit(w, h) {
-        anyhow::bail!("image dimensions exceed the decode limit");
-    }
+    let decode_started = std::time::Instant::now();
+    let decoded = (|| -> anyhow::Result<Arc<RenderImage>> {
+        if let Some(frames) = animated(&bytes) {
+            return Ok(Arc::new(RenderImage::new(frames)));
+        }
 
-    let mut reader = image::ImageReader::with_format(
-        std::io::Cursor::new(bytes.as_slice()),
-        format,
-    );
-    reader.limits(decode_limits(DECODE_ALLOC_LIMIT));
-    let img = reader.decode()?;
-    let (w, h) = (img.width(), img.height());
-    let mut rgba = if w as u64 * h as u64 > MAX_PIXELS {
-        let k = (MAX_PIXELS as f64 / (w as f64 * h as f64)).sqrt() as f32;
-        let (nw, nh) = (((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1));
-        image::imageops::resize(&img.into_rgba8(), nw, nh, image::imageops::FilterType::Triangle)
-    } else {
-        img.into_rgba8()
-    };
-    for px in rgba.chunks_exact_mut(4) {
-        px.swap(0, 2);
+        // Inspect dimensions before decoding, then apply the decoder's allocation limit.
+        let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes.as_slice()))
+            .with_guessed_format()?;
+        let format = reader
+            .format()
+            .ok_or_else(|| anyhow::anyhow!("unsupported image format"))?;
+        reader.limits(decode_limits(DECODE_ALLOC_LIMIT));
+        let (w, h) = reader.into_dimensions()?;
+        if !dimensions_within_decode_limit(w, h) {
+            anyhow::bail!("image dimensions exceed the decode limit");
+        }
+
+        let mut reader = image::ImageReader::with_format(
+            std::io::Cursor::new(bytes.as_slice()),
+            format,
+        );
+        reader.limits(decode_limits(DECODE_ALLOC_LIMIT));
+        let img = reader.decode()?;
+        let (w, h) = (img.width(), img.height());
+        let mut rgba = if w as u64 * h as u64 > MAX_PIXELS {
+            let k = (MAX_PIXELS as f64 / (w as f64 * h as f64)).sqrt() as f32;
+            let (nw, nh) = (((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1));
+            image::imageops::resize(&img.into_rgba8(), nw, nh, image::imageops::FilterType::Triangle)
+        } else {
+            img.into_rgba8()
+        };
+        for px in rgba.chunks_exact_mut(4) {
+            px.swap(0, 2);
+        }
+        Ok(Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(rgba)])))
+    })();
+    metric_duration(&DECODE_MS, &DECODE_COUNT, &DECODE_MAX_MS, decode_started);
+    if decoded.is_err() {
+        metric_inc(&IMAGE_FAILURES);
     }
-    Ok(Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(rgba)])))
+    decoded
 }
 
 /// Animated images are kept this small (they're drawn at most 240px wide), cut
@@ -534,6 +623,7 @@ pub fn init(cx: &mut App) -> Entity<LruImageCache> {
     cx.set_global(Images(e.clone()));
     // STREAMTUBE_IMAGE_STATS=<file>: write what the cache holds every few seconds (diagnostics)
     if let Some(path) = std::env::var_os("STREAMTUBE_IMAGE_STATS") {
+        IMAGE_STATS_ENABLED.store(true, Ordering::Relaxed);
         let e2 = e.clone();
         cx.spawn(async move |cx| loop {
             cx.background_executor().timer(std::time::Duration::from_secs(4)).await;
@@ -546,10 +636,13 @@ pub fn init(cx: &mut App) -> Entity<LruImageCache> {
                     .collect();
                 sizes.sort_by(|a, b| b.0.cmp(&a.0));
                 let total: usize = sizes.iter().map(|s| s.0).sum();
-                format!("images={} decoded={}MB largest={:?}
-", sizes.len(), total / 1048576, sizes.iter().take(5).map(|s| &s.1).collect::<Vec<_>>())
+                format!("images={} decoded={}MB largest={:?} {}
+", sizes.len(), total / 1048576, sizes.iter().take(5).map(|s| &s.1).collect::<Vec<_>>(), image_metric_summary())
             });
             use std::io::Write;
+            if std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_048_576) {
+                let _ = std::fs::write(&path, []);
+            }
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
                 let _ = f.write_all(line.as_bytes());
             }
@@ -597,6 +690,19 @@ impl ImageCache for LruImageCache {
             entry.retry_after.is_some_and(|retry_at| now >= retry_at)
         }) {
             self.items.remove(&resource_key);
+            metric_inc(&IMAGE_RETRIES);
+        }
+        let tracked_web_image = matches!(resource, Resource::Uri(url) if url.starts_with("http"));
+        if tracked_web_image {
+            if let Some(existing) = self.items.get(&resource_key) {
+                match existing.item.get() {
+                    None => metric_inc(&INFLIGHT_REUSES),
+                    Some(Ok(_)) => metric_inc(&CACHE_HITS),
+                    Some(Err(_)) => metric_inc(&FAILED_CACHE_REUSES),
+                }
+            } else {
+                metric_inc(&CACHE_MISSES);
+            }
         }
         let e = self.items.entry(resource_key).or_insert_with(|| Entry {
             item: Slot::new(resource, cx),
@@ -773,6 +879,7 @@ mod memory_bound_tests {
                 url: url.to_string(),
                 result,
                 priority: Arc::new(AtomicU64::new(priority)),
+                queued_at: std::time::Instant::now(),
             },
             receiver,
         )
