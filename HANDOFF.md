@@ -331,3 +331,6 @@ git ls-files
 
 
 - 19.12.2026: Channel paging follow-up — applied the same 5,000-item cap and description compaction to the Latest/Popular/Oldest sort path, and reset the in-flight loading flag when changing sort so the new result set can continue normally. The limit indicator now reflects the retained raw result count, even when content filters hide some cards. This is a correctness follow-up to the channel bound; validate this exact commit with Windows Build/Test. Linux CI remains excluded.
+
+
+- 19.12.2026: Channel continuation ownership compile-safety follow-up — preserve the requested continuation token separately from the moved network-request token so the stale/repeated-token guard can compare it after the request completes. Windows Build/Test must validate this exact revision; Linux CI remains excluded.

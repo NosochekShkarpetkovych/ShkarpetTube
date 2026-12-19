@@ -335,6 +335,7 @@ impl ChannelPage {
         let Some(tok) = self.continuation.clone() else {
             return;
         };
+        let requested_token = tok.clone();
         self.loading_more = true;
         let serial = self.serial;
         let info = self.data.ready().map(|d| d.info.clone());
@@ -364,7 +365,7 @@ impl ChannelPage {
                             count = items.len();
                         }
                         this.continuation = if count < MAX_CHANNEL_ITEMS
-                            && p.continuation.as_deref() != Some(tok.as_str())
+                            && p.continuation.as_deref() != Some(requested_token.as_str())
                         { p.continuation } else { None };
                     }
                     Err(_) => this.continuation = None,
