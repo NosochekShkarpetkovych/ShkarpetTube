@@ -20,6 +20,14 @@ pub(super) struct CachedChannel {
     pub(super) sort_chips: Vec<SortChip>,
 }
 
+fn bounded_items(items: &[Item]) -> (Vec<Item>, bool) {
+    let truncated = items.len() > MAX_CACHED_CHANNEL_ITEMS;
+    (
+        items.iter().take(MAX_CACHED_CHANNEL_ITEMS).cloned().collect(),
+        truncated,
+    )
+}
+
 fn cache_key(channel_id: &str, tab_params: Option<&str>, region: &str, language: &str, hide_shorts: bool) -> String {
     format!("channel_cache_v{CACHE_VERSION}:{channel_id}:{region}:{language}:{}:hide_shorts={hide_shorts}", tab_params.unwrap_or("default"))
 }
@@ -46,8 +54,9 @@ pub(super) fn load(channel_id: &str, tab_params: Option<&str>, region: &str, lan
     {
         return None;
     }
-    if cache.items.len() > MAX_CACHED_CHANNEL_ITEMS {
-        cache.items.truncate(MAX_CACHED_CHANNEL_ITEMS);
+    let (items, truncated) = bounded_items(&cache.items);
+    if truncated {
+        cache.items = items;
         // The stored continuation belongs to the end of the original page. It
         // cannot safely resume after a truncated prefix without skipping rows.
         cache.continuation = None;
@@ -70,14 +79,14 @@ pub(super) fn save(
     if crate::incognito::active() || items.is_empty() {
         return;
     }
-    let truncated = items.len() > MAX_CACHED_CHANNEL_ITEMS;
+    let (cached_items, truncated) = bounded_items(items);
     let cache = CachedChannel {
         version: CACHE_VERSION,
         at: crate::api::json::now(),
         info: info.clone(),
         banner: banner.map(str::to_string),
         tabs: tabs.to_vec(),
-        items: items.iter().take(MAX_CACHED_CHANNEL_ITEMS).cloned().collect(),
+        items: cached_items,
         continuation: if truncated { None } else { continuation.map(str::to_string) },
         sort_chips: sort_chips.to_vec(),
     };
@@ -96,17 +105,19 @@ mod tests {
     use super::{cache_age_is_valid, cache_is_fresh, CACHE_FRESH_SECS, CACHE_MAX_AGE_SECS};
 
     #[test]
-    fn persistent_channel_snapshots_are_capped_and_drop_unsafe_continuations() {
-        use super::{MAX_CACHED_CHANNEL_ITEMS};
-        use crate::api::types::{ChannelItem, Item, VideoItem};
+    fn persistent_channel_snapshots_are_capped_and_report_truncation() {
+        use super::{bounded_items, MAX_CACHED_CHANNEL_ITEMS};
+        use crate::api::types::{Item, VideoItem};
         let items: Vec<Item> = (0..MAX_CACHED_CHANNEL_ITEMS + 20)
             .map(|index| Item::Video(VideoItem { id: format!("video-{index}"), ..Default::default() }))
             .collect();
-        let truncated = items.len() > MAX_CACHED_CHANNEL_ITEMS;
-        let cached: Vec<Item> = items.iter().take(MAX_CACHED_CHANNEL_ITEMS).cloned().collect();
+        let (cached, truncated) = bounded_items(&items);
         assert!(truncated);
         assert_eq!(cached.len(), MAX_CACHED_CHANNEL_ITEMS);
-        let _ = ChannelItem::default();
+
+        let (complete, truncated) = bounded_items(&items[..MAX_CACHED_CHANNEL_ITEMS]);
+        assert!(!truncated);
+        assert_eq!(complete.len(), MAX_CACHED_CHANNEL_ITEMS);
     }
 
     #[test]

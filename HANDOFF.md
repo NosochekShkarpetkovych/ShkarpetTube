@@ -343,3 +343,6 @@ git ls-files
 
 
 - 19.12.2026: Persistent channel-cache bound — live channel pages may retain up to 5,000 unique items, but a persisted snapshot now stores at most 120 items; if a larger result set is snapshotted, its continuation is dropped because the original continuation points past the full page and would skip rows after truncation. Channel cache keys are globally bounded to the 40 most recently written entries across all versions of the channel-cache namespace. Replacing an entry refreshes recency; unrelated KV settings are untouched. Cache schema version bumped to 4. Added SQLite regression coverage for recency, prefix isolation, and value replacement, plus snapshot-size coverage. This is a deterministic storage/cache bound, not a measured RAM saving. Windows Build/Test required on this exact commit; Linux CI remains excluded.
+
+
+- 19.12.2026: Persistent channel-cache helper cleanup — extracted one shared bounded-snapshot helper used by both save and load paths, with a regression test for both truncated and complete pages. Kept the KV write guard explicit while holding the SQLite connection lock. This follow-up is part of the persistent channel-cache bound; validate the combined exact HEAD with Windows Build/Test. Linux remains excluded.
