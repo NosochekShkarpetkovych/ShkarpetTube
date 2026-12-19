@@ -1132,5 +1132,6 @@
   "Saved browser profile detected. Connect to reuse it, or forget it to remove the saved sign-in.": "Saved browser profile detected. Connect to reuse it, or forget it to remove the saved sign-in.",
   "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.": "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.",
   "Choose the Google account and YouTube channel to use in ShkarpetTube.": "Choose the Google account and YouTube channel to use in ShkarpetTube.",
-  "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts."
+  "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.",
+  "Copy link with timestamp": "نسخ الرابط مع الطابع الزمني"
 }

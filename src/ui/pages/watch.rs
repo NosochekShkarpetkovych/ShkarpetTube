@@ -120,6 +120,20 @@ fn chapters_open() -> bool {
     CHAPTERS_OPEN.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// Builds a timestamp-aware share action for the currently playing Watch video.
+fn timestamp_share_item(video_id: String) -> crate::ui::app::MenuItem {
+    crate::ui::app::MenuItem::new("clock", translate("Copy link with timestamp"), move |_, cx| {
+        let seconds = {
+            let state = player(cx).read(cx);
+            state.video.as_ref()
+                .filter(|video| video.id.as_str() == video_id.as_str())
+                .map(|_| state.time.max(0.0).floor() as u64)
+                .unwrap_or(0)
+        };
+        copy_to_clipboard(format!("https://youtu.be/{video_id}?t={seconds}"), cx);
+    })
+}
+
 /// Seeks to a chapter or timestamp and brings the player back into view.
 fn jump_to(t: f64, window: &mut Window, cx: &mut App) {
     player(cx).update(cx, |p, cx| {
@@ -1120,8 +1134,15 @@ impl WatchPage {
                                         .child(icon("chevron-down").size_4().text_color(p.text))
                                         .on_click(move |ev, window, cx| toggle_quick_comments_menu(ev.position(), quick_menu_items.clone(), Some(quick_menu_scroll.clone()), window, cx))),
                             )
-                            .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |_, _, cx| {
-                                copy_to_clipboard(format!("https://youtu.be/{share_id}"), cx)
+                            .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |ev, window, cx| {
+                                let id = share_id.clone();
+                                let items = vec![
+                                    crate::ui::app::MenuItem::new("link", translate("Copy link"), move |_, cx| {
+                                        copy_to_clipboard(format!("https://youtu.be/{id}"), cx);
+                                    }),
+                                    timestamp_share_item(share_id.clone()),
+                                ];
+                                open_menu(ev.position(), items, window, cx);
                             }))
                             .child(pill(
                                 "w-dl",
@@ -1140,7 +1161,9 @@ impl WatchPage {
                             }))
                             .child(
                                 pill("w-more", Some("ellipsis"), "", cx).w_9().px_0().justify_center().on_click(move |ev, window, cx| {
-                                    open_menu(ev.position(), video_menu_items(&v_more), window, cx);
+                                    let mut items = video_menu_items(&v_more);
+                                    items.push(timestamp_share_item(v_more.id.clone()));
+                                    open_menu(ev.position(), items, window, cx);
                                 }),
                             ),
                     ),
