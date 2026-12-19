@@ -262,3 +262,11 @@ git ls-files
 Цей запис уточнює застарілі статуси вище. Windows #324 (run 50413011060, SHA cbc3989e117418df74b1755c0a17c16812567d99) завершився SUCCESS; у журналі тестів 339 passed, 0 failed, 41 ignored. Windows #332 (run 50415249333) для code/branch HEAD 2aa2ce7a843914d007a843c502042c192a086775 завершився Build SUCCESS і Test SUCCESS. Package, upload artifact і перевірка libmpv пропущені, не перевірені. PR #2 OPEN Draft, main не змінювався цією синхронізацією. Наступний крок: перевірити актуальний HEAD і продовжити аудит життєвого циклу та вимірювання RAM за планом вище. Ця зміна лише документаційна; новий HEAD потребує власної перевірки Windows CI. Linux CI ігнорувати.
 
 - 19.12.2026: RAM lifecycle follow-up: bounded session-only tab title cache in `src/ui/app.rs` to 512 entries with FIFO eviction, replacing the unbounded global map. Existing IDs update in place; missing titles use existing fallback. Added isolated regression test for capacity, eviction and invalid input. This is a count bound, not a measured RAM saving. Windows Build/Test pending for this commit; no Linux CI. Continue audit of tab/page retention and measure peak RAM on Windows.
+
+
+## RAM lifecycle follow-up (19.12.2026)
+
+- Fixed tab-switch ownership in `src/ui/app.rs`: switching to a background tab now moves its cached page, Back history, Forward history, and playback snapshot into the active `AppView` using `Option::take` / `mem::take`, instead of cloning the entire `Tab`.
+- Removed the now-unneeded `Clone` implementation from `Tab` so future code cannot accidentally duplicate all retained navigation handles.
+- This prevents the inactive-tab copy from keeping pages alive after the active tab prunes them from Back/Forward history. The configured 40-entry combined history limit and navigation behavior are unchanged. This is a lifecycle/ownership correction; RAM savings are not yet measured.
+- Windows #335 (run `50459850523`, HEAD `8020dc529fb6085b98d4741fadbc4985cac976ff`) Build and Test SUCCESS. Packaging and libmpv validation were skipped. The new lifecycle change requires its own Windows Build/Test. Linux CI remains explicitly excluded.

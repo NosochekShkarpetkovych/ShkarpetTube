@@ -994,7 +994,6 @@ pub fn confirm(title: &str, body: &str, confirm: &str, window: &mut Window, cx: 
 
 /// A tab that isn't the one shown. The shown tab lives in AppView's own
 /// route/page/history fields; switching swaps them with one of these.
-#[derive(Clone)]
 struct Tab {
     id: u64,
     route: Route,
@@ -2607,10 +2606,21 @@ impl AppView {
         if self.independent_tab_playback {
             self.activate_tab_player(index, cx);
         }
-        let next = self.tabs[index].clone();
-        self.route = next.route;
-        self.history = next.history;
-        self.forward = next.forward;
+        // Move navigation state into AppView while this tab is active. Keeping a
+        // cloned copy in Tab retained pages even after Back/Forward pruned them.
+        let (next_route, next_page, next_history, next_forward, next_playback) = {
+            let next = &mut self.tabs[index];
+            (
+                next.route.clone(),
+                next.page.take(),
+                std::mem::take(&mut next.history),
+                std::mem::take(&mut next.forward),
+                next.playback.take(),
+            )
+        };
+        self.route = next_route;
+        self.history = next_history;
+        self.forward = next_forward;
         // a watch page for another video than the one playing is built again,
         // which starts its video (the same as going back to it)
         let playing = player(cx).read(cx).video.as_ref().map(|v| v.id.clone());
@@ -2626,7 +2636,7 @@ impl AppView {
         if stale {
             // put back this tab's queue (the watch page keeps a queue its video is in)
             // and carry on where it left off
-            if let (Route::Watch { id, start, .. }, Some((vid, queue, pos, backing, time))) = (&mut self.route, next.playback) {
+            if let (Route::Watch { id, start, .. }, Some((vid, queue, pos, backing, time))) = (&mut self.route, next_playback) {
                 if *id == vid {
                     if queue.iter().any(|v| v.id == vid) {
                         player(cx).update(cx, |p, _| p.replace_queue_with_backing(queue, pos, backing));
@@ -2637,7 +2647,7 @@ impl AppView {
                 }
             }
         }
-        self.page = match next.page {
+        self.page = match next_page {
             Some(p) if !stale => p,
             _ => build_page(&self.route.clone(), window, cx),
         };
