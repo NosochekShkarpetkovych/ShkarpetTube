@@ -19,14 +19,17 @@
 - Ключові функції з ранніх побажань користувача в контрольному стані вже були: wheel-volume behavior для звичайного плеєра/PiP, Fill Window visibility switch, Quick Comments із групами, edit/delete власних коментарів та переклад «Згортати в трей». Користувач окремо підтвердив, що кнопки edit/delete тепер видимі й подобаються; це підтвердження видимості, а не повний end-to-end UI test кожної дії.
 - Порівняння контрольного стану з актуальним HEAD: [da141fa...cbc3989](https://github.com/NosochekShkarpetkovych/ShkarpetTube/compare/da141fad872b403ffb2dcb750f1abc96268fbc4a...cbc3989e117418df74b1755c0a17c16812567d99). GitHub показує 33 commits і 17 змінених шляхів (разом із HANDOFF); це кумулятивний diff, а не 33 незадокументовані зміни.
 
-### Актуальний live state — 19.12.2026
+### Актуальний live state — 19.12.2026 (оновлено після Windows #352)
 
 - Repository: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- **Поточний live branch/code HEAD (19.12.2026):** `cbc3989e117418df74b1755c0a17c16812567d99` — `refactor(downloads): isolate bounded history deserializer`. PR #2 має той самий `head_sha`, OPEN, Draft, base `main`, not merged.
-- **Останній повністю зелений Windows Build + Test code commit:** `57401d7e916ef9f9100e495d50a074a755f949d8`; Windows #319 (`50411912181`) — Build SUCCESS, Test SUCCESS: 339 passed, 0 failed, 41 ignored. Цей commit містив явні imports замість `use super::*` для download memory tests; він пройшов без зміни `recursion_limit=1024`, stack size чи `RUST_MIN_STACK`.
-- Windows #318 (`50411133035`) був на попередньому SHA `4f7aebad34f4f6e48e2681fe992a592d96a4df39`, **до** зміни імпортів; він завершився Build SUCCESS / Test FAILED з `STATUS_STACK_OVERFLOW`. Не трактувати його як перевірку commit `57401d7`.
-- **Поточна перевірка накопичених пізніших змін:** Windows #324 (`50413011060`) для HEAD `cbc3989...` ще `in_progress` на Build; Test pending. #320–#323 — старіші проміжні snapshots. Не позначати поточний HEAD зеленим, доки #324 або пізніший run не завершить Build + Test SUCCESS. Package/Artifact у звичайному PR workflow не вважати перевіреними.
-- Не змінювати `recursion_limit=1024`, не додавати stack-size/`RUST_MIN_STACK` workaround і не маскувати compile failure пропуском тестів. Якщо #324 упаде, звірити точний commit та логи цього прогону.
+- **Поточний branch/code HEAD перед наступним етапом:** `8d8d31b3cb5ee80959f20ab000dd21d11003ae4b`. PR #2: OPEN, Draft, base `main`, not merged.
+- **Останній повністю зелений Windows Build + Test:** workflow #352, run `50471077716`, exact SHA `8d8d31b3cb5ee80959f20ab000dd21d11003ae4b`: Build SUCCESS, Test SUCCESS. Перевірка включає channel page cap/lifecycle changes. [Windows #352](https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50471077716).
+- Попередній branding HEAD `b1de58f038ad69149df8302092ba94a1e953c0d3` також мав зелений Windows #348. Проміжні channel revisions #349/#350 падали на Build, а #351 пройшов Build/Test; остаточна інтеграція load-more helper була перевірена #352.
+- Не змінювати `recursion_limit=1024`, не додавати stack-size/`RUST_MIN_STACK` workaround і не маскувати compile failure пропуском тестів. Package/Artifact не вважати перевіреними без окремого package workflow.
+- **Linux CI повністю ігнорувати:** не запускати, не аналізувати, не виправляти, не додавати його до acceptance criteria.
+- Остання завершена оптимізація каналу на цьому HEAD: максимум 5 000 унікальних елементів у live result set; описи 400 Unicode-символів; дублікати й застарілі continuation-відповіді відсіюються; сортування Latest/Popular/Oldest теж проходить через межі. Це верхня межа даних, не виміряна економія RAM.
+- Наступний активний пункт після HEAD `8d8d31b`: обмежити persistent channel cache окремо від live page state — не більше 120 Item на snapshot і 40 найсвіжіших cache keys загалом; не зберігати continuation, якщо snapshot обрізано, бо токен від кінця більшої сторінки пропустив би елементи. Перевірити Windows Build + Test на точному новому HEAD.
+- Зберігати HANDOFF у кожному коміті разом із кодом. Не торкатися `main`, не merge-ити PR і не force-push-ити.
 
 ### Оцінка готовності глобальної RAM-оптимізації
 
@@ -337,3 +340,6 @@ git ls-files
 
 
 - 19.12.2026: Channel load-more trigger integration — aligned ChannelPage::load_more with the shared maybe_load_more helper, which sets the loading flag before invoking the callback. The page no longer rejects its own deferred request or redundantly sets that flag; it still clears it on completion and when no continuation exists. This prevents a pagination deadlock. Windows Build/Test must validate the final combined channel changes; Linux CI remains excluded.
+
+
+- 19.12.2026: Persistent channel-cache bound — live channel pages may retain up to 5,000 unique items, but a persisted snapshot now stores at most 120 items; if a larger result set is snapshotted, its continuation is dropped because the original continuation points past the full page and would skip rows after truncation. Channel cache keys are globally bounded to the 40 most recently written entries across all versions of the channel-cache namespace. Replacing an entry refreshes recency; unrelated KV settings are untouched. Cache schema version bumped to 4. Added SQLite regression coverage for recency, prefix isolation, and value replacement, plus snapshot-size coverage. This is a deterministic storage/cache bound, not a measured RAM saving. Windows Build/Test required on this exact commit; Linux CI remains excluded.

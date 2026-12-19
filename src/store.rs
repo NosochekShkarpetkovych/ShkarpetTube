@@ -834,6 +834,38 @@ pub fn kv_set(key: &str, v: &str) {
     let _ = save_setting_json(key, &v);
 }
 
+/// Store a namespaced cache entry and keep only its most recently written keys.
+/// Replacing an existing key refreshes its rowid, so the bound behaves as LRU.
+fn kv_set_bounded_on(conn: &mut Connection, key: &str, value: &str, prefix: &str, max_entries: usize) -> Result<()> {
+    if prefix.is_empty() || !key.starts_with(prefix) || max_entries == 0 {
+        anyhow::bail!("invalid bounded kv cache parameters");
+    }
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM kv WHERE key=?1", [key])?;
+    tx.execute(
+        "INSERT INTO kv(key, value) VALUES (?1, ?2)",
+        params![key, serde_json::to_string(value)?],
+    )?;
+    tx.execute(
+        "DELETE FROM kv
+         WHERE substr(key, 1, length(?1)) = ?1
+           AND key NOT IN (
+               SELECT key FROM kv
+               WHERE substr(key, 1, length(?1)) = ?1
+               ORDER BY rowid DESC
+               LIMIT ?2
+           )",
+        params![prefix, max_entries.min(i64::MAX as usize) as i64],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Bounded variant for caches that use one shared key prefix.
+pub fn kv_set_bounded(key: &str, value: &str, prefix: &str, max_entries: usize) {
+    let _ = kv_set_bounded_on(&mut db().lock(), key, value, prefix, max_entries);
+}
+
 // ───────────────────────── subscriptions & profiles ─────────────────────────
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -2897,5 +2929,32 @@ mod feed_video_cache_tests {
         assert_eq!(count, 3);
         assert!(feed_video_cache_get_on(&conn, "a", "1", 1001).is_none());
         assert!(feed_video_cache_get_on(&conn, "b", "4", 1001).is_some());
+    }
+}
+
+#[cfg(test)]
+mod bounded_kv_cache_tests {
+    use super::kv_set_bounded_on;
+    use rusqlite::Connection;
+
+    #[test]
+    fn bounded_kv_cache_keeps_most_recent_keys_and_other_namespaces() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);").unwrap();
+
+        kv_set_bounded_on(&mut conn, "channel_cache_v4:a", "A1", "channel_cache_v", 2).unwrap();
+        kv_set_bounded_on(&mut conn, "channel_cache_v4:b", "B1", "channel_cache_v", 2).unwrap();
+        kv_set_bounded_on(&mut conn, "settings:theme", "dark", "channel_cache_v", 2).unwrap();
+        // Updating an existing key refreshes its recency rather than preserving its old rowid.
+        kv_set_bounded_on(&mut conn, "channel_cache_v4:a", "A2", "channel_cache_v", 2).unwrap();
+        kv_set_bounded_on(&mut conn, "channel_cache_v4:c", "C1", "channel_cache_v", 2).unwrap();
+
+        let keys: Vec<String> = {
+            let mut statement = conn.prepare("SELECT key FROM kv ORDER BY key").unwrap();
+            statement.query_map([], |row| row.get(0)).unwrap().collect::<rusqlite::Result<_>>().unwrap()
+        };
+        assert_eq!(keys, vec!["channel_cache_v4:a", "channel_cache_v4:c", "settings:theme"]);
+        let value: String = conn.query_row("SELECT value FROM kv WHERE key='channel_cache_v4:a'", [], |row| row.get(0)).unwrap();
+        assert_eq!(value, "\"A2\"");
     }
 }
