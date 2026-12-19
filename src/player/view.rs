@@ -819,8 +819,8 @@ impl Render for PlayerView {
             .overflow_hidden()
             .when(mini, |d| d.rounded_t(radius))
             .when(round_all, |d| d.rounded_xl())
-            // mouse wheel = volume in the mini player and picture-in-picture
-            .when(mini || self.pip, |d| {
+            // Only the separate floating PiP window changes volume over the whole picture.
+            .when(self.pip, |d| {
                 d.on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
                     if crate::ui::music::scroll_volume_of(ev, &this.player, cx) {
                         this.player.update(cx, |p, cx| {
@@ -931,14 +931,6 @@ impl Render for PlayerView {
                 .id("click-layer")
                 .absolute()
                 .inset_0()
-                .when(settings.video_wheel_volume && !mini && !self.pip, |layer| {
-                    layer.on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
-                        if crate::ui::music::scroll_volume_of(ev, &this.player, cx) {
-                            this.player.update(cx, |p, cx| p.show_keyboard_feedback(KeyboardFeedback::Volume(p.volume), cx));
-                            this.poke(cx);
-                        }
-                    }))
-                })
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, ev: &MouseDownEvent, _, cx| {
@@ -1517,7 +1509,7 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
     let can_step = pl.video.is_some() && !pl.loading && !pl.audio_only;
     let fill = ui.windowed;
     let debug = {
-        let mut lines = vec![format!("Stream Tube {}", crate::updater::current_version())];
+        let mut lines = vec![format!("ShkarpetTube {}", crate::updater::current_version())];
         lines.extend(pl.stats().into_iter().map(|(k, v)| format!("{k}: {v}")));
         lines.join("\n")
     };
@@ -2331,6 +2323,8 @@ impl PlayerView {
                     // and only there: anywhere else the page scrolls as usual
                     .on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
                         if crate::ui::music::scroll_volume_of(ev, &this.player, cx) {
+                            // Stop bubbling so PiP does not apply the same wheel step twice.
+                            cx.stop_propagation();
                             // the same level popup as the up/down keys
                             this.player.update(cx, |p, cx| {
                                 p.show_keyboard_feedback(KeyboardFeedback::Volume(p.volume), cx)

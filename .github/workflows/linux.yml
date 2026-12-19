@@ -40,7 +40,7 @@ jobs:
         id: pkg
         run: |
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          name="StreamTube-${version}-linux-x86_64"
+          name="ShkarpetTube-${version}-linux-x86_64"
           mkdir -p "dist/$name"
           cp target/release/streamtube "dist/$name/"
           strip "dist/$name/streamtube"
@@ -78,9 +78,9 @@ jobs:
 
           common=(
             -s dir -C "$root" -n streamtube -v "$pkgver" -a x86_64
-            --license MIT --url "https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop"
-            --maintainer "Stream Tube <noreply@github.com>"
-            --description "Stream Tube - a fast native YouTube client with SponsorBlock, DeArrow and Return YouTube Dislike"
+            --license MIT --url "https://github.com/NosochekShkarpetkovych/ShkarpetTube"
+            --maintainer "ShkarpetTube contributors <noreply@github.com>"
+            --description "ShkarpetTube - a fast native YouTube client with SponsorBlock, DeArrow and Return YouTube Dislike"
             --category video
             --after-install packaging/linux/postinst.sh --after-remove packaging/linux/postinst.sh
           )
@@ -199,7 +199,7 @@ jobs:
           # plays video on any distribution without installing anything
           sudo apt-get install -y --no-install-recommends file desktop-file-utils appstream
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          out="dist/StreamTube-${version}-x86_64.AppImage"
+          out="dist/ShkarpetTube-${version}-x86_64.AppImage"
           wget -q -O linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           chmod +x linuxdeploy
 

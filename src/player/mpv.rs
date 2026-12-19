@@ -165,7 +165,7 @@ const LIBRARY_NAMES: &[&str] = &["libmpv.so.2", "libmpv.so.1", "libmpv.so"];
 
 #[cfg(windows)]
 pub(super) const MISSING_WINDOWS_MPV: &str =
-    "libmpv-2.dll is missing. Extract the entire Windows ZIP before opening streamtube.exe, or use the Windows installer.";
+    "libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer.";
 
 /// Linux lookup order for libmpv.
 ///

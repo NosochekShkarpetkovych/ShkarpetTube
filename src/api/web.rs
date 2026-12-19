@@ -6,10 +6,10 @@
 //! the way youtube.com does: the video lands in the account's watch history and
 //! the position you stopped at is what other devices resume from.
 //!
-//! Signing in happens in a real browser (Edge, Chrome, Brave or Chromium) started
-//! with its own empty profile. The app reads that profile's youtube.com cookies over
-//! the browser's local debugging pipe once sign-in is done, then closes the browser
-//! and deletes the profile. Nothing else from the user's browsers is read.
+//! Signing in happens in a dedicated ShkarpetTube browser profile, separate from
+//! the user's normal browser profile. That profile is kept between connections so
+//! Google can remember the account; the app reads only youtube.com cookies over a
+//! private local debugging pipe. The user's normal browser profile is never read.
 use super::http;
 use anyhow::{Context, Result, anyhow};
 use parking_lot::Mutex;
@@ -25,6 +25,46 @@ use std::time::{Duration, Instant};
 pub(super) const WEB_VERSION: &str = "2.20261125.00.00";
 const ORIGIN: &str = "https://www.youtube.com";
 const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26next%3Dhttps%253A%252F%252Fwww.youtube.com%252F";
+const YOUTUBE_HOME_URL: &str = "https://www.youtube.com/";
+const SIGN_IN_PROFILE_DIR: &str = "signin-browser-profile";
+
+fn sign_in_profile_path(data_dir: &std::path::Path) -> PathBuf {
+    data_dir.join(SIGN_IN_PROFILE_DIR)
+}
+
+fn sign_in_start_url(has_existing_login: bool) -> &'static str {
+    if has_existing_login { YOUTUBE_HOME_URL } else { SIGN_IN_URL }
+}
+
+fn prepare_sign_in_profile(profile: &std::path::Path) -> Result<()> {
+    match std::fs::symlink_metadata(profile) {
+        Ok(metadata) => {
+            anyhow::ensure!(
+                metadata.is_dir() && !metadata.file_type().is_symlink(),
+                "The saved ShkarpetTube sign-in profile path is not a normal directory."
+            );
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let mut dir = std::fs::DirBuilder::new();
+            dir.recursive(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                dir.mode(0o700);
+            }
+            dir.create(profile)?;
+        }
+        Err(error) => return Err(error.into()),
+    }
+    // The browser profile contains authentication cookies. Keep its directory
+    // private on Unix even when it already existed from an earlier connection.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(profile, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
 
 #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 struct Session {
@@ -34,6 +74,12 @@ struct Session {
     page_id: Option<String>,
     #[serde(default)]
     history_key: Option<u64>,
+    #[serde(default)]
+    account_channel_handle: Option<String>,
+    #[serde(default)]
+    account_channel_id: Option<String>,
+    #[serde(default)]
+    channel_identity_checked: bool,
     #[serde(skip)]
     identity: Arc<()>,
 }
@@ -71,6 +117,13 @@ pub fn stored_account_name() -> Option<String> {
     session().lock().as_ref().and_then(|s| s.account.clone())
 }
 
+/// Stable random identity for the current browser session, persisted independently
+/// of the user's Google account name. Used to isolate local caches without storing
+/// or deriving a namespace from personal account text.
+pub(crate) fn cache_identity_key() -> Option<u64> {
+    active_session().and_then(|stored| stored.history_key)
+}
+
 /// Whether the browser sign-in is connected.
 pub fn connected() -> bool {
     !crate::incognito::active() && has_stored_session()
@@ -82,6 +135,91 @@ pub fn account_name() -> Option<String> {
         return None;
     }
     stored_account_name()
+}
+
+fn account_header_channel_id(header: &Value) -> Option<String> {
+    header
+        .get("channelId")
+        .and_then(Value::as_str)
+        .filter(|id| id.starts_with("UC"))
+        .map(str::to_owned)
+        .or_else(|| {
+            crate::api::json::find(header, "browseId")
+                .and_then(Value::as_str)
+                .filter(|id| id.starts_with("UC"))
+                .map(str::to_owned)
+        })
+}
+
+fn account_header_channel_handle(header: &Value) -> Option<String> {
+    header
+        .get("channelHandle")
+        .map(crate::api::json::text)
+        .filter(|handle| !handle.trim().is_empty())
+}
+
+pub(crate) fn account_channel_id_for_session(identity: &Arc<()>) -> Option<String> {
+    session().lock().as_ref()
+        .filter(|stored| Arc::ptr_eq(&stored.identity, identity))
+        .and_then(|stored| stored.account_channel_id.clone())
+}
+
+pub(crate) fn account_channel_handle_for_session(identity: &Arc<()>) -> Option<String> {
+    session().lock().as_ref()
+        .filter(|stored| Arc::ptr_eq(&stored.identity, identity))
+        .and_then(|stored| stored.account_channel_handle.clone())
+}
+
+/// Resolve the signed-in YouTube channel once. The Google account name can differ
+/// from a channel's public display name, so comment ownership prefers its channel ID.
+pub(crate) fn refresh_channel_identity(identity: &Arc<()>) {
+    let current = {
+        let guard = session().lock();
+        guard.as_ref()
+            .filter(|stored| Arc::ptr_eq(&stored.identity, identity))
+            .cloned()
+    };
+    let Some(current) = current else { return };
+    if current.channel_identity_checked {
+        return;
+    }
+
+    let Ok(response) = web_call_for_session(identity, "account/account_menu", json!({})) else { return };
+    let Some(header) = crate::api::json::find(&response, "activeAccountHeaderRenderer") else { return };
+    let handle = account_header_channel_handle(header);
+    let mut channel_id = account_header_channel_id(header);
+
+    if channel_id.is_none() {
+        if let Some(handle) = handle.as_deref() {
+            let path = handle.trim();
+            let url = if path.starts_with("http://") || path.starts_with("https://") {
+                path.to_string()
+            } else {
+                format!("https://www.youtube.com/{}", path.trim_start_matches('/'))
+            };
+            if let Ok(resolved) = web_call_for_session(identity, "navigation/resolve_url", json!({ "url": url })) {
+                channel_id = resolved.pointer("/endpoint/browseEndpoint/browseId")
+                    .and_then(Value::as_str)
+                    .filter(|id| id.starts_with("UC"))
+                    .map(str::to_owned)
+                    .or_else(|| account_header_channel_id(&resolved));
+            }
+        }
+    }
+
+    let mut updated = (*current).clone();
+    if handle.is_some() {
+        updated.account_channel_handle = handle;
+    }
+    updated.channel_identity_checked = true;
+    if let Some(id) = channel_id {
+        updated.account_channel_id = Some(id);
+    }
+    let mut guard = session().lock();
+    if guard.as_ref().is_some_and(|stored| Arc::ptr_eq(&stored.identity, identity)) {
+        *guard = Some(Arc::new(updated.clone()));
+        save(Some(&updated));
+    }
 }
 
 /// YouTube answered the stored browser session as signed out (its cookies expired or
@@ -667,24 +805,15 @@ pub fn browser_sign_in(cancel: Arc<AtomicBool>, ready: Arc<AtomicBool>, confirme
     let (_, exe) = find_browser().ok_or_else(|| {
         anyhow!("No supported browser found. Install Google Chrome, Microsoft Edge, Brave, Vivaldi or Chromium, or import a cookies.txt file instead.")
     })?;
-    // the profile folder older versions used
+    // Remove the one-time profile used by older versions, then reuse this
+    // app-owned profile for future connections. Google can remember the account,
+    // so subsequent sign-ins normally need only the channel confirmation.
     let _ = std::fs::remove_dir_all(crate::store::data_dir().join("signin-browser"));
-    let profile = crate::store::data_dir().join(format!("signin-browser-{:016x}", rand::random::<u64>()));
-    let mut dir = std::fs::DirBuilder::new();
-    dir.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        dir.mode(0o700);
-    }
-    dir.create(&profile)?;
-    let result = sign_in_window(&exe, &profile, &cancel, &ready, &confirmed).and_then(|()| read_signed_in_profile(&exe, &profile, &cancel));
-    for _ in 0..8 {
-        if std::fs::remove_dir_all(&profile).is_ok() || !profile.exists() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    let profile = sign_in_profile_path(&crate::store::data_dir());
+    prepare_sign_in_profile(&profile)?;
+    let start_url = sign_in_start_url(profile_has_login(&profile));
+    let result = sign_in_window(&exe, &profile, start_url, &cancel, &ready, &confirmed)
+        .and_then(|()| read_signed_in_profile(&exe, &profile, &cancel));
     let (cookies, page_id) = result?;
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
     connect(cookies, page_id)
@@ -729,8 +858,8 @@ fn profile_in_use(profile: &std::path::Path) -> bool {
 /// Step one: a plain browser window, with nothing attached to it, for the user to
 /// sign in. Returns once they have signed in and chose the channel (or closed the
 /// window after signing in); the window is closed so the browser saves its cookies.
-fn sign_in_window(exe: &std::path::Path, profile: &std::path::Path, cancel: &AtomicBool, ready: &AtomicBool, confirmed: &AtomicBool) -> Result<()> {
-    let mut child = sign_in_command(exe, profile).args(["--new-window", SIGN_IN_URL]).spawn().context("couldn't start the browser")?;
+fn sign_in_window(exe: &std::path::Path, profile: &std::path::Path, start_url: &str, cancel: &AtomicBool, ready: &AtomicBool, confirmed: &AtomicBool) -> Result<()> {
+    let mut child = sign_in_command(exe, profile).args(["--new-window", start_url]).spawn().context("couldn't start the browser")?;
     let started = Instant::now();
     let mut detached = false;
     let result = loop {
@@ -955,6 +1084,17 @@ mod sign_in_cookie_tests {
     use std::path::Path;
 
     #[test]
+    fn sign_in_reuses_a_stable_app_owned_profile_and_skips_the_login_form_when_signed_in() {
+        let data = Path::new("C:/Users/test/AppData/Local/ShkarpetTube");
+        assert_eq!(
+            super::sign_in_profile_path(data),
+            data.join("signin-browser-profile")
+        );
+        assert_eq!(super::sign_in_start_url(false), super::SIGN_IN_URL);
+        assert_eq!(super::sign_in_start_url(true), super::YOUTUBE_HOME_URL);
+    }
+
+    #[test]
     fn needs_login_info_and_both_session_cookies() {
         let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(super::cookie_names_signed_in(&names(&["LOGIN_INFO", "SAPISID", "SID", "PREF"])));
@@ -1130,5 +1270,28 @@ mod devtools_pipe_tests {
         let _ = child.wait();
         let _ = std::fs::remove_dir_all(&profile);
         assert!(ok.is_some(), "no reply over the DevTools pipe");
+    }
+}
+
+#[cfg(test)]
+mod comment_owner_identity_tests {
+    use super::{account_header_channel_handle, account_header_channel_id};
+    use serde_json::Value;
+
+    #[test]
+    fn account_menu_exposes_channel_handle_and_channel_id() {
+        let header: Value = serde_json::from_str(
+            r#"{"accountName":{"runs":[{"text":"Google account"}]},"channelHandle":{"runs":[{"text":"@my-channel"}]},"channelId":"UC-owner-channel"}"#,
+        ).unwrap();
+        assert_eq!(account_header_channel_handle(&header).as_deref(), Some("@my-channel"));
+        assert_eq!(account_header_channel_id(&header).as_deref(), Some("UC-owner-channel"));
+    }
+
+    #[test]
+    fn account_menu_can_use_browse_id_when_direct_channel_id_is_missing() {
+        let header: Value = serde_json::from_str(
+            r#"{"link":{"navigationEndpoint":{"browseEndpoint":{"browseId":"UC-owner-channel"}}}}"#,
+        ).unwrap();
+        assert_eq!(account_header_channel_id(&header).as_deref(), Some("UC-owner-channel"));
     }
 }

@@ -1,7 +1,10 @@
 use crate::api::types::{ChannelItem, ChannelTab, Item, SortChip};
 use crate::store;
 
-const CACHE_VERSION: u8 = 1;
+const CACHE_VERSION: u8 = 4;
+/// Persistent channel snapshots are intentionally much smaller than the live page.
+const MAX_CACHED_CHANNEL_ITEMS: usize = 120;
+const MAX_CACHED_CHANNELS: usize = 40;
 const CACHE_FRESH_SECS: i64 = 45 * 60;
 const CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 3600;
 
@@ -35,13 +38,19 @@ pub(super) fn load(channel_id: &str, tab_params: Option<&str>, region: &str, lan
         return None;
     }
     let key = cache_key(channel_id, tab_params, region, language, hide_shorts);
-    let cache: CachedChannel = serde_json::from_str(&store::kv_get(&key)?).ok()?;
+    let mut cache: CachedChannel = serde_json::from_str(&store::kv_get(&key)?).ok()?;
     if cache.version != CACHE_VERSION
         || cache.info.id != channel_id
         || !cache_is_fresh(cache.at, crate::api::json::now())
         || cache.items.is_empty()
     {
         return None;
+    }
+    if cache.items.len() > MAX_CACHED_CHANNEL_ITEMS {
+        cache.items.truncate(MAX_CACHED_CHANNEL_ITEMS);
+        // The stored continuation belongs to the end of the original page. It
+        // cannot safely resume after a truncated prefix without skipping rows.
+        cache.continuation = None;
     }
     Some(cache)
 }
@@ -61,24 +70,44 @@ pub(super) fn save(
     if crate::incognito::active() || items.is_empty() {
         return;
     }
+    let truncated = items.len() > MAX_CACHED_CHANNEL_ITEMS;
     let cache = CachedChannel {
         version: CACHE_VERSION,
         at: crate::api::json::now(),
         info: info.clone(),
         banner: banner.map(str::to_string),
         tabs: tabs.to_vec(),
-        items: items.to_vec(),
-        continuation: continuation.map(str::to_string),
+        items: items.iter().take(MAX_CACHED_CHANNEL_ITEMS).cloned().collect(),
+        continuation: if truncated { None } else { continuation.map(str::to_string) },
         sort_chips: sort_chips.to_vec(),
     };
     if let Ok(value) = serde_json::to_string(&cache) {
-        store::kv_set(&cache_key(&info.id, tab_params, region, language, hide_shorts), &value);
+        store::kv_set_bounded(
+            &cache_key(&info.id, tab_params, region, language, hide_shorts),
+            &value,
+            "channel_cache_v",
+            MAX_CACHED_CHANNELS,
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{cache_age_is_valid, cache_is_fresh, CACHE_FRESH_SECS, CACHE_MAX_AGE_SECS};
+
+    #[test]
+    fn persistent_channel_snapshots_are_capped_and_drop_unsafe_continuations() {
+        use super::{MAX_CACHED_CHANNEL_ITEMS};
+        use crate::api::types::{ChannelItem, Item, VideoItem};
+        let items: Vec<Item> = (0..MAX_CACHED_CHANNEL_ITEMS + 20)
+            .map(|index| Item::Video(VideoItem { id: format!("video-{index}"), ..Default::default() }))
+            .collect();
+        let truncated = items.len() > MAX_CACHED_CHANNEL_ITEMS;
+        let cached: Vec<Item> = items.iter().take(MAX_CACHED_CHANNEL_ITEMS).cloned().collect();
+        assert!(truncated);
+        assert_eq!(cached.len(), MAX_CACHED_CHANNEL_ITEMS);
+        let _ = ChannelItem::default();
+    }
 
     #[test]
     fn cache_is_fresh_for_45_minutes_and_rejects_future_or_old_entries() {

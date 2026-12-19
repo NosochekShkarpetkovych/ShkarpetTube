@@ -14,13 +14,130 @@ enum Source {
     Local(i64),
 }
 
+struct PlaylistVideoEntry {
+    id: String,
+    title: String,
+    channel_name: String,
+    channel_id: Option<String>,
+    channel_avatar: Option<String>,
+    duration_secs: Option<u64>,
+    duration_text: Option<String>,
+    thumbnail: String,
+    compact_thumbnail: Option<String>,
+    views_text: Option<String>,
+    published_text: Option<String>,
+    published_ts: Option<i64>,
+    is_live: bool,
+    is_short: bool,
+    is_upcoming: bool,
+    playlist_id: Option<String>,
+    is_members_only: bool,
+    /// Session-bound; kept in RAM only because VideoItem intentionally skips it in Serde.
+    feedback_token: Option<String>,
+    resident: Option<Arc<VideoItem>>,
+}
+
+impl PlaylistVideoEntry {
+    fn from_video(video: VideoItem, keep_resident: bool) -> Self {
+        Self {
+            id: video.id.clone(),
+            title: video.title.clone(),
+            channel_name: video.channel_name.clone(),
+            channel_id: video.channel_id.clone(),
+            channel_avatar: video.channel_avatar.clone(),
+            duration_secs: video.duration_secs,
+            duration_text: video.duration_text.clone(),
+            thumbnail: video.thumbnail.clone(),
+            compact_thumbnail: video.compact_thumbnail.clone(),
+            views_text: video.views_text.clone(),
+            published_text: video.published_text.clone(),
+            published_ts: video.published_ts,
+            is_live: video.is_live,
+            is_short: video.is_short,
+            is_upcoming: video.is_upcoming,
+            playlist_id: video.playlist_id.clone(),
+            is_members_only: video.is_members_only,
+            feedback_token: video.feedback_token.clone(),
+            resident: if keep_resident { Some(Arc::new(video)) } else { None },
+        }
+    }
+
+    fn new(video: VideoItem) -> Self {
+        Self::from_video(video, true)
+    }
+
+    fn evicted(video: VideoItem) -> Self {
+        Self::from_video(video, false)
+    }
+
+    fn from_metadata(metadata: store::PlaylistVideoMetadata) -> Self {
+        Self {
+            id: metadata.id,
+            title: metadata.title,
+            channel_name: metadata.channel_name,
+            channel_id: metadata.channel_id,
+            channel_avatar: metadata.channel_avatar,
+            duration_secs: metadata.duration_secs,
+            duration_text: metadata.duration_text,
+            thumbnail: metadata.thumbnail,
+            compact_thumbnail: metadata.compact_thumbnail,
+            views_text: metadata.views_text,
+            published_text: metadata.published_text,
+            published_ts: metadata.published_ts,
+            is_live: metadata.is_live,
+            is_short: metadata.is_short,
+            is_upcoming: metadata.is_upcoming,
+            playlist_id: metadata.playlist_id,
+            is_members_only: metadata.is_members_only,
+            feedback_token: None,
+            resident: None,
+        }
+    }
+
+    /// Keeps card appearance and route behavior intact if the full model is unavailable.
+    fn fallback_video(&self) -> VideoItem {
+        VideoItem {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            channel_name: self.channel_name.clone(),
+            channel_id: self.channel_id.clone(),
+            channel_avatar: self.channel_avatar.clone(),
+            duration_secs: self.duration_secs,
+            duration_text: self.duration_text.clone(),
+            thumbnail: self.thumbnail.clone(),
+            compact_thumbnail: self.compact_thumbnail.clone(),
+            views_text: self.views_text.clone(),
+            published_text: self.published_text.clone(),
+            published_ts: self.published_ts,
+            is_live: self.is_live,
+            is_short: self.is_short,
+            is_upcoming: self.is_upcoming,
+            playlist_id: self.playlist_id.clone(),
+            is_members_only: self.is_members_only,
+            feedback_token: self.feedback_token.clone(),
+            ..Default::default()
+        }
+    }
+}
+
 pub struct PlaylistPage {
     source: Source,
     title: String,
     owner: Option<(String, Option<String>)>,
     count_text: Option<String>,
     description: Option<String>,
-    videos: Load<Vec<VideoItem>>,
+    videos: Load<Vec<PlaylistVideoEntry>>,
+    /// Immutable account/locale namespace captured when this remote playlist was fetched.
+    cache_namespace: Option<String>,
+    /// Region/language captured for the fetch that produced this playlist snapshot.
+    cache_region: Option<String>,
+    cache_language: Option<String>,
+    /// Account identity used for the cache namespace; prevents reusing old-account data.
+    cache_account_key: Option<u64>,
+    /// Set only after all current playlist models have been committed to remote backing.
+    cache_ready: bool,
+    /// Original entry indices that currently own a full VideoItem.
+    resident_indices: std::collections::HashSet<usize>,
     continuation: Option<String>,
     /// Continuation tokens already requested, preventing loops across lazy-loaded pages.
     seen_continuations: std::collections::HashSet<String>,
@@ -42,29 +159,56 @@ impl PlaylistPage {
     pub fn remote(id: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut s = Self::base(Source::Remote(id.clone()));
         s.make_filter(window, cx);
+        let account_key_at_request = crate::api::auth::account_cache_key();
+        let settings_at_request = store::settings_snapshot();
+        let cache_region = settings_at_request.region.clone();
+        let cache_language = settings_at_request.language.clone();
         cx.spawn(async move |this, cx| {
+            // Keep the ID in this async task for cache writes. The blocking network request
+            // receives its own clone, avoiding a move-after-use ownership error.
+            let request_id = id.clone();
             let res = blocking(move || {
-                let own = matches!(id.as_str(), "WL" | "LL") || id.starts_with("LL");
+                let own = matches!(request_id.as_str(), "WL" | "LL") || request_id.starts_with("LL");
                 let signed = crate::api::auth::signed_in();
                 if own && signed {
-                    return crate::api::auth::playlist(&id).map(|p| (p, true));
+                    return crate::api::auth::playlist(&request_id).map(|p| (p, true));
                 }
-                match innertube::playlist(&id) {
+                match innertube::playlist(&request_id) {
                     Ok(p) if !p.videos.is_empty() || !signed => Ok((p, false)),
                     // private / unlisted: only the owner's account can see it
-                    other => crate::api::auth::playlist(&id).map(|p| (p, true)).or_else(|e| other.map(|p| (p, false)).map_err(|_| e)),
+                    other => crate::api::auth::playlist(&request_id).map(|p| (p, true)).or_else(|e| other.map(|p| (p, false)).map_err(|_| e)),
                 }
-            })
-            .await;
+            }).await;
             let _ = this.update(cx, |this, cx| {
                 match res {
                     Ok((p, authed)) => {
                         this.authed = authed;
+                        this.cache_account_key = if authed { account_key_at_request } else { None };
+                        this.cache_region = Some(cache_region.clone());
+                        this.cache_language = Some(cache_language.clone());
                         this.title = p.info.title.clone();
                         this.owner = p.info.channel_name.clone().map(|n| (n, p.info.channel_id.clone()));
                         this.count_text = p.info.video_count_text.clone();
                         this.description = p.description.clone();
-                        this.videos = Load::Ready(p.videos);
+
+                        let namespace_base = if crate::incognito::active() {
+                            None
+                        } else if authed {
+                            match (account_key_at_request, crate::api::auth::account_cache_key()) {
+                                (Some(before), Some(now)) if before == now => Some(format!("account:{before}")),
+                                _ => None,
+                            }
+                        } else {
+                            Some("public".to_string())
+                        };
+                        this.cache_namespace = namespace_base
+                            .map(|base| format!("{base}:{}:{}", cache_region, cache_language));
+                        let namespace = this.remote_cache_namespace().map(str::to_string);
+                        this.cache_ready = namespace.as_deref()
+                            .is_some_and(|ns| store::playlist_remote_videos_set(ns, &id, &p.videos));
+                        // Retain compact metadata for every non-visible row, including
+                        // Incognito and remote-backing write failures.
+                        this.videos = Load::Ready(p.videos.into_iter().map(PlaylistVideoEntry::evicted).collect());
                         this.continuation = p.continuation.filter(|token| !token.is_empty());
                         this.seen_continuations.clear();
                         this.pages_loaded = 0;
@@ -74,8 +218,7 @@ impl PlaylistPage {
                 }
                 cx.notify();
             });
-        })
-        .detach();
+        }).detach();
         s.title = "Playlist".into();
         s
     }
@@ -102,10 +245,10 @@ impl PlaylistPage {
             .filter(|&i| q.is_empty() || videos[i].title.to_lowercase().contains(&q) || videos[i].channel_name.to_lowercase().contains(&q))
             .collect();
         match self.sort {
-            1 => indices.sort_by(|a, b| videos[*a].title.to_lowercase().cmp(&videos[*b].title.to_lowercase())),
-            2 => indices.sort_by(|a, b| videos[*b].duration_secs.unwrap_or(0).cmp(&videos[*a].duration_secs.unwrap_or(0))),
-            3 => indices.sort_by(|a, b| videos[*a].duration_secs.unwrap_or(u64::MAX).cmp(&videos[*b].duration_secs.unwrap_or(u64::MAX))),
-            4 => indices.sort_by(|a, b| videos[*a].channel_name.to_lowercase().cmp(&videos[*b].channel_name.to_lowercase())),
+            1 => indices.sort_by_cached_key(|index| videos[*index].title.to_lowercase()),
+            2 => indices.sort_by_key(|index| std::cmp::Reverse(videos[*index].duration_secs.unwrap_or(0))),
+            3 => indices.sort_by_key(|index| videos[*index].duration_secs.unwrap_or(u64::MAX)),
+            4 => indices.sort_by_cached_key(|index| videos[*index].channel_name.to_lowercase()),
             _ => {}
         }
         indices
@@ -119,6 +262,12 @@ impl PlaylistPage {
             count_text: None,
             description: None,
             videos: Load::Loading,
+            cache_namespace: None,
+            cache_region: None,
+            cache_language: None,
+            cache_account_key: None,
+            cache_ready: false,
+            resident_indices: std::collections::HashSet::new(),
             continuation: None,
             seen_continuations: std::collections::HashSet::new(),
             pages_loaded: 0,
@@ -139,11 +288,138 @@ impl PlaylistPage {
             let pl = store::playlists().into_iter().find(|p| p.id == id);
             self.title = pl.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| "Playlist".into());
             self.protected = pl.as_ref().map(|p| p.protected).unwrap_or(false);
-            let items = store::playlist_items(id);
+            let items = store::playlist_item_metadata(id).into_iter().map(PlaylistVideoEntry::from_metadata).collect::<Vec<_>>();
             self.count_text = Some(tf!("{0} videos", items.len()));
             self.owner = Some(("You".into(), None));
             self.videos = Load::Ready(items);
+            self.resident_indices.clear();
         }
+    }
+
+    fn remote_cache_namespace(&self) -> Option<&str> {
+        if crate::incognito::active() {
+            return None;
+        }
+        if self.authed && self.cache_account_key != crate::api::auth::account_cache_key() {
+            return None;
+        }
+        let settings = store::settings_snapshot();
+        if !playlist_cache_locale_matches(
+            self.cache_region.as_deref()?,
+            self.cache_language.as_deref()?,
+            &settings.region,
+            &settings.language,
+        ) {
+            return None;
+        }
+        self.cache_namespace.as_deref()
+    }
+
+    fn append_videos(&mut self, videos: Vec<VideoItem>) {
+        let namespace = self.remote_cache_namespace().map(str::to_owned);
+        let playlist_id = match &self.source {
+            Source::Remote(id) => Some(id.clone()),
+            Source::Local(_) => None,
+        };
+        if let Some(items) = self.videos.ready_mut() {
+            let mut known: std::collections::HashSet<String> = items.iter().map(|item| item.id.clone()).collect();
+            let mut appended = Vec::new();
+            for video in videos {
+                if known.insert(video.id.clone()) {
+                    appended.push(video);
+                }
+            }
+            if appended.is_empty() {
+                return;
+            }
+            let persisted = if self.cache_ready {
+                match (namespace.as_deref(), playlist_id.as_deref()) {
+                    (Some(namespace), Some(playlist_id)) => {
+                        store::playlist_remote_videos_set(namespace, playlist_id, &appended)
+                    }
+                    _ => false,
+                }
+            } else {
+                false
+            };
+            if !persisted {
+                // Any context/write failure disables eviction for the entire page. This
+                // also prevents later account/locale changes from making new uncached
+                // entries look backed just because an older page had been persisted.
+                self.cache_ready = false;
+            }
+            // The metadata fallback remains renderable if backing is unavailable.
+            items.extend(appended.into_iter().map(PlaylistVideoEntry::evicted));
+        }
+    }
+
+    fn load_entry(entry: &mut PlaylistVideoEntry, source: &Source, namespace: Option<&str>) {
+        if entry.resident.is_some() {
+            return;
+        }
+        let restored = match source {
+            Source::Local(id) => store::playlist_item(*id, &entry.id),
+            Source::Remote(id) => namespace.and_then(|ns| store::playlist_remote_video_get(ns, id, &entry.id)),
+        };
+        if let Some(mut video) = restored {
+            video.feedback_token = entry.feedback_token.clone();
+            entry.resident = Some(Arc::new(video));
+        }
+    }
+
+
+    fn invalidate_remote_backing(&self, video_ids: &[String]) {
+        let (Source::Remote(playlist_id), Some(namespace)) = (&self.source, self.remote_cache_namespace()) else {
+            return;
+        };
+        store::playlist_remote_videos_remove(namespace, playlist_id, video_ids);
+    }
+
+    fn rebuild_resident_indices(&mut self) {
+        self.resident_indices = self.videos.ready().map(|entries| {
+            entries.iter().enumerate()
+                .filter_map(|(index, entry)| entry.resident.is_some().then_some(index))
+                .collect()
+        }).unwrap_or_default();
+    }
+
+    fn maintain_resident_window(&mut self, visible: &[usize]) {
+        let source = match &self.source {
+            Source::Remote(id) => Source::Remote(id.clone()),
+            Source::Local(id) => Source::Local(*id),
+        };
+        let namespace = if self.cache_ready {
+            self.remote_cache_namespace().map(str::to_owned)
+        } else {
+            None
+        };
+        let wanted: std::collections::HashSet<usize> = visible.iter().copied().collect();
+        let previous = std::mem::take(&mut self.resident_indices);
+        let mut next_resident_indices = std::collections::HashSet::new();
+
+        if let Some(entries) = self.videos.ready_mut() {
+            // Full models follow the visible window + overscan in all modes. In Incognito
+            // or when remote backing is missing, rows still render from compact metadata.
+            for index in previous.difference(&wanted) {
+                if let Some(entry) = entries.get_mut(*index) {
+                    entry.resident = None;
+                }
+            }
+            for index in previous.intersection(&wanted) {
+                if entries.get(*index).is_some_and(|entry| entry.resident.is_some()) {
+                    next_resident_indices.insert(*index);
+                }
+            }
+            for index in wanted.difference(&previous) {
+                if let Some(entry) = entries.get_mut(*index) {
+                    Self::load_entry(entry, &source, namespace.as_deref());
+                    if entry.resident.is_some() {
+                        next_resident_indices.insert(*index);
+                    }
+                }
+            }
+        }
+        self.resident_indices = next_resident_indices;
     }
 
     /// Take ownership of the next continuation token, rejecting loops and page-limit overflow.
@@ -198,9 +474,7 @@ impl PlaylistPage {
                 }
                 match res {
                     Ok((videos, next)) => {
-                        if let Some(items) = this.videos.ready_mut() {
-                            innertube::append_unique_videos(items, videos);
-                        }
+                        this.append_videos(videos);
                         this.advance_continuation(next);
                         this.load_failed = false;
                     }
@@ -235,14 +509,23 @@ impl PlaylistPage {
         self.load_failed = false;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            // the whole list, not only the pages loaded so far
-            let mut more = Vec::new();
+            // Append each continuation page immediately. This avoids retaining a second
+            // Vec containing every full VideoItem until the entire playlist is fetched.
             let mut pager = innertube::PlaylistPager::new(first, innertube::MAX_PLAYLIST_PAGES);
             while let Some(tok) = pager.take_next() {
                 match blocking(move || innertube::playlist_continue(&tok, authed)).await {
-                    Ok((vids, next)) => {
-                        more.extend(vids);
+                    Ok((videos, next)) => {
                         pager.advance(next);
+                        let keep_going = this.update(cx, |this, _cx| {
+                            if this.load_serial != serial {
+                                return false;
+                            }
+                            this.append_videos(videos);
+                            true
+                        }).unwrap_or(false);
+                        if !keep_going {
+                            return;
+                        }
                     }
                     Err(_) => break,
                 }
@@ -252,17 +535,18 @@ impl PlaylistPage {
                     return;
                 }
                 this.loading_more = false;
-                if let Some(v) = this.videos.ready_mut() {
-                    innertube::append_unique_videos(v, more);
-                }
                 cx.notify();
                 let watched: Vec<String> = this.videos.ready().map(|v| v.iter().filter(|v| is_watched(&v.id, cx)).map(|v| v.id.clone()).collect()).unwrap_or_default();
                 if watched.is_empty() {
-                    toast(cx, format!("No watched videos in {}", this.title));
+                    toast(cx, tf!("No watched videos in {0}", this.title));
                     return;
                 }
                 let n = watched.len();
-                let body = format!("{n} watched {} will be removed from {}.", if n == 1 { "video" } else { "videos" }, this.title);
+                let body = if n == 1 {
+                    tf!("The watched video will be removed from {0}.", this.title)
+                } else {
+                    tf!("{0} watched videos will be removed from {1}.", n, this.title)
+                };
                 let page = cx.entity().downgrade();
                 confirm("Remove watched videos?", &body, "Remove", window, cx, move |_, cx| {
                     let ids = watched.clone();
@@ -275,12 +559,14 @@ impl PlaylistPage {
 
     fn do_remove_watched(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
         let n = ids.len();
-        let done = format!("Removed {n} watched {}", if n == 1 { "video" } else { "videos" });
+        let done = if n == 1 {
+            t("Removed watched video").to_string()
+        } else {
+            tf!("Removed {0} watched videos", n)
+        };
         match &self.source {
             Source::Local(lid) => {
-                for id in &ids {
-                    store::playlist_remove(*lid, id);
-                }
+                store::playlist_remove_many(*lid, &ids);
                 self.reload_local();
                 toast(cx, done);
                 cx.notify();
@@ -288,14 +574,19 @@ impl PlaylistPage {
             Source::Remote(pid) => {
                 let pid = pid.clone();
                 cx.spawn(async move |this, cx| {
-                    let ids2 = ids.clone();
-                    let res = blocking(move || crate::api::auth::remove_many_from_playlist(&pid, &ids2)).await;
+                    let (res, ids) = blocking(move || {
+                        let result = crate::api::auth::remove_many_from_playlist(&pid, &ids);
+                        (result, ids)
+                    }).await;
                     let _ = this.update(cx, |this, cx| {
                         match res {
                             Ok(()) => {
+                                this.invalidate_remote_backing(&ids);
+                                let ids: std::collections::HashSet<String> = ids.into_iter().collect();
                                 if let Some(v) = this.videos.ready_mut() {
                                     v.retain(|v| !ids.contains(&v.id));
                                 }
+                                this.rebuild_resident_indices();
                                 // the whole list is loaded now, so its length is the count
                                 this.count_text = None;
                                 toast(cx, done);
@@ -327,9 +618,11 @@ impl PlaylistPage {
                     let _ = this.update(cx, |this, cx| {
                         match res {
                             Ok(()) => {
+                                this.invalidate_remote_backing(std::slice::from_ref(&video_id));
                                 if let Some(v) = this.videos.ready_mut() {
                                     v.retain(|v| v.id != video_id);
                                 }
+                                this.rebuild_resident_indices();
                                 // with the whole list loaded its length is the count
                                 if this.continuation.is_none() {
                                     this.count_text = None;
@@ -354,15 +647,43 @@ impl PlaylistPage {
     }
 
     fn play(&mut self, shuffle: bool, start_idx: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut q) = self.videos.ready().cloned() else { return };
+        let selected_id = self.videos.ready().and_then(|entries| entries.get(start_idx)).map(|entry| entry.id.clone());
+        // The playback queue always keeps compact card metadata. The selected video is
+        // restored from backing when available or hydrated by stream lookup using its ID.
+        let backing = if crate::incognito::active() {
+            None
+        } else {
+            match &self.source {
+                Source::Local(id) => Some(crate::player::controller::PlaylistQueueBacking::Local(*id)),
+                Source::Remote(id) if self.cache_ready => self.remote_cache_namespace().map(|namespace| {
+                    crate::player::controller::PlaylistQueueBacking::Remote {
+                        playlist_id: id.clone(),
+                        namespace: namespace.to_string(),
+                        account_key: self.cache_account_key,
+                        authed: self.authed,
+                        region: self.cache_region.clone().unwrap_or_default(),
+                        language: self.cache_language.clone().unwrap_or_default(),
+                    }
+                }),
+                Source::Remote(_) => None,
+            }
+        };
+        let mut q: Vec<VideoItem> = self.videos.ready()
+            .map(|entries| entries.iter().map(PlaylistVideoEntry::fallback_video).collect())
+            .unwrap_or_default();
         if q.is_empty() {
             return;
         }
-        let mut idx = start_idx.min(q.len() - 1);
+        let idx = if shuffle {
+            0
+        } else {
+            let Some(selected_id) = selected_id else { return };
+            let Some(index) = playlist_queue_index(&q, &selected_id) else { return };
+            index
+        };
         if shuffle {
             use rand::seq::SliceRandom;
             q.shuffle(&mut rand::rng());
-            idx = 0;
         }
         let first = q[idx].id.clone();
         let continuation = self.continuation.clone();
@@ -373,7 +694,7 @@ impl PlaylistPage {
             self.loading_more = false;
         }
         player(cx).update(cx, |p, cx| {
-            p.set_playlist_queue(q, idx, continuation, authed, shuffle, cx);
+            p.set_playlist_queue(q, idx, continuation, authed, shuffle, backing, cx);
         });
         let list = if shuffle { None } else { Some(self.playlist_param()) };
         navigate(Route::Watch { id: first, playlist: list, start: None }, window, cx);
@@ -390,8 +711,8 @@ impl Render for PlaylistPage {
         if has_more && !self.loading_more && !self.load_failed && near_bottom(&self.scroll, 900.0) {
             cx.defer_in_entity(|this, cx| this.start_loading_remaining(cx));
         }
-        let videos = self.videos.ready().map(|v| v.as_slice()).unwrap_or(&[]);
-        let thumb = videos.first().map(|v| v.thumbnail.clone());
+        let count_entries=self.videos.ready().map(|v|v.len()).unwrap_or(0);
+        let thumb=self.videos.ready().and_then(|v|v.first()).map(|v|v.thumbnail.clone());
         let radius = rems(0.75 * thumbnail_corner_scale());
         let local_id = if let Source::Local(id) = self.source { Some(id) } else { None };
         let remote_info = self.info.clone();
@@ -448,8 +769,8 @@ impl Render for PlaylistPage {
                 )
             })
             .child({
-                let total: u64 = videos.iter().filter_map(|v| v.duration_secs).sum();
-                let count = self.count_text.clone().unwrap_or_else(|| tf!("{0} videos", videos.len()));
+                let total:u64=self.videos.ready().map(|v|v.iter().filter_map(|e|e.duration_secs).sum()).unwrap_or(0);
+                let count=self.count_text.clone().unwrap_or_else(||tf!("{0} videos",count_entries));
                 let dur = if total >= 3600 { tf!("{0} h {1} min", total / 3600, (total % 3600) / 60) } else if total > 0 { tf!("{0} min", total / 60) } else { String::new() };
                 selectable_text("pl-meta", if dur.is_empty() { count } else { format!("{count}, {dur}") }).text_xs().text_color(p.text2)
             })
@@ -458,7 +779,12 @@ impl Render for PlaylistPage {
                     .flex()
                     .gap_2()
                     .child(icon_button("pl-dl", "download", cx).bg(p.chip).on_click(cx.listener(|this, _, _, cx| {
-                        let vids = this.videos.ready().cloned().unwrap_or_default();
+                        // Downloads need card identity and display metadata, not the
+                        // full description/model payload. Avoid hydrating every playlist item
+                        // from SQLite just to hand the list to the download manager.
+                        let vids = this.videos.ready()
+                            .map(|entries| entries.iter().map(PlaylistVideoEntry::fallback_video).collect())
+                            .unwrap_or_default();
                         crate::downloads::start_many(vids, cx);
                     })))
                     .child(icon_button("pl-share", "share-2", cx).bg(p.chip).on_click(cx.listener(|this, _, _, cx| {
@@ -470,7 +796,7 @@ impl Render for PlaylistPage {
                         d.child(
                             icon_button("pl-save", if saved { "bookmark-check" } else { "bookmark-plus" }, cx).bg(p.chip).on_click(move |_, _, cx| {
                                 store::save_playlist(&info, !saved);
-                                toast(cx, if saved { "Removed from library" } else { "Saved to library" });
+                                toast(cx, t(if saved { "Removed from library" } else { "Saved to library" }));
                                 cx.refresh_windows();
                             }),
                         )
@@ -549,12 +875,24 @@ impl Render for PlaylistPage {
                 let in_watch_later = self.is_watch_later();
                 let scroll_top: f32 = (-self.scroll.offset().y).into();
                 let viewport_height: f32 = self.scroll.viewport_bounds().size.height.into();
-                let range = playlist_virtual_range(shown.len(), scroll_top, viewport_height);
+                let range=playlist_virtual_range(shown.len(),scroll_top,viewport_height);
+                let visible_indices:Vec<usize>=shown.iter().copied().skip(range.start).take(range.end-range.start).collect();
+                self.maintain_resident_window(&visible_indices);
                 if range.start > 0 {
                     col = col.child(div().h(px(PLAYLIST_ROW_HEIGHT * range.start as f32)));
                 }
                 for i in shown.iter().copied().take(range.end).skip(range.start) {
-                    let v = &videos[i];
+                    let Some(entry) = self.videos.ready().and_then(|entries| entries.get(i)) else { continue };
+                    // A cache miss still renders a lightweight metadata-backed row. The
+                    // fallback is temporary, not marked resident, so a later normal-mode
+                    // render can restore the real full model from its backing store.
+                    let fallback;
+                    let v: Arc<VideoItem> = if let Some(video) = entry.resident.as_ref() {
+                        Arc::clone(video)
+                    } else {
+                        fallback = entry.fallback_video();
+                        Arc::new(fallback)
+                    };
                     let extra = if editable {
                         let (page, rid) = (cx.entity().downgrade(), v.id.clone());
                         let label = if in_watch_later { "Remove from Watch later" } else { "Remove from playlist" };
@@ -572,8 +910,8 @@ impl Render for PlaylistPage {
                         .items_center()
                         .gap_2()
                         .child(div().w_6().text_sm().text_color(p.text2).text_center().child((i + 1).to_string()))
-                        .child(div().flex_1().min_w_0().child(compact_row_with(
-                            v,
+                        .child(div().flex_1().min_w_0().child(compact_row_with_shared(
+                            Arc::clone(&v),
                             false,
                             Some({
                                 let entity = cx.entity().downgrade();
@@ -634,6 +972,7 @@ impl Render for PlaylistPage {
 const PLAYLIST_ROW_HEIGHT: f32 = 110.0;
 const PLAYLIST_TOOLBAR_HEIGHT: f32 = 49.0;
 const PLAYLIST_OVERSCAN: usize = 18;
+const PLAYLIST_MAX_RESIDENT_ROWS: usize = 50;
 
 /// Return the two-sided window of playlist rows that should be constructed.
 fn playlist_virtual_range(total: usize, scroll_top: f32, viewport_height: f32) -> std::ops::Range<usize> {
@@ -642,9 +981,36 @@ fn playlist_virtual_range(total: usize, scroll_top: f32, viewport_height: f32) -
     }
     let first_visible = ((scroll_top.max(0.0) - PLAYLIST_TOOLBAR_HEIGHT).max(0.0) / PLAYLIST_ROW_HEIGHT).floor() as usize;
     let visible_count = (viewport_height.max(0.0) / PLAYLIST_ROW_HEIGHT).ceil() as usize + 1;
-    let start = first_visible.saturating_sub(PLAYLIST_OVERSCAN).min(total - 1);
-    let end = first_visible.saturating_add(visible_count).saturating_add(PLAYLIST_OVERSCAN).min(total);
+    let visible_end = first_visible.saturating_add(visible_count).min(total);
+    let visible_rows = visible_end.saturating_sub(first_visible);
+    let mut start = first_visible.saturating_sub(PLAYLIST_OVERSCAN).min(total - 1);
+    let mut end = visible_end.saturating_add(PLAYLIST_OVERSCAN).min(total);
+
+    // Cap overscan on tall displays, but never omit rows that are actually visible.
+    let window_limit = PLAYLIST_MAX_RESIDENT_ROWS.max(visible_rows);
+    if end.saturating_sub(start) > window_limit {
+        let spare = window_limit.saturating_sub(visible_rows);
+        let before = spare / 2;
+        start = first_visible.saturating_sub(before);
+        end = start.saturating_add(window_limit).min(total);
+        if end < visible_end {
+            start = end.saturating_sub(visible_rows);
+        }
+    }
     start..end.max(start + 1)
+}
+
+fn playlist_cache_locale_matches(
+    captured_region: &str,
+    captured_language: &str,
+    current_region: &str,
+    current_language: &str,
+) -> bool {
+    captured_region == current_region && captured_language == current_language
+}
+
+fn playlist_queue_index(queue: &[VideoItem], selected_id: &str) -> Option<usize> {
+    queue.iter().position(|video| video.id == selected_id)
 }
 
 #[cfg(test)]
@@ -677,6 +1043,94 @@ mod playlist_virtualization_tests {
     #[::core::prelude::v1::test]
     fn short_playlists_render_all_rows() {
         assert_eq!(playlist_virtual_range(8, 0.0, 880.0), 0..8);
+    }
+
+    #[::core::prelude::v1::test]
+    fn middle_window_is_bounded_to_about_fifty_rows() {
+        let range = playlist_virtual_range(10_000, 55_000.0, 880.0);
+        assert!(range.len() >= 40);
+        assert!(range.len() <= 50);
+        assert!(range.start > 400);
+    }
+
+    #[::core::prelude::v1::test]
+    fn tall_viewports_keep_visible_rows_but_limit_overscan() {
+        let range = playlist_virtual_range(10_000, 15_000.0, 2_200.0);
+        assert!(range.len() <= PLAYLIST_MAX_RESIDENT_ROWS);
+        let first = ((15_000.0 - PLAYLIST_TOOLBAR_HEIGHT) / PLAYLIST_ROW_HEIGHT).floor() as usize;
+        let visible = (2_200.0 / PLAYLIST_ROW_HEIGHT).ceil() as usize + 1;
+        assert!(range.start <= first);
+        assert!(range.end >= first + visible);
+    }
+
+    #[::core::prelude::v1::test]
+    fn fallback_video_keeps_playable_identity_and_visible_metadata() {
+        let entry = PlaylistVideoEntry::new(VideoItem {
+            id: "video-id".into(),
+            title: "Title".into(),
+            channel_name: "Channel".into(),
+            thumbnail: "thumb".into(),
+            duration_secs: Some(123),
+            ..Default::default()
+        });
+        let fallback = entry.fallback_video();
+        assert_eq!(fallback.id, "video-id");
+        assert_eq!(fallback.title, "Title");
+        assert_eq!(fallback.channel_name, "Channel");
+        assert_eq!(fallback.thumbnail, "thumb");
+        assert_eq!(fallback.duration_secs, Some(123));
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_remote_cache_is_disabled_when_region_or_language_changes() {
+        assert!(playlist_cache_locale_matches("US", "en", "US", "en"));
+        assert!(!playlist_cache_locale_matches("US", "en", "GB", "en"));
+        assert!(!playlist_cache_locale_matches("US", "en", "US", "uk"));
+    }
+
+    #[::core::prelude::v1::test]
+    fn evicted_remote_entries_keep_card_metadata_without_resident_full_models() {
+        let entry = PlaylistVideoEntry::evicted(VideoItem {
+            id: "video-id".into(),
+            title: "Title".into(),
+            channel_name: "Channel".into(),
+            channel_id: Some("UC123".into()),
+            channel_avatar: Some("avatar.png".into()),
+            thumbnail: "thumb".into(),
+            duration_secs: Some(123),
+            feedback_token: Some("session-feedback".into()),
+            description_snippet: Some("large description".into()),
+            ..Default::default()
+        });
+        assert!(entry.resident.is_none());
+        let fallback = entry.fallback_video();
+        assert_eq!(fallback.id, "video-id");
+        assert_eq!(fallback.channel_avatar.as_deref(), Some("avatar.png"));
+        assert_eq!(fallback.feedback_token.as_deref(), Some("session-feedback"));
+        assert_eq!(fallback.duration_secs, Some(123));
+        assert!(fallback.description_snippet.is_none());
+    }
+
+    #[::core::prelude::v1::test]
+    fn metadata_entries_start_without_a_resident_model() {
+        let entry = PlaylistVideoEntry::from_metadata(store::PlaylistVideoMetadata {
+            id: "local-video".into(),
+            channel_avatar: Some("avatar.png".into()),
+            ..Default::default()
+        });
+        assert!(entry.resident.is_none());
+        assert_eq!(entry.fallback_video().channel_avatar.as_deref(), Some("avatar.png"));
+    }
+
+    #[::core::prelude::v1::test]
+    fn queue_selection_uses_video_identity_not_compacted_index() {
+        let queue = vec![
+            VideoItem { id: "first".into(), ..Default::default() },
+            VideoItem { id: "selected".into(), ..Default::default() },
+            VideoItem { id: "last".into(), ..Default::default() },
+        ];
+        assert_eq!(playlist_queue_index(&queue, "selected"), Some(1));
+        assert_eq!(playlist_queue_index(&queue, "missing"), None);
     }
 }
 

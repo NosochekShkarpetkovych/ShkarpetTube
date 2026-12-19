@@ -1,6 +1,6 @@
 //! In-app updates from the project's GitHub releases (pre-releases included).
 use crate::api::http;
-use crate::i18n::tf;
+use crate::i18n::{t, tf};
 use crate::store;
 use crate::ui::{blocking, toast};
 use gpui_kit::*;
@@ -8,12 +8,13 @@ use anyhow::{Context as _, Result, anyhow};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const REPO: &str = "Avaneesh-Inamdar/Stream-Tube-Desktop";
-/// Where release files may come from. The project is moving to the StreamTubeProject
-/// organization; once it has, GitHub serves the files from there, so versions from
-/// before the move have to accept both places to keep updating.
-const RELEASE_REPOS: [&str; 2] = [REPO, "StreamTubeProject/Stream-Tube-Desktop"];
-pub const RELEASES_PAGE: &str = "https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases";
+/// ShkarpetTube is a fork with its own release stream. Never install the parent's
+/// binary as an app update: that would replace this fork's features and branding.
+const REPO: &str = "NosochekShkarpetkovych/ShkarpetTube";
+const RELEASE_REPOS: [&str; 1] = [REPO];
+/// Reject unexpectedly large release assets before they can consume the user's disk.
+const MAX_RELEASE_ASSET_SIZE: u64 = 2 * 1024 * 1024 * 1024;
+pub const RELEASES_PAGE: &str = "https://github.com/NosochekShkarpetkovych/ShkarpetTube/releases";
 
 #[derive(Clone, Debug)]
 pub struct Release {
@@ -106,13 +107,17 @@ fn pick_asset(assets: &[Value]) -> Option<Asset> {
         if !plain || !ours {
             return None;
         }
+        let size = a.get("size").and_then(Value::as_u64)?;
+        if size == 0 || size > MAX_RELEASE_ASSET_SIZE {
+            return None;
+        }
         let sha256 = a
             .get("digest")
             .and_then(Value::as_str)
             .and_then(|d| d.strip_prefix("sha256:"))
             .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
-            .map(str::to_ascii_lowercase);
-        Some(Asset { name: name.to_string(), url: url.to_string(), size: a.get("size").and_then(Value::as_u64).unwrap_or(0), sha256 })
+            .map(str::to_ascii_lowercase)?;
+        Some(Asset { name: name.to_string(), url: url.to_string(), size, sha256: Some(sha256) })
     })
 }
 
@@ -133,16 +138,33 @@ pub(crate) fn file_sha256(path: &std::path::Path) -> Result<String> {
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// The newest published release, if it is newer than this build.
+#[derive(Debug)]
+struct NoPublishedReleases;
+
+impl std::fmt::Display for NoPublishedReleases {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("no published ShkarpetTube releases")
+    }
+}
+
+impl std::error::Error for NoPublishedReleases {}
+
+/// Pick the highest published tag and ignore drafts. Pre-releases remain eligible,
+/// matching this project's update policy.
+fn newest_release(list: &[Value]) -> Option<(String, &Value)> {
+    list.iter()
+        .filter(|release| !release.get("draft").and_then(Value::as_bool).unwrap_or(false))
+        .filter_map(|release| Some((release.get("tag_name")?.as_str()?.to_string(), release)))
+        .max_by(|a, b| parse_version(&a.0).cmp(&parse_version(&b.0)))
+}
+
+/// The newest published ShkarpetTube release, if it is newer than this build.
 pub fn check() -> Result<Option<Release>> {
     let v = http::get_json(&format!("https://api.github.com/repos/{REPO}/releases?per_page=15"))?;
     let list = v.as_array().ok_or_else(|| anyhow!("unexpected reply from GitHub"))?;
-    let newest = list
-        .iter()
-        .filter(|r| !r.get("draft").and_then(Value::as_bool).unwrap_or(false))
-        .filter_map(|r| Some((r.get("tag_name")?.as_str()?.to_string(), r)))
-        .max_by(|a, b| parse_version(&a.0).cmp(&parse_version(&b.0)));
-    let Some((tag, r)) = newest else { return Ok(None) };
+    let Some((tag, r)) = newest_release(list) else {
+        return Err(NoPublishedReleases.into());
+    };
     if !is_newer(&tag, current_version()) {
         return Ok(None);
     }
@@ -183,13 +205,19 @@ pub fn check_now(manual: bool, cx: &mut App) {
             Ok(None) => {
                 set_status(Status::UpToDate, cx);
                 if manual {
-                    toast(cx, tf!("Stream Tube {0} is the latest version", current_version()));
+                    toast(cx, tf!("ShkarpetTube {0} is the latest version", current_version()));
                 }
             }
             Err(e) => {
-                set_status(if manual { Status::Error(e.to_string()) } else { Status::Idle }, cx);
+                let no_releases = e.downcast_ref::<NoPublishedReleases>().is_some();
+                set_status(if manual && !no_releases { Status::Error(e.to_string()) } else { Status::Idle }, cx);
                 if manual {
-                    toast(cx, tf!("Could not check for updates: {0}", e));
+                    let message = if no_releases {
+                        t("No published releases for ShkarpetTube yet").to_string()
+                    } else {
+                        tf!("Could not check for updates: {0}", e)
+                    };
+                    toast(cx, message);
                 }
             }
         });
@@ -255,14 +283,27 @@ pub fn install(cx: &mut App) {
             std::fs::create_dir_all(&dir)?;
             let path = dir.join(&name);
             let mut f = std::fs::File::create(&path)?;
-            http::download_to(&url, &mut f, |done, total| {
-                let total = total.unwrap_or(size).max(1);
-                *p2.lock() = (done as f32 / total as f32).min(1.0);
+            let download = http::download_to(&url, &mut f, |done, total| {
+                if done > size || total.is_some_and(|reported| reported != size) {
+                    return false;
+                }
+                *p2.lock() = (done as f32 / size as f32).min(1.0);
                 true
-            })
-            .context("download failed")?;
+            });
             drop(f);
-            if size > 0 && std::fs::metadata(&path)?.len() != size {
+            if let Err(error) = download {
+                let _ = std::fs::remove_file(&path);
+                return Err(error).context("download failed");
+            }
+            let downloaded_size = match std::fs::metadata(&path) {
+                Ok(metadata) => metadata.len(),
+                Err(error) => {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(error).context("could not inspect the downloaded installer");
+                }
+            };
+            if downloaded_size != size {
+                let _ = std::fs::remove_file(&path);
                 anyhow::bail!("the download is incomplete");
             }
             // the installer runs only if it is exactly the file GitHub has on the release
@@ -270,7 +311,14 @@ pub fn install(cx: &mut App) {
                 let _ = std::fs::remove_file(&path);
                 anyhow::bail!("GitHub gave no checksum for the installer. Download it from the releases page");
             };
-            if file_sha256(&path)? != want {
+            let actual = match file_sha256(&path) {
+                Ok(hash) => hash,
+                Err(error) => {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(error).context("could not verify the downloaded installer");
+                }
+            };
+            if actual != want {
                 let _ = std::fs::remove_file(&path);
                 anyhow::bail!("the download doesn't match the release's checksum");
             }
@@ -304,7 +352,7 @@ fn installer_command(path: &std::path::Path, executable: Option<&std::path::Path
     command.args(["/SP-", "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"]);
     if let Some(dir) = executable.and_then(portable_dir) {
         let mut destination = std::ffi::OsString::from("/DIR=");
-        destination.push(dir);
+        destination.push(&dir);
         command.arg("/PORTABLEUPDATE=1").arg(destination);
     }
     command
@@ -335,25 +383,70 @@ fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{installer_command, is_newer, pick_asset};
+    use super::{installer_command, is_newer, newest_release, pick_asset};
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// Unique, automatically cleaned test directory; never writes into the shared
+    /// application test-data directory or leaves fixtures behind.
+    struct TestTempDir(PathBuf);
+
+    impl TestTempDir {
+        fn new() -> Self {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            loop {
+                let path = std::env::temp_dir().join(format!(
+                    "shkarpettube-updater-test-{}-{}",
+                    std::process::id(),
+                    NEXT.fetch_add(1, Ordering::Relaxed)
+                ));
+                match std::fs::create_dir(&path) {
+                    Ok(()) => return Self(path),
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(error) => panic!("could not create updater test directory: {error}"),
+                }
+            }
+        }
+    }
+
+    impl Drop for TestTempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 
     #[test]
     fn portable_update_targets_the_running_copy() {
-        let dir = crate::store::data_dir().join("Папка Stream Tube");
+        let temp = TestTempDir::new();
+        let dir = temp.0.join("portable");
         std::fs::create_dir_all(&dir).unwrap();
         let executable = dir.join("streamtube.exe");
         let setup = std::path::Path::new("update-setup.exe");
         std::fs::write(dir.join("libmpv-2.dll"), []).unwrap();
         assert!(!installer_command(setup, Some(&executable)).get_args().any(|arg| arg == "/PORTABLEUPDATE=1"));
 
+        let marker = dir.join("streamtube.portable");
+        std::fs::write(&marker, []).unwrap();
+        let marked_command = installer_command(setup, Some(&executable));
+        assert!(marked_command.get_args().any(|arg| arg == "/PORTABLEUPDATE=1"));
+
+        std::fs::remove_file(&marker).unwrap();
         // ZIPs released before the marker shipped include the README.
         std::fs::write(dir.join("README.md"), []).unwrap();
-        let command = installer_command(setup, Some(&executable));
+        let legacy_command = installer_command(setup, Some(&executable));
         let mut destination = std::ffi::OsString::from("/DIR=");
-        destination.push(dir);
-        assert!(command.get_args().any(|arg| arg == "/PORTABLEUPDATE=1"));
-        assert!(command.get_args().any(|arg| arg == destination));
+        destination.push(&dir);
+        assert!(legacy_command.get_args().any(|arg| arg == "/PORTABLEUPDATE=1"));
+        assert!(legacy_command.get_args().any(|arg| arg == destination));
     }
+    #[test]
+    fn uninstaller_only_removes_an_empty_install_directory() {
+        let script = include_str!("../installer/streamtube.iss");
+        assert!(script.contains("Uninstallable=not IsPortableUpdate"));
+        assert!(script.contains("Type: dirifempty; Name: \"{app}\""));
+        assert!(!script.contains("Type: filesandordirs; Name: \"{app}\""));
+    }
+
     #[test]
     fn versions() {
         assert!(is_newer("v0.1.0", "0.1.0-alpha"));
@@ -365,20 +458,64 @@ mod tests {
     }
 
     #[test]
-    fn assets_come_from_this_repo_with_a_checksum() {
+    fn assets_are_only_accepted_from_shkarpettube_releases_with_a_checksum() {
         let ext = if cfg!(windows) { "setup.exe" } else { "linux-x86_64.tar.gz" };
         let asset = |name: &str, url: &str| {
             serde_json::json!({ "name": name, "browser_download_url": url, "size": 5, "digest": format!("sha256:{}", "AB".repeat(32)) })
         };
-        let good = format!("StreamTube-1.0.0-{ext}");
-        let ok = pick_asset(&[asset(&good, &format!("https://github.com/{}/releases/download/v1.0.0/{good}", super::REPO))]).unwrap();
+        let good = format!("ShkarpetTube-1.0.0-{ext}");
+        assert_eq!(super::REPO, "NosochekShkarpetkovych/ShkarpetTube");
+        let own_url = format!("https://github.com/{}/releases/download/v1.0.0/{good}", super::REPO);
+        let ok = pick_asset(&[asset(&good, &own_url)]).unwrap();
         assert_eq!(ok.sha256.as_deref(), Some("ab".repeat(32).as_str()));
-        // another repository, or a name that is a path
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/someone/else/releases/download/v1.0.0/{good}"))]).is_none());
-        assert!(pick_asset(&[asset(&format!("..\\{good}"), &format!("https://github.com/{}/releases/download/v1.0.0/x", super::REPO))]).is_none());
-        // the organization the project is moving to, but not names that only start the same
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/StreamTubeProject/Stream-Tube-Desktop/releases/download/v1.0.0/{good}"))]).is_some());
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/StreamTubeProject/Stream-Tube-Desktop-fork/releases/download/v1.0.0/{good}"))]).is_none());
-        assert!(pick_asset(&[asset(&good, &format!("https://github.com/StreamTubeProjectX/Stream-Tube-Desktop/releases/download/v1.0.0/{good}"))]).is_none());
+
+        let mut no_digest = asset(&good, &own_url);
+        no_digest.as_object_mut().unwrap().remove("digest");
+        assert!(pick_asset(&[no_digest]).is_none());
+        let mut invalid_digest = asset(&good, &own_url);
+        invalid_digest["digest"] = serde_json::json!("sha256:short");
+        assert!(pick_asset(&[invalid_digest]).is_none());
+
+        // A fork must never replace itself with an upstream or unrelated binary.
+        for other_repo in [
+            "Avaneesh-Inamdar/Stream-Tube-Desktop",
+            "StreamTubeProject/Stream-Tube-Desktop",
+            "someone/else",
+        ] {
+            let url = format!("https://github.com/{other_repo}/releases/download/v1.0.0/{good}");
+            assert!(pick_asset(&[asset(&good, &url)]).is_none(), "{other_repo}");
+        }
+        assert!(pick_asset(&[asset(&format!("..\\{good}"), &own_url)]).is_none());
+    }
+
+    #[test]
+    fn oversized_or_size_unknown_release_assets_are_rejected() {
+        let name = "ShkarpetTube-1.0.0-setup.exe";
+        let url = format!("https://github.com/{}/releases/download/v1.0.0/{name}", super::REPO);
+        let asset = |size| serde_json::json!({
+            "name": name,
+            "browser_download_url": url,
+            "size": size,
+            "digest": format!("sha256:{}", "ab".repeat(32))
+        });
+
+        let mut missing = asset(5);
+        missing.as_object_mut().unwrap().remove("size");
+        assert!(pick_asset(&[missing]).is_none());
+        assert!(pick_asset(&[asset(0)]).is_none());
+        assert!(pick_asset(&[asset(super::MAX_RELEASE_ASSET_SIZE + 1)]).is_none());
+        assert!(pick_asset(&[asset(super::MAX_RELEASE_ASSET_SIZE)]).is_some());
+    }
+
+    #[test]
+    fn release_feed_ignores_drafts_and_empty_feed_is_not_latest() {
+        assert!(newest_release(&[]).is_none());
+        let releases = vec![
+            serde_json::json!({ "tag_name": "v9.0.0", "draft": true }),
+            serde_json::json!({ "tag_name": "v1.0.6", "draft": false }),
+            serde_json::json!({ "tag_name": "v1.0.7", "draft": false }),
+        ];
+        let (tag, _) = newest_release(&releases).unwrap();
+        assert_eq!(tag, "v1.0.7");
     }
 }

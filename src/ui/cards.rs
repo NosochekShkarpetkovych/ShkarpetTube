@@ -440,11 +440,14 @@ fn menu_with(v: &VideoItem, extra: &MenuExtra) -> Vec<MenuItem> {
 
 /// A right click on a card opens the same menu as its three-dots button.
 fn right_click_menu(v: &VideoItem, extra: MenuExtra) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
-    let v = v.clone();
+    right_click_menu_shared(Arc::new(v.clone()), extra)
+}
+
+fn right_click_menu_shared(v: Arc<VideoItem>, extra: MenuExtra) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
     move |ev, window, cx| {
         cx.stop_propagation();
         let mut items = selected_text_item(window, cx);
-        items.extend(menu_with(&v, &extra));
+        items.extend(menu_with(v.as_ref(), &extra));
         open_menu(ev.position, items, window, cx);
     }
 }
@@ -504,8 +507,11 @@ fn menu_button(id: SharedString, menu: impl Fn() -> Vec<MenuItem> + 'static, cx:
 /// A video card's three-dots button; `extra` items go into the menu after
 /// "Save to playlist…".
 fn more_button_with(id: SharedString, v: &VideoItem, extra: MenuExtra, cx: &App) -> Stateful<Div> {
-    let v = v.clone();
-    menu_button(id, move || menu_with(&v, &extra), cx)
+    more_button_with_shared(id, Arc::new(v.clone()), extra, cx)
+}
+
+fn more_button_with_shared(id: SharedString, v: Arc<VideoItem>, extra: MenuExtra, cx: &App) -> Stateful<Div> {
+    menu_button(id, move || menu_with(v.as_ref(), &extra), cx)
 }
 
 fn watch_route(v: &VideoItem) -> Route {
@@ -780,21 +786,57 @@ pub fn video_row(v: &VideoItem, thumb_w: Pixels, cx: &mut App) -> AnyElement {
 }
 
 /// Compact playlist or queue row with its own menu actions.
-pub fn compact_row_with(v: &VideoItem, active: bool, on_click: Option<Arc<dyn Fn(&mut Window, &mut App)>>, extra: impl Into<MenuExtra>, cx: &mut App) -> AnyElement {
-    compact_row(v, size(px(168.), px(94.)), active, on_click, extra, cx)
+pub fn compact_row_with(
+    v: &VideoItem,
+    active: bool,
+    on_click: Option<Arc<dyn Fn(&mut Window, &mut App)>>,
+    extra: impl Into<MenuExtra>,
+    cx: &mut App,
+) -> AnyElement {
+    compact_row_with_shared(Arc::new(v.clone()), active, on_click, extra, cx)
+}
+
+/// Playlist rows can pass their resident Arc so card menus share the page's model
+/// rather than cloning a full VideoItem into each menu closure.
+pub fn compact_row_with_shared(
+    v: Arc<VideoItem>,
+    active: bool,
+    on_click: Option<Arc<dyn Fn(&mut Window, &mut App)>>,
+    extra: impl Into<MenuExtra>,
+    cx: &mut App,
+) -> AnyElement {
+    compact_row_shared(v, size(px(168.), px(94.)), active, on_click, extra, cx)
 }
 
 /// A compact row with its thumbnail at `thumb_size`; `extra` items go into the video's menu.
-pub fn compact_row(v: &VideoItem, thumb_size: Size<Pixels>, active: bool, on_click: Option<Arc<dyn Fn(&mut Window, &mut App)>>, extra: impl Into<MenuExtra>, cx: &mut App) -> AnyElement {
+pub fn compact_row(
+    v: &VideoItem,
+    thumb_size: Size<Pixels>,
+    active: bool,
+    on_click: Option<Arc<dyn Fn(&mut Window, &mut App)>>,
+    extra: impl Into<MenuExtra>,
+    cx: &mut App,
+) -> AnyElement {
+    compact_row_shared(Arc::new(v.clone()), thumb_size, active, on_click, extra, cx)
+}
+
+fn compact_row_shared(
+    v: Arc<VideoItem>,
+    thumb_size: Size<Pixels>,
+    active: bool,
+    on_click: Option<Arc<dyn Fn(&mut Window, &mut App)>>,
+    extra: impl Into<MenuExtra>,
+    cx: &mut App,
+) -> AnyElement {
     let extra = extra.into();
     let p = pal(cx);
-    let (title, thumb) = branded(v, cx);
+    let (title, thumb) = branded(v.as_ref(), cx);
     let thumb = if thumb == v.thumbnail {
         v.compact_thumbnail.clone().unwrap_or(thumb)
     } else {
         thumb
     };
-    let route = watch_route(v);
+    let route = watch_route(v.as_ref());
     div()
         .id(SharedString::from(format!("cr-{}", v.id)))
         .on_hover(prefetch_hover(&v.id))
@@ -808,7 +850,7 @@ pub fn compact_row(v: &VideoItem, thumb_size: Size<Pixels>, active: bool, on_cli
         .when(active, |d| d.bg(p.hover))
         .hover(move |s| s.bg(p.surface))
         .on_aux_click(middle_click_tab(route.clone()))
-        .on_mouse_down(MouseButton::Right, right_click_menu(v, extra.clone()))
+        .on_mouse_down(MouseButton::Right, right_click_menu_shared(Arc::clone(&v), extra.clone()))
         .on_click(move |_, window, cx| {
             if has_text_selection(window, cx) {
                 return;
@@ -818,7 +860,7 @@ pub fn compact_row(v: &VideoItem, thumb_size: Size<Pixels>, active: bool, on_cli
                 None => navigate(route.clone(), window, cx),
             }
         })
-        .child(thumbnail(v, thumb, thumb_size.width, thumb_size.height, px(8.), cx))
+        .child(thumbnail(v.as_ref(), thumb, thumb_size.width, thumb_size.height, px(8.), cx))
         .child(
             div()
                 .flex()
@@ -828,7 +870,7 @@ pub fn compact_row(v: &VideoItem, thumb_size: Size<Pixels>, active: bool, on_cli
                 .gap_1()
                 .child(video_title(SharedString::from(format!("crt-{}", v.id)), title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text))
                 .child({
-                    // the channel name opens the channel, like on youtube.com; the rest of the row opens the video
+                    // The channel name opens the channel; the rest of the row opens the video.
                     let cid = v.channel_id.clone();
                     div()
                         .id(SharedString::from(format!("crc-{}", v.id)))
@@ -846,10 +888,10 @@ pub fn compact_row(v: &VideoItem, thumb_size: Size<Pixels>, active: bool, on_cli
                         })
                         .child(gpui_kit::base::SelectableText::new(SharedString::from(format!("crn-{}", v.id)), v.channel_name.clone()))
                 })
-                .child(div().text_xs().text_color(p.text2).truncate().child(meta_line(v)))
-                .children(members_only_label(v, p)),
+                .child(div().text_xs().text_color(p.text2).truncate().child(meta_line(v.as_ref())))
+                .children(members_only_label(v.as_ref(), p)),
         )
-        .child(more_button_with(SharedString::from(format!("crm-{}", v.id)), v, extra, cx))
+        .child(more_button_with_shared(SharedString::from(format!("crm-{}", v.id)), Arc::clone(&v), extra, cx))
         .into_any_element()
 }
 

@@ -30,6 +30,43 @@ enum SearchRow {
     Shorts(Vec<usize>),
     Empty,
     More,
+    Limit,
+}
+
+/// Search pages can be continued indefinitely. Keep a generous, finite
+/// result window per tab and store only text/metadata used by its result rows.
+const MAX_SEARCH_RESULTS: usize = 5_000;
+const MAX_SEARCH_DESCRIPTION_CHARS: usize = 400;
+
+fn bounded_search_text(value: Option<String>) -> Option<String> {
+    value.map(|text| {
+        let mut chars = text.chars();
+        let mut result: String = chars.by_ref().take(MAX_SEARCH_DESCRIPTION_CHARS).collect();
+        if chars.next().is_some() {
+            result.push('…');
+        }
+        result
+    })
+}
+
+fn compact_search_item(mut item: Item) -> Item {
+    match &mut item {
+        Item::Video(video) => {
+            video.description_snippet = bounded_search_text(video.description_snippet.take());
+        }
+        Item::Channel(channel) => {
+            channel.description = bounded_search_text(channel.description.take());
+            // Search cards use only the name, avatar, handle and public counts.
+            // Full About-panel links/facts are fetched again on the channel page.
+            channel.description_links.clear();
+            channel.external_links.clear();
+            channel.view_count_text = None;
+            channel.country_text = None;
+            channel.joined_text = None;
+        }
+        Item::Playlist(_) => {}
+    }
+    item
 }
 
 fn append_results(items: &mut Vec<Item>, incoming: Vec<Item>) {
@@ -42,7 +79,15 @@ fn append_results(items: &mut Vec<Item>, incoming: Vec<Item>) {
         (std::mem::discriminant(item), id.clone())
     };
     let mut seen: HashSet<_> = items.iter().map(key).collect();
-    items.extend(incoming.into_iter().filter(|item| seen.insert(key(item))));
+    for item in incoming {
+        if items.len() >= MAX_SEARCH_RESULTS {
+            break;
+        }
+        let item = compact_search_item(item);
+        if seen.insert(key(&item)) {
+            items.push(item);
+        }
+    }
 }
 
 impl SearchPage {
@@ -88,8 +133,8 @@ impl SearchPage {
                     Ok(p) => {
                         let mut items = Vec::new();
                         append_results(&mut items, p.items);
+                        this.continuation = if items.len() < MAX_SEARCH_RESULTS { p.continuation } else { None };
                         this.items = Load::Ready(Arc::new(items));
-                        this.continuation = p.continuation;
                     }
                     Err(e) => this.items = Load::Error(e.to_string()),
                 }
@@ -120,10 +165,18 @@ impl SearchPage {
                 this.loading_more = false;
                 match res {
                     Ok(p) => {
-                        if let Some(items) = this.items.ready_mut() {
+                        let next = p.continuation;
+                        let result_count = if let Some(items) = this.items.ready_mut() {
                             append_results(Arc::make_mut(items), p.items);
-                        }
-                        this.continuation = p.continuation.filter(|next| this.continuation.as_ref() != Some(next));
+                            items.len()
+                        } else {
+                            0
+                        };
+                        this.continuation = if result_count >= MAX_SEARCH_RESULTS {
+                            None
+                        } else {
+                            next.filter(|next| this.continuation.as_ref() != Some(next))
+                        };
                         this.rows_settings = None;
                     }
                     Err(_) => this.more_failed = true,
@@ -161,7 +214,9 @@ impl SearchPage {
         if !shorts.is_empty() {
             rows.push(SearchRow::Shorts(shorts));
         }
-        if self.continuation.is_some() {
+        if items.len() >= MAX_SEARCH_RESULTS {
+            rows.push(SearchRow::Limit);
+        } else if self.continuation.is_some() {
             rows.push(SearchRow::More);
         } else if rows.is_empty() {
             rows.push(SearchRow::Empty);
@@ -357,6 +412,14 @@ impl Render for SearchPage {
                             ))
                             .into_any_element(),
                         SearchRow::Empty => empty_state("search-x", "No results found", t("Try different keywords or remove filters"), cx).into_any_element(),
+                        SearchRow::Limit => div()
+                            .flex()
+                            .justify_center()
+                            .py_4()
+                            .text_sm()
+                            .text_color(p.text2)
+                            .child(t("Search results limit reached"))
+                            .into_any_element(),
                         SearchRow::More if loading_more => spinner(cx).into_any_element(),
                         SearchRow::More => {
                             let page = page.clone();
@@ -389,7 +452,9 @@ impl Render for SearchPage {
 
 #[cfg(test)]
 mod tests {
-    use super::append_results;
+    use super::{
+        append_results, compact_search_item, MAX_SEARCH_DESCRIPTION_CHARS, MAX_SEARCH_RESULTS,
+    };
     use crate::api::types::{Item, VideoItem};
 
     #[test]
@@ -400,5 +465,35 @@ mod tests {
         append_results(&mut results, vec![video("first"), video("new"), video("new"), video("last")]);
 
         assert_eq!(results, [video("first"), video("new"), video("last")]);
+    }
+
+    #[test]
+    fn search_result_count_is_bounded_across_continuation_pages() {
+        let incoming = (0..MAX_SEARCH_RESULTS + 10)
+            .map(|index| Item::Video(VideoItem { id: format!("video-{index}"), ..Default::default() }))
+            .collect();
+        let mut results = Vec::new();
+
+        append_results(&mut results, incoming);
+        append_results(&mut results, vec![Item::Video(VideoItem { id: "later".into(), ..Default::default() })]);
+
+        assert_eq!(results.len(), MAX_SEARCH_RESULTS);
+        assert_eq!(results.first().and_then(|item| item.as_video()).map(|v| v.id.as_str()), Some("video-0"));
+        assert_eq!(results.last().and_then(|item| item.as_video()).map(|v| v.id.as_str()), Some("video-4999"));
+    }
+
+    #[test]
+    fn search_video_descriptions_are_truncated_without_losing_card_metadata() {
+        let item = Item::Video(VideoItem {
+            id: "video".into(),
+            title: "Title".into(),
+            description_snippet: Some("x".repeat(MAX_SEARCH_DESCRIPTION_CHARS + 20)),
+            ..Default::default()
+        });
+        let compact = compact_search_item(item);
+        let video = compact.as_video().expect("video result");
+        assert_eq!(video.id, "video");
+        assert_eq!(video.title, "Title");
+        assert_eq!(video.description_snippet.as_ref().map(|s| s.chars().count()), Some(MAX_SEARCH_DESCRIPTION_CHARS + 1));
     }
 }
