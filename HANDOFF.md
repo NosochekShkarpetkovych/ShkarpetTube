@@ -552,3 +552,5 @@ git ls-files
 
 
 - 20.12.2026: Timestamp-link format preference — Settings > Player now includes a persistent **Readable timestamp links** toggle. Default is OFF, preserving numeric seconds (for example `?t=125`). When enabled, copied timestamp links use compact notation (`?t=2m05s`; hours use `1h02m05s`). Both Watch-page timestamp-copy actions use the same preference. Added formatting unit tests. Locale catalog translations are being added in the follow-up commits below. Readable notation remains opt-in because YouTube may normalize it inconsistently on some clients. Requires fresh Windows Build + Test + Package on the final exact branch HEAD. Linux CI remains explicitly excluded; `main` remains untouched; PR #3 remains Draft.
+
+- 20.12.2026: Added the readable timestamp preference label and explanation to locale catalogs: ar, az, de, es-419, fr. All locale catalogs must retain matching key counts; remaining locales are updated in subsequent commits.

@@ -1133,5 +1133,7 @@
   "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.": "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.",
   "Choose the Google account and YouTube channel to use in ShkarpetTube.": "Choose the Google account and YouTube channel to use in ShkarpetTube.",
   "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.",
-  "Copy link with timestamp": "Link mit Zeitstempel kopieren"
+  "Copy link with timestamp": "Link mit Zeitstempel kopieren",
+  "Readable timestamp links": "Lesbare Zeitstempel-Links",
+  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Beim Kopieren von Links mit Zeitstempel eine kompakte Zeitangabe wie 2m05s statt der Gesamtsekunden verwenden."
 }
