@@ -4237,7 +4237,7 @@ impl AppView {
                         .when(active, |d| d.bg(p.chip))
                         .hover(move |s| s.bg(p.hover))
                         .child(icon(ic).size_5().text_color(if active { p.accent } else { p.text }))
-                        .child(div().w_full().truncate().text_center().text_size(px(10.)).text_color(p.text).child(label)),
+                        .child(div().w_full().truncate().text_center().text_size(px(10.)).text_color(p.text).child(t(label))),
                     r,
                     None,
                     cx,

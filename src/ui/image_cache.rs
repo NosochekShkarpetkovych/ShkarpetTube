@@ -470,6 +470,15 @@ fn lru_avatar_victim(entries: impl IntoIterator<Item = (u64, bool, u64, u64)>) -
         .map(|(key, _, _, _)| key)
 }
 
+/// Keep the current page and two recently visited page generations warm when memory allows.
+/// The global byte/entry ceilings still win under pressure; LRU eviction then removes
+/// the oldest page first instead of flushing every previous page on each navigation.
+const WARM_PAGE_GENERATIONS: u64 = 3;
+
+fn oldest_warm_generation(current: u64) -> u64 {
+    current.saturating_sub(WARM_PAGE_GENERATIONS - 1)
+}
+
 /// On the current page, an image not drawn for this long is considered off screen.
 const OFF_SCREEN_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -647,18 +656,26 @@ impl LruImageCache {
         victim.is_some_and(|key| self.evict_key(key, cx))
     }
 
-    /// Frees images not drawn on the current page until the cache is within budget.
+    /// Free pages older than the warm navigation window when the global cache is pressured.
+    /// Recent pages remain reusable on Back/Forward while they fit inside the same hard caps.
     fn trim(&mut self, cx: &mut App) -> bool {
-        let gen_ = self.gen_;
-        self.trim_where(|e| e.used_gen < gen_, cx)
+        let oldest_warm = oldest_warm_generation(self.gen_);
+        self.trim_where(|entry| entry.used_gen < oldest_warm, cx)
     }
 
-    /// Like `trim`, and also frees images of the current page that have not been
-    /// drawn for at least `OFF_SCREEN_AFTER`.
+    /// Like `trim`, and also frees off-screen images from the active page after scrolling
+    /// settles. The two most recently visited pages are not treated as off-screen.
     fn trim_off_screen(&mut self, cx: &mut App) -> bool {
         let now = std::time::Instant::now();
         let gen_ = self.gen_;
-        self.trim_where(|e| e.used_gen < gen_ || e.used_at + OFF_SCREEN_AFTER < now, cx)
+        let oldest_warm = oldest_warm_generation(gen_);
+        self.trim_where(
+            |entry| {
+                entry.used_gen < oldest_warm
+                    || (entry.used_gen == gen_ && entry.used_at + OFF_SCREEN_AFTER < now)
+            },
+            cx,
+        )
     }
 
     /// Frees eligible images, least recently shown first, until both the byte
@@ -691,8 +708,8 @@ impl LruImageCache {
 }
 
 /// Called when the user navigates: images drawn from now on belong to the new page.
-/// A moment later (once the new page has drawn), images over budget are freed and
-/// the pages kept for Back/Forward are told to redraw, so they reload what they need.
+/// After it draws, only pages older than the bounded warm window are eligible for
+/// navigation cleanup. Recent Back/Forward pages keep their decoded images when budget allows.
 pub fn on_navigate(cx: &mut App) {
     let Some(images) = cx.try_global::<Images>().map(|i| i.0.clone()) else { return };
     images.update(cx, |c, _| c.gen_ += 1);
@@ -713,9 +730,10 @@ pub fn on_navigate(cx: &mut App) {
 mod memory_bound_tests {
     use super::{
         cache_over_limit, cache_trimmed, highest_priority_index, is_avatar_url,
-        is_image_queue_pressure, lru_avatar_victim, lru_victim, ImageQueuePressure,
-        ImageRequest, ImageWorkQueue, RenderImage, BUDGET_BYTES, MAX_CACHE_ENTRIES,
-        MAX_CACHED_AVATAR_ENTRIES, PENDING_IMAGE_LOADS,
+        is_image_queue_pressure, lru_avatar_victim, lru_victim, oldest_warm_generation,
+        ImageQueuePressure, ImageRequest, ImageWorkQueue, RenderImage, BUDGET_BYTES,
+        MAX_CACHE_ENTRIES, MAX_CACHED_AVATAR_ENTRIES, PENDING_IMAGE_LOADS,
+        WARM_PAGE_GENERATIONS,
     };
     use futures::channel::oneshot;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -787,6 +805,18 @@ mod memory_bound_tests {
         assert!(cache_over_limit(BUDGET_BYTES + 1, 0));
         assert!(cache_trimmed(BUDGET_BYTES * 3 / 4, MAX_CACHE_ENTRIES));
         assert!(!cache_trimmed(BUDGET_BYTES * 3 / 4, MAX_CACHE_ENTRIES + 1));
+    }
+
+    #[test]
+    fn recent_page_generations_stay_warm_until_memory_pressure() {
+        assert_eq!(WARM_PAGE_GENERATIONS, 3);
+        assert_eq!(oldest_warm_generation(0), 0);
+        assert_eq!(oldest_warm_generation(1), 0);
+        assert_eq!(oldest_warm_generation(2), 0);
+        assert_eq!(oldest_warm_generation(3), 1);
+        assert_eq!(oldest_warm_generation(10), 8);
+        assert!((8..=10).all(|generation| generation >= oldest_warm_generation(10)));
+        assert!(7 < oldest_warm_generation(10));
     }
 
     #[test]
