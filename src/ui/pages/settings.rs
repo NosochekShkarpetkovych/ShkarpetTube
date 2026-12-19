@@ -1023,6 +1023,7 @@ impl SettingsPage {
                 cx,
             ))
             .child(row("Show video title in player", "Display the title in the upper-left corner of the player", switch("spt", s.show_player_title, |s, v| s.show_player_title = v, cx), cx))
+            .child(row("Readable timestamp links", "Use a compact format such as 2m05s instead of total seconds when copying timestamp links", switch("readable-share-timestamps", s.readable_share_timestamps, |s, v| s.readable_share_timestamps = v, cx), cx))
             .child(row(
                 "Default quality",
                 "Maximum resolution to start videos at. Above 4K, videos are scaled down to 4K",

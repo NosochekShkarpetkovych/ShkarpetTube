@@ -121,16 +121,34 @@ fn chapters_open() -> bool {
 }
 
 /// Builds a timestamp-aware share action for the currently playing Watch video.
+fn format_share_timestamp(seconds: u64, readable: bool) -> String {
+    if !readable {
+        return seconds.to_string();
+    }
+    let hours = seconds / 3600;
+    let minutes = (seconds % 3600) / 60;
+    let secs = seconds % 60;
+    if hours > 0 {
+        format!("{hours}h{minutes:02}m{secs:02}s")
+    } else if minutes > 0 {
+        format!("{minutes}m{secs:02}s")
+    } else {
+        format!("{secs}s")
+    }
+}
+
 fn timestamp_share_item(video_id: String) -> crate::ui::app::MenuItem {
     crate::ui::app::MenuItem::new("clock", translate("Copy link with timestamp"), move |_, cx| {
-        let seconds = {
+        let (seconds, readable) = {
             let state = player(cx).read(cx);
-            state.video.as_ref()
+            let seconds = state.video.as_ref()
                 .filter(|video| video.id.as_str() == video_id.as_str())
                 .map(|_| state.time.max(0.0).floor() as u64)
-                .unwrap_or(0)
+                .unwrap_or(0);
+            (seconds, store::settings_snapshot().readable_share_timestamps)
         };
-        copy_to_clipboard(format!("https://youtu.be/{video_id}?t={seconds}"), cx);
+        let timestamp = format_share_timestamp(seconds, readable);
+        copy_to_clipboard(format!("https://youtu.be/{video_id}?t={timestamp}"), cx);
     })
 }
 
@@ -3033,5 +3051,26 @@ mod queue_merge_tests {
                 .collect::<Vec<_>>(),
             vec![&*translate("Copy channel name")],
         );
+    }
+}
+
+
+#[cfg(test)]
+mod share_timestamp_tests {
+    use super::format_share_timestamp;
+
+    #[test]
+    fn numeric_timestamp_is_the_default_format() {
+        assert_eq!(format_share_timestamp(125, false), "125");
+    }
+
+    #[test]
+    fn readable_timestamp_uses_minutes_and_padded_seconds() {
+        assert_eq!(format_share_timestamp(125, true), "2m05s");
+    }
+
+    #[test]
+    fn readable_timestamp_includes_hours_when_needed() {
+        assert_eq!(format_share_timestamp(3725, true), "1h02m05s");
     }
 }

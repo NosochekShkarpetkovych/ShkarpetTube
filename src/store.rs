@@ -236,6 +236,8 @@ pub struct Settings {
     pub only_youtube_playlists_in_save: bool,
     /// delete the downloaded installer/package after updating
     pub delete_installer_after_update: bool,
+    /// Use compact YouTube timestamp notation (e.g. 2m05s) in copied share links.
+    pub readable_share_timestamps: bool,
 }
 
 impl Default for Settings {
@@ -345,6 +347,7 @@ impl Default for Settings {
             show_topbar_settings: true,
             only_youtube_playlists_in_save: false,
             delete_installer_after_update: true,
+            readable_share_timestamps: false,
             download_dir: dirs::download_dir()
                 .map(|d| d.join("Stream Tube").to_string_lossy().into_owned())
                 .unwrap_or_default(),
