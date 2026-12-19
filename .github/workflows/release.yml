@@ -52,8 +52,6 @@ jobs:
 
   windows:
     needs: check
-    permissions:
-      contents: write
     uses: ./.github/workflows/windows.yml
     with:
       package: true
