@@ -863,8 +863,7 @@ fn kv_set_bounded_on(conn: &mut Connection, key: &str, value: &str, prefix: &str
 
 /// Bounded variant for caches that use one shared key prefix.
 pub fn kv_set_bounded(key: &str, value: &str, prefix: &str, max_entries: usize) {
-    let mut conn = db().lock();
-    let _ = kv_set_bounded_on(&mut conn, key, value, prefix, max_entries);
+    let _ = kv_set_bounded_on(&mut db().lock(), key, value, prefix, max_entries);
 }
 
 // ───────────────────────── subscriptions & profiles ─────────────────────────

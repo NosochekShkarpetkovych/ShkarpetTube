@@ -19,16 +19,18 @@
 - Ключові функції з ранніх побажань користувача в контрольному стані вже були: wheel-volume behavior для звичайного плеєра/PiP, Fill Window visibility switch, Quick Comments із групами, edit/delete власних коментарів та переклад «Згортати в трей». Користувач окремо підтвердив, що кнопки edit/delete тепер видимі й подобаються; це підтвердження видимості, а не повний end-to-end UI test кожної дії.
 - Порівняння контрольного стану з актуальним HEAD: [da141fa...cbc3989](https://github.com/NosochekShkarpetkovych/ShkarpetTube/compare/da141fad872b403ffb2dcb750f1abc96268fbc4a...cbc3989e117418df74b1755c0a17c16812567d99). GitHub показує 33 commits і 17 змінених шляхів (разом із HANDOFF); це кумулятивний diff, а не 33 незадокументовані зміни.
 
-### Актуальний live state — 19.12.2026 (оновлено після Windows #352)
+### Актуальний live state — 19.12.2026 (оновлено після persistent channel-cache bound)
 
 - Repository: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- **Поточний branch/code HEAD перед наступним етапом:** `8d8d31b3cb5ee80959f20ab000dd21d11003ae4b`. PR #2: OPEN, Draft, base `main`, not merged.
-- **Останній повністю зелений Windows Build + Test:** workflow #352, run `50471077716`, exact SHA `8d8d31b3cb5ee80959f20ab000dd21d11003ae4b`: Build SUCCESS, Test SUCCESS. Перевірка включає channel page cap/lifecycle changes. [Windows #352](https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50471077716).
-- Попередній branding HEAD `b1de58f038ad69149df8302092ba94a1e953c0d3` також мав зелений Windows #348. Проміжні channel revisions #349/#350 падали на Build, а #351 пройшов Build/Test; остаточна інтеграція load-more helper була перевірена #352.
+- **Поточний branch/code HEAD:** `d032dff5b5fe61006c9a073d4ecdce0ab3cb10f7` — `test(channel-cache): cover bounded snapshot truncation`. PR #2: OPEN, Draft, base `main`, not merged.
+- **Останній повністю зелений Windows Build + Test:** workflow #352, run `50471077716`, exact SHA `8d8d31b3cb5ee80959f20ab000dd21d11003ae4b`: Build SUCCESS, Test SUCCESS. [Windows #352](https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50471077716).
+- Windows #353 (run `50472336210`) перевіряє попередній persistent-cache commit `2ff6a4431fab7f0f4c4dea68fd87d0ae77b14cb2`; на момент запису він in progress. Він НЕ перевіряє поточний HEAD `d032dff`. Для поточного HEAD потрібен окремий Windows Build + Test SUCCESS.
+- Проміжні channel revisions #349/#350 падали на Build; #351 і фінальна інтеграція load-more helper у #352 пройшли Build/Test. Не приховувати проміжні помилки; орієнтуватися на точний SHA.
 - Не змінювати `recursion_limit=1024`, не додавати stack-size/`RUST_MIN_STACK` workaround і не маскувати compile failure пропуском тестів. Package/Artifact не вважати перевіреними без окремого package workflow.
 - **Linux CI повністю ігнорувати:** не запускати, не аналізувати, не виправляти, не додавати його до acceptance criteria.
-- Остання завершена оптимізація каналу на цьому HEAD: максимум 5 000 унікальних елементів у live result set; описи 400 Unicode-символів; дублікати й застарілі continuation-відповіді відсіюються; сортування Latest/Popular/Oldest теж проходить через межі. Це верхня межа даних, не виміряна економія RAM.
-- Наступний активний пункт після HEAD `8d8d31b`: обмежити persistent channel cache окремо від live page state — не більше 120 Item на snapshot і 40 найсвіжіших cache keys загалом; не зберігати continuation, якщо snapshot обрізано, бо токен від кінця більшої сторінки пропустив би елементи. Перевірити Windows Build + Test на точному новому HEAD.
+- Channel live result sets обмежені 5 000 унікованих елементів; описи — 400 Unicode-символів; дублікати й застарілі continuation-відповіді відсіюються; сортування Latest/Popular/Oldest теж проходить через межі.
+- Persistent channel cache тепер має окремі межі: максимум 120 Item на snapshot і 40 найсвіжіших cache keys загалом. Якщо snapshot обрізаний, continuation не зберігається, щоб не перескочити пропущені елементи. KV pruning ізольований префіксом `channel_cache_v`; налаштування та інші KV namespace не зачіпаються. Cache schema version — 4.
+- **Наступний активний пункт:** завершити аудит lifecycle page/entity retention після переходів, закриття вкладок, зміни акаунта та виходу з Incognito; далі — вимірювання RAM на Windows за сценаріями, визначеними нижче.
 - Зберігати HANDOFF у кожному коміті разом із кодом. Не торкатися `main`, не merge-ити PR і не force-push-ити.
 
 ### Оцінка готовності глобальної RAM-оптимізації
@@ -346,3 +348,6 @@ git ls-files
 
 
 - 19.12.2026: Persistent channel-cache helper cleanup — extracted one shared bounded-snapshot helper used by both save and load paths, with a regression test for both truncated and complete pages. Kept the KV write guard explicit while holding the SQLite connection lock. This follow-up is part of the persistent channel-cache bound; validate the combined exact HEAD with Windows Build/Test. Linux remains excluded.
+
+
+- 19.12.2026: HANDOFF live-state refresh — updated the authoritative current HEAD to `d032dff5b5fe61006c9a073d4ecdce0ab3cb10f7`, distinguished the last green Windows #352 from in-progress #353 on its parent commit, recorded the persistent channel cache limits, and clarified that the current HEAD still requires its own Windows Build/Test run. Linux remains excluded.
