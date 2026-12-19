@@ -41,6 +41,24 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Validate Windows RAM measurement helper
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/measure-memory.ps1'),
+            [ref]$tokens,
+            [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object {
+              Write-Host $_.Message
+              Write-Host $_.Extent.Text
+            }
+            throw "PowerShell syntax validation failed"
+          }
+
       - uses: Swatinem/rust-cache@v2
 
       # libmpv is loaded at runtime, so building and testing don't need it

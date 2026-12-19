@@ -316,3 +316,6 @@ git ls-files
 
 
 - 19.12.2026: RAM measurement helper static review — fixed its console wording so it no longer advises Ctrl+C (which could interrupt before CSV export). The helper is committed, but has not yet been executed under Windows PowerShell in this session; first user smoke test should use a 5-second capture before collecting scenario data.
+
+
+- 19.12.2026: Windows CI now includes a PowerShell Parser syntax check for `scripts/measure-memory.ps1` before Rust Build/Test. This validates script grammar on the Windows runner; it does not execute a real process capture or replace the user's manual RAM scenarios.
