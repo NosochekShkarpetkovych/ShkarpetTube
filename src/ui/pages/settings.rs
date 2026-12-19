@@ -883,7 +883,9 @@ impl SettingsPage {
                                 .child(pill("web-forget", Some("trash-2"), "Forget saved browser profile", cx).on_click(|_, _, cx| crate::ui::app::forget_web_profile(cx))),
                         ),
                         None if crate::api::web::has_saved_browser_profile() => (
-                            t("Saved browser profile detected. Connect to reuse it, or forget it to remove the saved sign-in.").to_string(),
+                            crate::api::web::saved_profile_account_name()
+                                .map(|name| tf!("Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.", name))
+                                .unwrap_or_else(|| t("Saved browser profile detected. Connect to reuse it, or forget it to remove the saved sign-in.").to_string()),
                             div().flex().gap_1()
                                 .child(pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)))
                                 .child(pill("web-switch", Some("users"), "Switch Google account", cx).on_click(|_, _, cx| crate::ui::app::open_web_account_switch(cx)))

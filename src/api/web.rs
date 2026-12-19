@@ -130,6 +130,13 @@ pub fn connected() -> bool {
     !crate::incognito::active() && has_stored_session()
 }
 
+/// Display name associated with the account remembered by the dedicated browser profile.
+/// Kept separately so it remains visible after a soft Disconnect.
+pub fn saved_profile_account_name() -> Option<String> {
+    crate::store::kv_get("web_saved_profile_account")
+        .filter(|name| !name.trim().is_empty())
+}
+
 /// The account name the browser session belongs to.
 pub fn account_name() -> Option<String> {
     if crate::incognito::active() {
@@ -273,6 +280,7 @@ pub fn forget_browser_profile() -> Result<()> {
         Err(error) => return Err(error.into()),
     }
     disconnect();
+    crate::store::kv_set("web_saved_profile_account", "");
     Ok(())
 }
 
@@ -855,7 +863,9 @@ pub fn browser_sign_in(cancel: Arc<AtomicBool>, ready: Arc<AtomicBool>, confirme
         .and_then(|()| read_signed_in_profile(&exe, &profile, &cancel));
     let (cookies, page_id) = result?;
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
-    connect(cookies, page_id)
+    let account = connect(cookies, page_id)?;
+    crate::store::kv_set("web_saved_profile_account", &account);
+    Ok(account)
 }
 
 fn sign_in_command(exe: &std::path::Path, profile: &std::path::Path) -> std::process::Command {
