@@ -387,6 +387,8 @@ pub fn install(cx: &mut App) {
     let p2 = progress.clone();
     let result: std::sync::Arc<parking_lot::Mutex<Option<Result<std::path::PathBuf>>>> = Default::default();
     let r2 = result.clone();
+    // Keep the release metadata available to the UI progress task after this worker starts.
+    let provenance_tag = rel.tag.clone();
     std::thread::spawn(move || {
         let res = (|| -> Result<std::path::PathBuf> {
             // the app's own folder, not a predictable path in a shared temp folder
@@ -434,7 +436,7 @@ pub fn install(cx: &mut App) {
                 let _ = std::fs::remove_file(&path);
                 anyhow::bail!("the download doesn't match the release's checksum");
             }
-            if let Err(error) = verify_release_provenance(&path, &rel.tag, &name, &actual) {
+            if let Err(error) = verify_release_provenance(&path, &provenance_tag, &name, &actual) {
                 let _ = std::fs::remove_file(&path);
                 return Err(error).context("the installer was not started");
             }
