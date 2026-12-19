@@ -734,11 +734,18 @@ pub struct WebLoginFlow {
     channel_ready: Arc<std::sync::atomic::AtomicBool>,
     channel_confirmed: Arc<std::sync::atomic::AtomicBool>,
     attempt: u64,
+    switch_account: bool,
 }
 
 pub fn open_web_sign_in(cx: &mut App) {
     if let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) {
-        app.update(cx, |a, cx| a.start_web_sign_in(cx));
+        app.update(cx, |a, cx| a.start_web_sign_in(cx, false));
+    }
+}
+
+pub fn open_web_account_switch(cx: &mut App) {
+    if let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) {
+        app.update(cx, |a, cx| a.start_web_sign_in(cx, true));
     }
 }
 
@@ -772,6 +779,23 @@ pub fn import_web_cookies(cx: &mut App) {
         });
     })
     .detach();
+}
+
+pub fn forget_web_profile(cx: &mut App) {
+    match crate::api::web::forget_browser_profile() {
+        Ok(()) => {
+            super::history::refresh_current(cx, false);
+            if let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) {
+                app.update(cx, |a, cx| {
+                    a.invalidate_background_page_cache();
+                    cx.notify();
+                });
+            }
+            toast(cx, t("Saved browser profile removed"));
+        }
+        Err(error) => toast(cx, crate::ui::friendly_error(&format!("{error:#}"))),
+    }
+    cx.refresh_windows();
 }
 
 pub fn disconnect_web(cx: &mut App) {
@@ -2192,7 +2216,7 @@ impl AppView {
         .detach();
     }
 
-    fn start_web_sign_in(&mut self, cx: &mut Context<Self>) {
+    fn start_web_sign_in(&mut self, cx: &mut Context<Self>, switch_account: bool) {
         use std::sync::atomic::{AtomicBool, Ordering};
         if let Some(c) = self.web_login.cancel.take() {
             c.store(true, Ordering::Relaxed);
@@ -2206,6 +2230,7 @@ impl AppView {
         let confirmed = Arc::new(AtomicBool::new(false));
         self.web_login.channel_confirmed = confirmed.clone();
         self.web_login.error = None;
+        self.web_login.switch_account = switch_account;
         self.web_login.browser = crate::api::web::browser_name();
         self.dialog = Some(Dialog::WebSignIn);
         cx.notify();
@@ -2233,7 +2258,7 @@ impl AppView {
         .detach();
         cx.spawn(async move |this, cx| {
             let c2 = cancel.clone();
-            let res = blocking(move || crate::api::web::browser_sign_in(c2, ready, confirmed)).await;
+            let res = blocking(move || crate::api::web::browser_sign_in(c2, ready, confirmed, switch_account)).await;
             let _ = this.update(cx, |t, cx| {
                 if t.web_login.attempt != attempt {
                     return;
@@ -2299,14 +2324,17 @@ impl AppView {
                             .flex()
                             .gap_2()
                             .child(cancel)
-                            .child(pill("wsi-retry", Some("refresh-cw"), "Try again", cx).on_click(cx.listener(|this, _, _, cx| this.start_web_sign_in(cx)))),
+                            .child(pill("wsi-retry", Some("refresh-cw"), "Try again", cx).on_click(cx.listener(|this, _, _, cx| {
+                                let switch_account = this.web_login.switch_account;
+                                this.start_web_sign_in(cx, switch_account);
+                            }))),
                     ),
             );
         } else if self.web_login.channel_ready.load(Ordering::Relaxed) {
             let confirmed = self.web_login.channel_confirmed.load(Ordering::Relaxed);
             col = col
                 .child(div().text_sm().text_color(p.text2).child(t(
-                    "In the browser, open your YouTube profile menu and choose the channel for your watch history.",
+                    if self.web_login.switch_account { "Choose the Google account and YouTube channel to use in ShkarpetTube." } else { "In the browser, open your YouTube profile menu and choose the channel for your watch history." },
                 )))
                 .child(div().flex().flex_wrap().justify_end().gap_2().child(cancel).child(
                     pill("wsi-use-channel", None, if confirmed { "Waiting for sign-in…" } else { "Use current YouTube channel" }, cx)
@@ -2329,7 +2357,7 @@ impl AppView {
                             div()
                                 .text_xs()
                                 .text_color(p.text3)
-                                .child(t("Videos you watch in ShkarpetTube then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.")),
+                                .child(t("The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.")),
                         )
                         .child(
                             div()
