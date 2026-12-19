@@ -259,6 +259,7 @@ impl ChannelPage {
         }
         self.tab_items = Load::Loading;
         self.continuation = None;
+        self.loading_more = false;
         self.serial += 1;
         let serial = self.serial;
         let info = self.data.ready().map(|d| d.info.clone());
@@ -283,8 +284,10 @@ impl ChannelPage {
                                 }
                             }
                         }
-                        this.tab_items = Load::Ready(p.items);
-                        this.continuation = p.continuation;
+                        let mut items = Vec::new();
+                        append_channel_items(&mut items, p.items);
+                        this.continuation = if items.len() < MAX_CHANNEL_ITEMS { p.continuation } else { None };
+                        this.tab_items = Load::Ready(items);
                     }
                     Err(e) => this.tab_items = Load::Error(e.to_string()),
                 }
@@ -577,6 +580,7 @@ impl Render for ChannelPage {
             Load::Loading => spinner(cx).into_any_element(),
             Load::Error(e) => error_state(e, cx).into_any_element(),
             Load::Ready(items) => {
+                let at_limit = items.len() >= MAX_CHANNEL_ITEMS;
                 let items: Vec<&Item> = items
                     .iter()
                     .filter(|i| match i {
@@ -586,7 +590,6 @@ impl Render for ChannelPage {
                         _ => true,
                     })
                     .collect();
-                let at_limit = items.len() >= MAX_CHANNEL_ITEMS;
                 if items.is_empty() {
                     empty_state("video-off", "This channel has no content here", "", cx).into_any_element()
                 } else if tab_kind == "shorts" && self.searching.is_none() {
