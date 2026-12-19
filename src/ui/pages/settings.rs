@@ -1787,145 +1787,17 @@ impl SettingsPage {
         }))
     }
 
-    /// Fork-owned settings and UI features omitted from the first Features catalogue pass.
-    /// Keep rows as separate statements to limit GPUI builder expression depth in Windows test builds.
-    fn features_navigation(&self, cx: &mut Context<Self>) -> Div {
-        // Capture the color value, not cx: later rows need cx mutably for exact setting links.
-        let built_in_color = pal(cx).text2;
-        let built_in = || div().text_sm().font_weight(FontWeight::MEDIUM).text_color(built_in_color).child(t("Built in"));
-        let mut rows = div().flex().flex_col().gap_3();
-
-        rows = rows.child(row("Logo", "Choose the wordmark shown in the app header",
-            self.open_setting_button("features-logo", "Logo", cx), cx));
-        rows = rows.child(row("YouTube watch history", "",
-            self.open_setting_button("features-watch-history", "YouTube watch history", cx), cx));
-        rows = rows.child(row("App language", "",
-            self.open_setting_button("features-app-language", "App language", cx), cx));
-        rows = rows.child(row("Always show tab bar", "Keep the tab bar visible even when only one tab is open",
-            self.open_setting_button("features-tab-bar", "Always show tab bar", cx), cx));
-        rows = rows.child(row("Show Back button", "Show or hide Back navigation in the top bar",
-            self.open_setting_button("features-topbar-back", "Show Back button", cx), cx));
-        rows = rows.child(row("Show Forward button", "Show or hide Forward navigation in the top bar",
-            self.open_setting_button("features-topbar-forward", "Show Forward button", cx), cx));
-        rows = rows.child(row("Show Refresh button", "Show or hide Refresh in the top bar",
-            self.open_setting_button("features-topbar-refresh", "Show Refresh button", cx), cx));
-        rows = rows.child(row("Show New tab button", "Show or hide the New tab button in the top bar",
-            self.open_setting_button("features-topbar-new-tab", "Show New tab button", cx), cx));
-        rows = rows.child(row("Show app logo", "Show or hide the app logo in the top bar",
-            self.open_setting_button("features-topbar-logo", "Show app logo", cx), cx));
-        rows = rows.child(row("Show search and YouTube URL field", "Show or hide the search field; it also accepts pasted YouTube links",
-            self.open_setting_button("features-topbar-search", "Show search and YouTube URL field", cx), cx));
-        rows = rows.child(row("Show Downloads button", "Show or hide Downloads in the top bar",
-            self.open_setting_button("features-topbar-downloads", "Show Downloads button", cx), cx));
-        rows = rows.child(row("Show Settings button in header", "Show or hide Settings in the top bar",
-            self.open_setting_button("features-topbar-settings", "Show Settings button in header", cx), cx));
-        rows = rows.child(row("Show player autoplay button", "Show or hide the autoplay control in the player toolbar",
-            self.open_setting_button("features-player-autoplay", "Show player autoplay button", cx), cx));
-        rows = rows.child(row("Show related autoplay button", "Show or hide the autoplay control above recommended videos",
-            self.open_setting_button("features-related-autoplay", "Show related autoplay button", cx), cx));
-        rows = rows.child(row("Playback speed", "",
-            built_in(), cx));
-        rows = rows.child(row("About", "",
-            self.open_section_button("features-about", Section::About, cx), cx));
-        rows = rows.child(self.features_navigation_player(cx));
-        rows = rows.child(self.features_navigation_content(cx));
-        rows = rows.child(self.features_navigation_subscriptions(cx));
-        rows = rows.child(self.features_navigation_privacy(cx));
-        rows = rows.child(self.features_navigation_data(cx));
-        rows
-    }
-
-
-    fn features_navigation_player(&self, cx: &mut Context<Self>) -> Div {
-        let p = pal(cx);
-        let mut rows = div().flex().flex_col().gap_3().child(
-            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Player")),
-        );
-        rows = rows.child(row("Default speed", "",
-            self.open_setting_button("features-default-speed", "Default speed", cx), cx));
-        rows = rows.child(row("Remember speed across videos", "",
-            self.open_setting_button("features-remember-speed", "Remember speed across videos", cx), cx));
-        rows = rows.child(row("Remember speed per channel", "",
-            self.open_setting_button("features-remember-channel-speed", "Remember speed per channel", cx), cx));
-        rows = rows.child(row("Audio only mode", "",
-            self.open_setting_button("features-audio-only", "Audio only mode", cx), cx));
-        rows = rows.child(row("Background play", "",
-            self.open_setting_button("features-background-play", "Background play", cx), cx));
-        rows = rows.child(row("Independent tab playback", "",
-            self.open_setting_button("features-independent-tab-playback", "Independent tab playback", cx), cx));
-        rows = rows.child(row("Captions on by default", "",
-            self.open_setting_button("features-captions-default", "Captions on by default", cx), cx));
-        rows = rows.child(row("Caption language", "",
-            self.open_setting_button("features-caption-language", "Caption language", cx), cx));
-        rows = rows.child(row("Caption size", "",
-            self.open_setting_button("features-caption-size", "Caption size", cx), cx));
-        rows
-    }
-
-    fn features_navigation_content(&self, cx: &mut Context<Self>) -> Div {
-        let p = pal(cx);
-        let mut rows = div().flex().flex_col().gap_3().child(
-            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Content filters")),
-        );
-        rows = rows.child(row("Hide Shorts", "",
-            self.open_setting_button("features-hide-shorts", "Hide Shorts", cx), cx));
-        rows = rows.child(row("Hide live streams", "",
-            self.open_setting_button("features-hide-live", "Hide live streams", cx), cx));
-        rows = rows.child(row("Hide upcoming / premieres", "",
-            self.open_setting_button("features-hide-upcoming", "Hide upcoming / premieres", cx), cx));
-        rows = rows.child(row("Hide members-only videos", "",
-            self.open_setting_button("features-hide-members", "Hide members-only videos", cx), cx));
-        rows = rows.child(row("Hide watched videos in feeds", "",
-            self.open_setting_button("features-hide-watched", "Hide watched videos in feeds", cx), cx));
-        rows
-    }
-
-    fn features_navigation_subscriptions(&self, cx: &mut Context<Self>) -> Div {
-        let p = pal(cx);
-        let mut rows = div().flex().flex_col().gap_3().child(
-            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Subscriptions")),
-        );
-        rows = rows.child(row("Include Shorts in feed", "",
-            self.open_setting_button("features-feed-shorts", "Include Shorts in feed", cx), cx));
-        rows = rows.child(row("Include live streams in feed", "",
-            self.open_setting_button("features-feed-live", "Include live streams in feed", cx), cx));
-        rows = rows.child(row("Group videos by day", "",
-            self.open_setting_button("features-feed-group-day", "Group videos by day", cx), cx));
-        rows
-    }
-
-    fn features_navigation_privacy(&self, cx: &mut Context<Self>) -> Div {
-        let p = pal(cx);
-        let mut rows = div().flex().flex_col().gap_3().child(
-            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Privacy")),
-        );
-        rows = rows.child(row("Save watch history", "",
-            self.open_setting_button("features-watch-history-save", "Save watch history", cx), cx));
-        rows = rows.child(row("Save search history", "",
-            self.open_setting_button("features-search-history-save", "Save search history", cx), cx));
-        rows
-    }
-
-    fn features_navigation_data(&self, cx: &mut Context<Self>) -> Div {
-        let p = pal(cx);
-        let mut rows = div().flex().flex_col().gap_3().child(
-            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Import / export")),
-        );
-        rows = rows.child(row("Export full backup", "",
-            self.open_setting_button("features-export-backup", "Export full backup", cx), cx));
-        rows
-    }
-
     fn features(&self, cx: &mut Context<Self>) -> Div {
         let p = pal(cx);
-        let built_in = || div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text2).child(t("Built in"));
         let mut content = card(cx).child(
             div().py_2().text_sm().text_color(p.text2)
-                .child(t("Explore the built-in tools in ShkarpetTube and open their settings.")),
+                .child(t("Only the main ShkarpetTube additions and button visibility controls.")),
         );
 
-        // Keep each row as a separate builder statement. A single long GPUI
-        // builder chain grows the test-build expression tree enough to overflow rustc's stack.
+        // StopRU
+        content = content.child(
+            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("StopRU")),
+        );
         content = content.child(row(
             "Hide Russian-language videos",
             "Hide videos whose title or channel name contains ы, ъ, э or ё.",
@@ -1940,10 +1812,15 @@ impl SettingsPage {
         ));
         content = content.child(row(
             "Tell YouTube “Don't recommend channel”",
-            "Only after two Russian-language videos from a channel, or a Russian-only letter in its name. Subscribed channels are left alone.",
+            "Subscribed channels are left alone.",
             self.open_setting_button("features-stopru-channel", "Tell YouTube “Don't recommend channel”", cx),
             cx,
         ));
+
+        // Comments
+        content = content.child(
+            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Comments")),
+        );
         content = content.child(row(
             "Quick Comments",
             "Save reusable comments in groups and insert them while writing comments.",
@@ -1952,94 +1829,63 @@ impl SettingsPage {
         ));
         content = content.child(row(
             "Show comment before sending",
-            "When enabled, the text is placed in the comment box for review. When disabled, it is sent automatically.",
+            "When enabled, review the text before it is sent.",
             self.open_setting_button("features-comments-confirm", "Show comment before sending", cx),
             cx,
         ));
+
+        // Top bar
+        content = content.child(
+            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Top bar buttons")),
+        );
+        content = content.child(row("Show Back button", "", self.open_setting_button("features-topbar-back", "Show Back button", cx), cx));
+        content = content.child(row("Show Forward button", "", self.open_setting_button("features-topbar-forward", "Show Forward button", cx), cx));
+        content = content.child(row("Show Refresh button", "", self.open_setting_button("features-topbar-refresh", "Show Refresh button", cx), cx));
+        content = content.child(row("Show New tab button", "", self.open_setting_button("features-topbar-new-tab", "Show New tab button", cx), cx));
+        content = content.child(row("Show app logo", "", self.open_setting_button("features-topbar-logo", "Show app logo", cx), cx));
+        content = content.child(row("Show search and YouTube URL field", "", self.open_setting_button("features-topbar-search", "Show search and YouTube URL field", cx), cx));
+        content = content.child(row("Show Downloads button", "", self.open_setting_button("features-topbar-downloads", "Show Downloads button", cx), cx));
+        content = content.child(row("Show Settings button in header", "", self.open_setting_button("features-topbar-settings", "Show Settings button in header", cx), cx));
+
+        // Player
+        content = content.child(
+            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Player buttons")),
+        );
         content = content.child(row(
             "Show Fill Window button",
-            "Show or hide the Fill Window control in the player toolbar",
+            "Show or hide the Fill Window control in the player toolbar.",
             self.open_setting_button("features-fill-window", "Show Fill Window button", cx),
             cx,
         ));
         content = content.child(row(
-            "Automatic picture-in-picture",
-            "Open picture-in-picture when you minimize the window while a video plays, and close it when you bring the window back",
-            self.open_setting_button("features-auto-pip", "Automatic picture-in-picture", cx),
+            "Show player autoplay button",
+            "Show or hide autoplay in the player toolbar.",
+            self.open_setting_button("features-player-autoplay", "Show player autoplay button", cx),
             cx,
         ));
         content = content.child(row(
-            "Full-resolution rendering",
-            "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU",
-            self.open_setting_button("features-full-resolution", "Full-resolution rendering", cx),
+            "Show related autoplay button",
+            "Show or hide autoplay above recommended videos.",
+            self.open_setting_button("features-related-autoplay", "Show related autoplay button", cx),
             cx,
         ));
+
+        // Branding
+        content = content.child(
+            div().pt_3().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Branding")),
+        );
         content = content.child(row(
-            "Enable SponsorBlock",
-            "",
-            self.open_setting_button("features-sponsorblock", "Enable SponsorBlock", cx),
-            cx,
-        ));
-        content = content.child(row(
-            "DeArrow titles",
-            "",
-            self.open_setting_button("features-dearrow-titles", "DeArrow titles", cx),
-            cx,
-        ));
-        content = content.child(row(
-            "DeArrow thumbnails",
-            "",
-            self.open_setting_button("features-dearrow-thumbnails", "DeArrow thumbnails", cx),
-            cx,
-        ));
-        content = content.child(row(
-            "Feed source",
-            "",
-            self.open_setting_button("features-feed-source", "Feed source", cx),
+            "Logo",
+            "Choose the wordmark shown in the app header.",
+            self.open_setting_button("features-logo", "Logo", cx),
             cx,
         ));
         content = content.child(row(
             "App icon",
-            "Choose the icon used by the window and taskbar",
+            "Choose the icon used by the window and taskbar.",
             self.open_setting_button("features-app-icon", "App icon", cx),
             cx,
         ));
-        content = content.when(cfg!(windows), |d| d.child(row(
-            "Minimize to tray",
-            "Keep ShkarpetTube open in the Windows notification area when you minimize or close it",
-            self.open_setting_button("features-tray", "Minimize to tray", cx),
-            cx,
-        )));
-        content = content.child(self.features_navigation(cx));
-        content = content.child(row(
-            "Playlist memory",
-            "Large playlists and playback queues keep only the visible window of full video models in memory.",
-            built_in(),
-            cx,
-        ));
-        content = content.child(row(
-            "Home feed cache",
-            "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.",
-            built_in(),
-            cx,
-        ));
-        content = content.child(row(
-            "Image memory",
-            "Image downloads, cached thumbnails and animated frames have strict memory limits.",
-            built_in(),
-            cx,
-        ));
-        content = content.child(row(
-            "Channel pages",
-            "Show subscriber counts, channel views, expanded descriptions and links when YouTube provides them.",
-            built_in(),
-            cx,
-        ));
-        content = content.child(
-            div().pt_3().flex().flex_col().gap_1()
-                .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Recent changes")))
-                .child(div().text_xs().text_color(p.text2).child(t("StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates."))),
-        );
         content
     }
 

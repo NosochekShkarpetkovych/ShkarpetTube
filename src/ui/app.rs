@@ -1873,9 +1873,13 @@ impl AppView {
                 crate::save_window_bounds(window, cx);
             }
         }));
+        // Seed the image cache with the initial state; later focus changes keep its
+        // off-screen cleanup from treating an inactive window's stale frame as a scroll.
+        super::image_cache::set_window_active(window.is_window_active());
         // "Background play" off: pause when the window is minimized, resume when restored
         // a hold-for-2x can't outlive the window losing focus (the key/button release goes elsewhere)
         subs.push(cx.observe_window_activation(window, |this: &mut Self, window, cx| {
+            super::image_cache::set_window_active(window.is_window_active());
             if window.is_window_active() {
                 super::history::refresh_current(cx, false);
             } else {
@@ -2325,7 +2329,7 @@ impl AppView {
                             div()
                                 .text_xs()
                                 .text_color(p.text3)
-                                .child(t("Videos you watch in ShkarpetTube then show in your YouTube history, and your phone and TV resume them where you stopped. The window uses its own empty profile, which is deleted afterwards.")),
+                                .child(t("Videos you watch in ShkarpetTube then show in your YouTube history, and your phone and TV resume them where you stopped. Sign-in uses a separate ShkarpetTube browser profile, so Google usually remembers your account for next time. ShkarpetTube does not store your Google password.")),
                         )
                         .child(
                             div()

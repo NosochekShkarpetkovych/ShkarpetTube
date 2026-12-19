@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use futures::channel::oneshot;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 /// Web images are decoded to at most this many pixels (854x480), keeping their
@@ -479,6 +479,24 @@ fn oldest_warm_generation(current: u64) -> u64 {
     current.saturating_sub(WARM_PAGE_GENERATIONS - 1)
 }
 
+/// The OS may stop scheduling frames for an inactive window even while its contents
+/// remain visible on another monitor. Do not use stale draw timestamps to evict those images.
+static WINDOW_ACTIVE: AtomicBool = AtomicBool::new(true);
+
+pub fn set_window_active(active: bool) {
+    WINDOW_ACTIVE.store(active, Ordering::Relaxed);
+}
+
+fn should_trim_off_screen_entry(
+    entry_generation: u64,
+    current_generation: u64,
+    was_recently_drawn: bool,
+    window_active: bool,
+) -> bool {
+    entry_generation < oldest_warm_generation(current_generation)
+        || (window_active && entry_generation == current_generation && !was_recently_drawn)
+}
+
 /// On the current page, an image not drawn for this long is considered off screen.
 const OFF_SCREEN_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -615,8 +633,9 @@ impl ImageCache for LruImageCache {
                             c.trim_pending = false;
                             c.trim_off_screen(cx)
                         });
-                        // a view that wasn't redrawn may still show a freed picture
-                        if freed {
+                        // Do not force a repaint of every page while the window is inactive:
+                        // frames can be throttled even though visible images are still on screen.
+                        if freed && WINDOW_ACTIVE.load(Ordering::Relaxed) {
                             crate::ui::app::refresh_all_pages(cx);
                         }
                     });
@@ -668,11 +687,15 @@ impl LruImageCache {
     fn trim_off_screen(&mut self, cx: &mut App) -> bool {
         let now = std::time::Instant::now();
         let gen_ = self.gen_;
-        let oldest_warm = oldest_warm_generation(gen_);
+        let window_active = WINDOW_ACTIVE.load(Ordering::Relaxed);
         self.trim_where(
             |entry| {
-                entry.used_gen < oldest_warm
-                    || (entry.used_gen == gen_ && entry.used_at + OFF_SCREEN_AFTER < now)
+                should_trim_off_screen_entry(
+                    entry.used_gen,
+                    gen_,
+                    entry.used_at + OFF_SCREEN_AFTER >= now,
+                    window_active,
+                )
             },
             cx,
         )
@@ -717,7 +740,7 @@ pub fn on_navigate(cx: &mut App) {
         cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
         let _ = cx.update(|cx| {
             let freed = images.update(cx, |c, cx| c.trim(cx));
-            if freed {
+            if freed && WINDOW_ACTIVE.load(Ordering::Relaxed) {
                 crate::ui::app::refresh_all_pages(cx);
             }
         });
@@ -731,6 +754,7 @@ mod memory_bound_tests {
     use super::{
         cache_over_limit, cache_trimmed, highest_priority_index, is_avatar_url,
         is_image_queue_pressure, lru_avatar_victim, lru_victim, oldest_warm_generation,
+        should_trim_off_screen_entry,
         ImageQueuePressure, ImageRequest, ImageWorkQueue, RenderImage, BUDGET_BYTES,
         MAX_CACHE_ENTRIES, MAX_CACHED_AVATAR_ENTRIES, PENDING_IMAGE_LOADS,
         WARM_PAGE_GENERATIONS,
@@ -805,6 +829,16 @@ mod memory_bound_tests {
         assert!(cache_over_limit(BUDGET_BYTES + 1, 0));
         assert!(cache_trimmed(BUDGET_BYTES * 3 / 4, MAX_CACHE_ENTRIES));
         assert!(!cache_trimmed(BUDGET_BYTES * 3 / 4, MAX_CACHE_ENTRIES + 1));
+    }
+
+    #[test]
+    fn inactive_windows_never_trim_the_current_visible_page_as_off_screen() {
+        // A stale last-drawn timestamp can mean "window inactive", not "scrolled away".
+        assert!(!should_trim_off_screen_entry(10, 10, false, false));
+        assert!(should_trim_off_screen_entry(10, 10, false, true));
+        assert!(!should_trim_off_screen_entry(10, 10, true, true));
+        // Generations older than the bounded warm window remain eligible while inactive.
+        assert!(should_trim_off_screen_entry(7, 10, true, false));
     }
 
     #[test]

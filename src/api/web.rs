@@ -6,10 +6,10 @@
 //! the way youtube.com does: the video lands in the account's watch history and
 //! the position you stopped at is what other devices resume from.
 //!
-//! Signing in happens in a real browser (Edge, Chrome, Brave or Chromium) started
-//! with its own empty profile. The app reads that profile's youtube.com cookies over
-//! the browser's local debugging pipe once sign-in is done, then closes the browser
-//! and deletes the profile. Nothing else from the user's browsers is read.
+//! Signing in happens in a dedicated ShkarpetTube browser profile, separate from
+//! the user's normal browser profile. That profile is kept between connections so
+//! Google can remember the account; the app reads only youtube.com cookies over a
+//! private local debugging pipe. The user's normal browser profile is never read.
 use super::http;
 use anyhow::{Context, Result, anyhow};
 use parking_lot::Mutex;
@@ -25,6 +25,46 @@ use std::time::{Duration, Instant};
 pub(super) const WEB_VERSION: &str = "2.20261125.00.00";
 const ORIGIN: &str = "https://www.youtube.com";
 const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26next%3Dhttps%253A%252F%252Fwww.youtube.com%252F";
+const YOUTUBE_HOME_URL: &str = "https://www.youtube.com/";
+const SIGN_IN_PROFILE_DIR: &str = "signin-browser-profile";
+
+fn sign_in_profile_path(data_dir: &std::path::Path) -> PathBuf {
+    data_dir.join(SIGN_IN_PROFILE_DIR)
+}
+
+fn sign_in_start_url(has_existing_login: bool) -> &'static str {
+    if has_existing_login { YOUTUBE_HOME_URL } else { SIGN_IN_URL }
+}
+
+fn prepare_sign_in_profile(profile: &std::path::Path) -> Result<()> {
+    match std::fs::symlink_metadata(profile) {
+        Ok(metadata) => {
+            anyhow::ensure!(
+                metadata.is_dir() && !metadata.file_type().is_symlink(),
+                "The saved ShkarpetTube sign-in profile path is not a normal directory."
+            );
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let mut dir = std::fs::DirBuilder::new();
+            dir.recursive(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                dir.mode(0o700);
+            }
+            dir.create(profile)?;
+        }
+        Err(error) => return Err(error.into()),
+    }
+    // The browser profile contains authentication cookies. Keep its directory
+    // private on Unix even when it already existed from an earlier connection.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(profile, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
 
 #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 struct Session {
@@ -765,24 +805,15 @@ pub fn browser_sign_in(cancel: Arc<AtomicBool>, ready: Arc<AtomicBool>, confirme
     let (_, exe) = find_browser().ok_or_else(|| {
         anyhow!("No supported browser found. Install Google Chrome, Microsoft Edge, Brave, Vivaldi or Chromium, or import a cookies.txt file instead.")
     })?;
-    // the profile folder older versions used
+    // Remove the one-time profile used by older versions, then reuse this
+    // app-owned profile for future connections. Google can remember the account,
+    // so subsequent sign-ins normally need only the channel confirmation.
     let _ = std::fs::remove_dir_all(crate::store::data_dir().join("signin-browser"));
-    let profile = crate::store::data_dir().join(format!("signin-browser-{:016x}", rand::random::<u64>()));
-    let mut dir = std::fs::DirBuilder::new();
-    dir.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        dir.mode(0o700);
-    }
-    dir.create(&profile)?;
-    let result = sign_in_window(&exe, &profile, &cancel, &ready, &confirmed).and_then(|()| read_signed_in_profile(&exe, &profile, &cancel));
-    for _ in 0..8 {
-        if std::fs::remove_dir_all(&profile).is_ok() || !profile.exists() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    let profile = sign_in_profile_path(&crate::store::data_dir());
+    prepare_sign_in_profile(&profile)?;
+    let start_url = sign_in_start_url(profile_has_login(&profile));
+    let result = sign_in_window(&exe, &profile, start_url, &cancel, &ready, &confirmed)
+        .and_then(|()| read_signed_in_profile(&exe, &profile, &cancel));
     let (cookies, page_id) = result?;
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
     connect(cookies, page_id)
@@ -827,8 +858,8 @@ fn profile_in_use(profile: &std::path::Path) -> bool {
 /// Step one: a plain browser window, with nothing attached to it, for the user to
 /// sign in. Returns once they have signed in and chose the channel (or closed the
 /// window after signing in); the window is closed so the browser saves its cookies.
-fn sign_in_window(exe: &std::path::Path, profile: &std::path::Path, cancel: &AtomicBool, ready: &AtomicBool, confirmed: &AtomicBool) -> Result<()> {
-    let mut child = sign_in_command(exe, profile).args(["--new-window", SIGN_IN_URL]).spawn().context("couldn't start the browser")?;
+fn sign_in_window(exe: &std::path::Path, profile: &std::path::Path, start_url: &str, cancel: &AtomicBool, ready: &AtomicBool, confirmed: &AtomicBool) -> Result<()> {
+    let mut child = sign_in_command(exe, profile).args(["--new-window", start_url]).spawn().context("couldn't start the browser")?;
     let started = Instant::now();
     let mut detached = false;
     let result = loop {
@@ -1051,6 +1082,17 @@ fn read_signed_in_profile(exe: &std::path::Path, profile: &std::path::Path, canc
 #[cfg(test)]
 mod sign_in_cookie_tests {
     use std::path::Path;
+
+    #[test]
+    fn sign_in_reuses_a_stable_app_owned_profile_and_skips_the_login_form_when_signed_in() {
+        let data = Path::new("C:/Users/test/AppData/Local/ShkarpetTube");
+        assert_eq!(
+            super::sign_in_profile_path(data),
+            data.join("signin-browser-profile")
+        );
+        assert_eq!(super::sign_in_start_url(false), super::SIGN_IN_URL);
+        assert_eq!(super::sign_in_start_url(true), super::YOUTUBE_HOME_URL);
+    }
 
     #[test]
     fn needs_login_info_and_both_session_cookies() {
