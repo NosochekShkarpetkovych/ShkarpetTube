@@ -258,6 +258,7 @@ pub fn skip(cx: &mut App) {
     }
 }
 
+const MAX_ATTESTATION_API_RESPONSE_BYTES: usize = 1024 * 1024;
 const MAX_ATTESTATION_BYTES: usize = 16 * 1024 * 1024;
 const SLSA_PROVENANCE_V1: &str = "https://slsa.dev/provenance/v1";
 const GITHUB_ACTIONS_ISSUER: &str = "https://token.actions.githubusercontent.com";
@@ -317,7 +318,18 @@ fn verify_release_provenance(path: &std::path::Path, tag: &str, asset_name: &str
     let api = format!(
         "https://api.github.com/repos/{REPO}/attestations/sha256:{sha256}?predicate_type=provenance&per_page=20"
     );
-    let response = http::get_json(&api).context("could not retrieve GitHub build provenance")?;
+    let response_bytes = http::get_bytes_limited_no_redirect(
+        &api,
+        &[
+            ("Accept", "application/vnd.github+json"),
+            ("X-GitHub-Api-Version", "2026-03-10"),
+            ("User-Agent", "ShkarpetTube-Updater"),
+        ],
+        MAX_ATTESTATION_API_RESPONSE_BYTES,
+    )
+    .context("could not retrieve GitHub build provenance")?;
+    let response: Value = serde_json::from_slice(&response_bytes)
+        .context("GitHub returned invalid attestation JSON")?;
     let attestations = response
         .get("attestations")
         .and_then(Value::as_array)
