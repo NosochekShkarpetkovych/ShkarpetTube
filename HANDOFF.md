@@ -1,5 +1,17 @@
 # ShkarpetTube — handoff
 
+## АКТУАЛЬНИЙ ПРОГРЕС — виправлення Windows #402
+
+- Робоча гілка: `provenance-session-diagnostics`; PR #3 залишається Draft до `main`. `main` не змінювали і не зливали.
+- Windows workflow #402 (run `50509132405`, SHA до цього виправлення `7f6347721965ab28b670191d06187e788f87a764`): **Build SUCCESS, Test FAILURE**. Результат: 359 passed, 1 failed, 41 ignored.
+- Єдиний failure: `player::proxy::range_prefetch_tests::requests_the_next_range_before_the_first_body_finishes`. У helper читання HTTP headers отримало Windows socket error 10035 (`WouldBlock`) на `read_line` після того, як listener було переведено в non-blocking mode. Це тестова проблема налаштування accepted socket, а не compile failure чи помилка нової updater/session реалізації.
+- Виправлення в цьому commit: тестовий helper явно викликає `socket.set_nonblocking(false)` перед синхронним читанням. Виробнича логіка проксі/плеєра не змінюється.
+- Windows Build/Test для цього виправлення ще очікує нового workflow run; не позначати цей тест зеленим до фактичного завершення CI. Package/installer у PR workflow пропускається й не перевірений.
+- Підтверджений main HEAD до цього виправлення: `4c52cc3bf11c6046c551a1c6caa8c3d2d7ac4acb`. Main залишається незмінною.
+- Windows-only критерій. Linux CI повністю ігнорувати — не запускати, не аналізувати й не виправляти.
+
+---
+
 Оновлено: 19.12.2026
 
 ## АКТУАЛЬНА РОБОТА — після злиття PR #2
