@@ -1133,5 +1133,7 @@
   "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.": "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.",
   "Choose the Google account and YouTube channel to use in ShkarpetTube.": "Choose the Google account and YouTube channel to use in ShkarpetTube.",
   "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.",
-  "Copy link with timestamp": "Zaman damgalı bağlantıyı kopyala"
+  "Copy link with timestamp": "Zaman damgalı bağlantıyı kopyala",
+  "Readable timestamp links": "Okunabilir zaman damgalı bağlantılar",
+  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Zaman damgalı bağlantıları kopyalarken toplam saniye yerine 2m05s gibi kısa bir biçim kullan."
 }

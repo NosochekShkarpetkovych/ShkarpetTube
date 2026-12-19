@@ -1133,5 +1133,7 @@
   "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.": "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.",
   "Choose the Google account and YouTube channel to use in ShkarpetTube.": "Choose the Google account and YouTube channel to use in ShkarpetTube.",
   "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.",
-  "Copy link with timestamp": "复制带时间戳的链接"
+  "Copy link with timestamp": "复制带时间戳的链接",
+  "Readable timestamp links": "易读的时间戳链接",
+  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "复制带时间戳的链接时，使用2m05s这样的简洁格式，而不是总秒数。"
 }

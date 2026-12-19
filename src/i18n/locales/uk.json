@@ -1133,5 +1133,7 @@
   "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.": "Браузер використовує окремий профіль ShkarpetTube і зберігає в ньому вхід для наступного разу. Він не пов’язаний із вашим основним профілем браузера.",
   "Choose the Google account and YouTube channel to use in ShkarpetTube.": "Виберіть Google-акаунт і канал YouTube, які використовуватимуться у ShkarpetTube.",
   "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Збережений вхід у браузері для {0}. Підключіться, щоб використати його, або змініть акаунт.",
-  "Copy link with timestamp": "Скопіювати посилання з таймкодом"
+  "Copy link with timestamp": "Скопіювати посилання з таймкодом",
+  "Readable timestamp links": "Читабельні посилання з таймкодом",
+  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Під час копіювання посилань із таймкодом використовувати короткий формат, наприклад 2m05s, замість загальної кількості секунд."
 }

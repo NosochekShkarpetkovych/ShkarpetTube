@@ -556,3 +556,5 @@ git ls-files
 - 20.12.2026: Added the readable timestamp preference label and explanation to locale catalogs: ar, az, de, es-419, fr. All locale catalogs must retain matching key counts; remaining locales are updated in subsequent commits.
 
 - 20.12.2026: Added the readable timestamp preference label and explanation to locale catalogs: ja, kk, pl, pt, ru. Locale key-count parity is maintained as the remaining catalogs are updated.
+
+- 20.12.2026: Completed readable timestamp preference translations in all 15 locale catalogs. Every locale now contains both setting strings; Windows Build/Test/Package must validate the exact final branch HEAD before a portable build is offered. Linux CI remains excluded.
