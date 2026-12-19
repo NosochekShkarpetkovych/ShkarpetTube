@@ -869,11 +869,24 @@ impl SettingsPage {
                     match crate::api::web::account_name().filter(|_| crate::api::web::connected()) {
                         Some(name) if crate::api::web::expired() => (
                             tf!("{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again", name),
-                            pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)),
+                            div().flex().gap_1()
+                                .child(pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)))
+                                .child(pill("web-switch", Some("users"), "Switch Google account", cx).on_click(|_, _, cx| crate::ui::app::open_web_account_switch(cx)))
+                                .child(pill("web-forget", Some("trash-2"), "Forget saved browser profile", cx).on_click(|_, _, cx| crate::ui::app::forget_web_profile(cx))),
                         ),
                         Some(name) => (
                             tf!("Connected as {0}. Videos you watch here show in your YouTube history and resume where you stopped on your other devices", name),
-                            pill("web-out", Some("unlink"), "Disconnect", cx).on_click(|_, _, cx| crate::ui::app::disconnect_web(cx)),
+                            div().flex().gap_1()
+                                .child(pill("web-switch", Some("users"), "Switch Google account", cx).on_click(|_, _, cx| crate::ui::app::open_web_account_switch(cx)))
+                                .child(pill("web-out", Some("unlink"), "Disconnect", cx).on_click(|_, _, cx| crate::ui::app::disconnect_web(cx)))
+                                .child(pill("web-forget", Some("trash-2"), "Forget saved browser profile", cx).on_click(|_, _, cx| crate::ui::app::forget_web_profile(cx))),
+                        ),
+                        None if crate::api::web::has_saved_browser_profile() => (
+                            t("Saved browser profile detected. Connect to reuse it, or forget it to remove the saved sign-in.").to_string(),
+                            div().flex().gap_1()
+                                .child(pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)))
+                                .child(pill("web-switch", Some("users"), "Switch Google account", cx).on_click(|_, _, cx| crate::ui::app::open_web_account_switch(cx)))
+                                .child(pill("web-forget", Some("trash-2"), "Forget saved browser profile", cx).on_click(|_, _, cx| crate::ui::app::forget_web_profile(cx))),
                         ),
                         None if crate::api::auth::signed_in() => (
                             "Your YouTube sign-in already does this: videos you watch here show in your YouTube history and resume on your phone. A browser session is a fallback for when that stops working".to_string(),
