@@ -14,10 +14,10 @@ AppId={{6F1D7C1E-5B7A-4C1D-9A55-2E7A0C3B9F41}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=Avaneesh Inamdar
-AppPublisherURL=https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop
-AppSupportURL=https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/issues
-AppUpdatesURL=https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/releases
+AppPublisher=ShkarpetTube
+AppPublisherURL=https://github.com/NosochekShkarpetkovych/ShkarpetTube
+AppSupportURL=https://github.com/NosochekShkarpetkovych/ShkarpetTube/issues
+AppUpdatesURL=https://github.com/NosochekShkarpetkovych/ShkarpetTube/releases
 ; per-user install: no admin prompt, and the in-app updater can replace files
 PrivilegesRequired=lowest
 DefaultDirName={localappdata}\Programs\{#AppName}
@@ -63,7 +63,7 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Registry]
 ; streamtube:// links (used by the browser userscript) open the app
-Root: HKCU; Subkey: "Software\Classes\streamtube"; ValueType: string; ValueName: ""; ValueData: "URL:Stream Tube"; Flags: uninsdeletekey; Check: not IsPortableUpdate
+Root: HKCU; Subkey: "Software\Classes\streamtube"; ValueType: string; ValueName: ""; ValueData: "URL:ShkarpetTube"; Flags: uninsdeletekey; Check: not IsPortableUpdate
 Root: HKCU; Subkey: "Software\Classes\streamtube"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Check: not IsPortableUpdate
 Root: HKCU; Subkey: "Software\Classes\streamtube\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"; Check: not IsPortableUpdate
 Root: HKCU; Subkey: "Software\Classes\streamtube\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Check: not IsPortableUpdate
@@ -73,7 +73,9 @@ Root: HKCU; Subkey: "Software\Classes\streamtube\shell\open\command"; ValueType:
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall runascurrentuser
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}"
+; Keep user-created files such as portable Data when uninstalling.
+; The uninstaller already removes installed files; remove {app} itself only when empty.
+Type: dirifempty; Name: "{app}"
 
 [Code]
 function IsPortableUpdate: Boolean;

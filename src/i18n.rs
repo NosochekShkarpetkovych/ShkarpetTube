@@ -275,12 +275,14 @@ mod tests {
             let messages = catalog.messages();
             assert_eq!(messages.len(), reference.len(), "{}", language.code());
             for source in reference.keys() {
+                assert!(!source.contains("Stream Tube"), "{} has a stale legacy product name in its catalog: {source}", language.code());
                 let translated = &messages[source];
                 assert!(
                     !translated.trim().is_empty(),
                     "{}: {source}",
                     language.code()
                 );
+                assert!(!translated.contains("Stream Tube"), "{} has stale product branding in {source}", language.code());
                 assert_eq!(
                     placeholders(translated),
                     placeholders(source),
@@ -327,4 +329,84 @@ mod tests {
         assert_eq!(AppLanguage::PortugueseBrazil.translate("Home"), "Início");
         assert_eq!(AppLanguage::PortugueseBrazil.translate("Subscribe"), "Inscrever-se");
     }
+    #[test]
+    fn german_about_uses_shkarpettube_brand() {
+        assert_eq!(AppLanguage::German.translate("About"), "Über ShkarpetTube");
+    }
+
+    #[test]
+    fn ukrainian_channel_and_feed_terms_are_contextual() {
+        assert_eq!(AppLanguage::Ukrainian.translate("Hide Shorts"), "Приховати Shorts");
+        assert_eq!(AppLanguage::Ukrainian.translate("Comments"), "Коментарі");
+        assert_eq!(AppLanguage::Ukrainian.translate("Logo"), "Логотип");
+        assert_eq!(AppLanguage::Ukrainian.translate("This hasn't started yet."), "Це ще не почалося.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Channel blocked. Manage in Settings → Content filters"), "Канал заблоковано. Керувати цим можна в розділі «Налаштування → Фільтри вмісту».");
+        assert_eq!(AppLanguage::Ukrainian.translate("Takes effect after restart"), "Набуває чинності після перезапуску.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Check for updates at startup"), "Перевіряти наявність оновлень під час запуску.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Maximum resolution to start videos at. Above 4K, videos are scaled down to 4K"), "Максимальна роздільна здатність для відтворення. Якщо відео має роздільну здатність понад 4K, її буде зменшено до 4K.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Shorts: play next automatically"), "Автоматично відтворювати наступне відео Shorts");
+        assert_eq!(AppLanguage::Ukrainian.translate("YouTube-style Shorts layout"), "Компонування Shorts у стилі YouTube");
+        assert_eq!(AppLanguage::Ukrainian.translate("Place the up/down Short buttons on the far right edge"), "Розміщувати кнопки переходу між відео Shorts біля самого правого краю.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Muted preview when the pointer rests on a thumbnail"), "Беззвучний попередній перегляд під час наведення вказівника на мініатюру.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Search history"), "Історія пошуку");
+        assert_eq!(AppLanguage::Ukrainian.translate("Search history cleared"), "Історію пошуку очищено.");
+        assert_eq!(AppLanguage::Ukrainian.translate("libmpv-2.dll is missing. Extract the entire ShkarpetTube Windows ZIP before opening streamtube.exe, or use the Windows installer."), "Файл libmpv-2.dll не знайдено. Повністю розпакуйте ZIP-архів ShkarpetTube для Windows перед запуском streamtube.exe або скористайтеся інсталятором Windows.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Removed from watch history"), "Вилучено з історії переглядів");
+        assert_eq!(AppLanguage::Ukrainian.translate("Your watch history is empty"), "Ваша історія переглядів порожня.");
+        assert_eq!(AppLanguage::Ukrainian.translate("All watch history on this device and resume positions will be deleted."), "Усю історію переглядів на цьому пристрої та всі позиції відтворення буде видалено.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Your YouTube watch history is empty"), "Ваша історія переглядів YouTube порожня.");
+        assert_eq!(AppLanguage::Ukrainian.translate("yt-dlp not found"), "yt-dlp не знайдено");
+        assert_eq!(AppLanguage::Ukrainian.translate("Saved to library"), "Додано до бібліотеки");
+        assert_eq!(AppLanguage::Ukrainian.translate("Removed from library"), "Вилучено з бібліотеки");
+        assert_eq!(AppLanguage::Ukrainian.translate("Remove watched videos?"), "Вилучити переглянуті відео?");
+        assert_eq!(AppLanguage::Ukrainian.translate("No watched videos in {0}"), "У плейлисті «{0}» немає переглянутих відео.");
+        assert_eq!(AppLanguage::Ukrainian.translate("The watched video will be removed from {0}."), "Переглянуте відео буде вилучено з плейлиста «{0}».");
+        assert_eq!(AppLanguage::Ukrainian.translate("{0} watched videos will be removed from {1}."), "Із плейлиста «{1}» буде вилучено {0} переглянутих відео.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Removed watched video"), "Переглянуте відео вилучено.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Mark A (start)"), "Позначити A (початок)");
+        assert_eq!(AppLanguage::Ukrainian.translate("Mark B (end)"), "Позначити B (кінець)");
+        assert_eq!(AppLanguage::Ukrainian.translate("Clear A-B repeat"), "Скинути повтор A–B");
+        assert_eq!(AppLanguage::Ukrainian.translate("Muted"), "Без звуку");
+        assert_eq!(AppLanguage::Ukrainian.translate("Accounts"), "Облікові записи");
+        assert_eq!(AppLanguage::Ukrainian.translate("Video information is still loading"), "Інформація про відео ще завантажується");
+        assert_eq!(AppLanguage::Ukrainian.translate("Move up"), "Перемістити вище");
+        assert_eq!(AppLanguage::Ukrainian.translate("Move down"), "Перемістити нижче");
+        assert_eq!(AppLanguage::Ukrainian.translate("Loop playlist"), "Повторювати плейлист");
+        assert_eq!(AppLanguage::Ukrainian.translate("New SponsorBlock ID created"), "Створено новий ідентифікатор SponsorBlock");
+        assert_eq!(AppLanguage::Ukrainian.translate("yt-dlp (all qualities, SponsorBlock chapters)"), "yt-dlp (усі якості, розділи SponsorBlock)");
+        assert_eq!(AppLanguage::Ukrainian.translate("Avoids YouTube's “confirm you're not a bot” check on flagged IPv6 networks"), "Допомагає уникнути перевірки YouTube «підтвердьте, що ви не бот», якщо YouTube обмежує запити з вашої IPv6-мережі.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Use cookies"), "Використовувати файли cookie");
+        assert_eq!(AppLanguage::Ukrainian.translate("DeArrow titles"), "Заголовки DeArrow");
+        assert_eq!(AppLanguage::Ukrainian.translate("DeArrow thumbnails"), "Мініатюри DeArrow");
+        assert_eq!(AppLanguage::Ukrainian.translate("Hide live streams"), "Приховати прямі трансляції");
+        assert_eq!(AppLanguage::Ukrainian.translate("Channel views"), "Перегляди каналу");
+        assert_eq!(AppLanguage::Ukrainian.translate("Country"), "Країна");
+        assert_eq!(AppLanguage::Ukrainian.translate("Joined"), "На YouTube з");
+        assert_eq!(AppLanguage::Ukrainian.translate("Features"), "Можливості");
+        assert_eq!(AppLanguage::Ukrainian.translate("Minimize to tray"), "Згортати в трей");
+        assert_eq!(AppLanguage::Ukrainian.translate("Keep ShkarpetTube open in the Windows notification area when you minimize or close it"), "Залишати ShkarpetTube запущеним у системному треї Windows під час згортання або закриття вікна.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Home feed cache"), "Кеш головної сторінки");
+        assert_eq!(AppLanguage::Ukrainian.translate("Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache."), "Повторно використовувати свіжу стрічку головної сторінки протягом 45 хвилин; ручне оновлення оминає кеш.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Image memory"), "Пам’ять зображень");
+        assert_eq!(AppLanguage::Ukrainian.translate("Image downloads, cached thumbnails and animated frames have strict memory limits."), "Завантаження зображень, кешовані мініатюри й кадри анімації мають суворі обмеження пам’яті.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Recent changes"), "Останні зміни");
+        assert_eq!(AppLanguage::Ukrainian.translate("StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates."), "StopRU, швидкі коментарі, обмеження пам’яті плейлистів і зображень, кеш головної сторінки та вкладок, розширені сторінки каналів і безпечніші оновлення.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Build"), "Збірка");
+        assert_eq!(AppLanguage::Ukrainian.translate("Quick Comments"), "Швидкі коментарі");
+        assert_eq!(AppLanguage::Ukrainian.translate("Playlist memory"), "Пам’ять плейлистів");
+        assert_eq!(AppLanguage::Ukrainian.translate("ShkarpetTube {0} is the latest version"), "У вас уже найновіша версія ShkarpetTube ({0}).");
+        assert_eq!(AppLanguage::Ukrainian.translate("No published releases for ShkarpetTube yet"), "Для ShkarpetTube ще не опубліковано жодного релізу.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Move to the next Short when one ends"), "Переходити до наступного відео Shorts після завершення поточного.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Include Shorts in feed"), "Показувати Shorts у стрічці");
+        assert_eq!(AppLanguage::Ukrainian.translate("Create new playlist"), "Створити новий плейлист");
+        assert_eq!(AppLanguage::Ukrainian.translate("Chat…"), "Чат…");
+        assert_eq!(AppLanguage::Ukrainian.translate("Podcasts"), "Подкасти");
+        assert_eq!(AppLanguage::Ukrainian.translate("Signed in as {0}"), "Ви ввійшли як {0}");
+        assert_eq!(AppLanguage::Ukrainian.translate("ShkarpetTube restarts by itself when it's done."), "Після завершення ShkarpetTube перезапуститься автоматично.");
+        assert_eq!(AppLanguage::Ukrainian.translate("A at {0}. Mark B to repeat."), "Початок A: {0}. Позначте B, щоб повторювати фрагмент.");
+        assert_eq!(AppLanguage::Ukrainian.translate("Comments: {0}"), "Коментарі: {0}");
+        assert_eq!(AppLanguage::Ukrainian.translate("Search results limit reached"), "Досягнуто ліміту результатів пошуку");
+        assert_eq!(AppLanguage::Ukrainian.translate("Playing in {0}. Keep ShkarpetTube open while it plays"), "Відтворюється у {0}. Не закривайте ShkarpetTube, поки триває відтворення.");
+    }
+
 }

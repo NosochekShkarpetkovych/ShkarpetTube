@@ -107,7 +107,9 @@ fn recently_uploaded() -> anyhow::Result<Vec<Item>> {
 
 pub struct HomePage {
     chip: usize,
-    items: Load<Arc<Vec<Item>>>,
+    items: Load<Arc<Vec<HomeFeedEntry>>>,
+    resident_cache: Arc<parking_lot::Mutex<store::FeedVideoResidentCache>>,
+    feed_namespace: Option<String>,
     continuation: Option<String>,
     loading_more: bool,
     scroll: ListState,
@@ -127,15 +129,15 @@ enum FeedRow {
     Loading { gap: Pixels },
 }
 
-fn feed_rows(items: &[Item], settings: &store::Settings, columns: usize, width: Pixels, rem: Pixels, cx: &App) -> Vec<FeedRow> {
+fn feed_rows(items: &[HomeFeedEntry], settings: &store::Settings, columns: usize, width: Pixels, rem: Pixels, cx: &App) -> Vec<FeedRow> {
     let shorts_count = ((f32::from(width + rem) / f32::from(px(200.) + rem)).ceil() as usize).clamp(1, 8);
     let row_gap = grid_row_gap();
     let section_gap = rem * 2.0;
     let mut cards = Vec::new();
     let mut shorts = Vec::new();
     for (index, item) in items.iter().enumerate() {
-        if let Item::Video(video) = item {
-            if store::is_filtered(video, settings) || (settings.hide_watched_in_feed && is_watched(&video.id, cx)) {
+        if let Some(video) = item.video_metadata() {
+            if store::is_filtered_metadata(video, settings) || (settings.hide_watched_in_feed && is_watched(&video.id, cx)) {
                 continue;
             }
             if video.is_short {
@@ -146,7 +148,7 @@ fn feed_rows(items: &[Item], settings: &store::Settings, columns: usize, width: 
             }
         }
         // a blocked channel's card leaves the feed like its videos do (#267)
-        if matches!(item, Item::Channel(c) if store::is_blocked_channel(&c.id, settings)) {
+        if matches!(item, HomeFeedEntry::Channel(channel) if store::is_blocked_channel(&channel.id, settings)) {
             continue;
         }
         cards.push(index);
@@ -178,14 +180,69 @@ fn feed_rows(items: &[Item], settings: &store::Settings, columns: usize, width: 
     rows
 }
 
-fn render_feed_row(row: &FeedRow, items: &[Item], card_width: Pixels, cx: &mut App) -> AnyElement {
+
+/// Store full video models outside the Home page state and return compact entries.
+/// The full models are temporary here; only metadata survives in the page's Vec.
+fn compact_home_items(items: Vec<Item>, namespace: Option<&str>) -> Vec<HomeFeedEntry> {
+    let mut compact = Vec::with_capacity(items.len());
+    let mut full_videos = Vec::new();
+    for item in items {
+        match item {
+            Item::Video(video) => {
+                compact.push(HomeFeedEntry::Video(FeedVideoMetadata::from_video(&video)));
+                full_videos.push(video);
+            }
+            other => compact.push(HomeFeedEntry::from_item(other)),
+        }
+    }
+    if let Some(namespace) = namespace {
+        if !full_videos.is_empty() {
+            let _ = store::feed_video_cache_put(namespace, &full_videos);
+        }
+    }
+    compact
+}
+
+fn hydrate_home_item(
+    entry: &HomeFeedEntry,
+    namespace: Option<&str>,
+    resident_cache: &parking_lot::Mutex<store::FeedVideoResidentCache>,
+) -> Item {
+    match entry {
+        HomeFeedEntry::Video(metadata) => {
+            let full = namespace
+                .and_then(|namespace| resident_cache.lock().get(namespace, &metadata.id))
+                .map(|video| video.as_ref().clone());
+            HomeFeedEntry::Video(metadata.clone()).into_item(full)
+        }
+        _ => entry.clone().into_item(None),
+    }
+}
+
+fn render_feed_row(
+    row: &FeedRow,
+    items: &[HomeFeedEntry],
+    card_width: Pixels,
+    namespace: Option<&str>,
+    resident_cache: &parking_lot::Mutex<store::FeedVideoResidentCache>,
+    cx: &mut App,
+) -> AnyElement {
     match row {
-        FeedRow::Cards { indices, gap } => grid(
-            indices.iter().map(|&index| grid_item(&items[index], card_width, true, cx)).collect(),
-            card_width,
-        ).flex_nowrap().pb(*gap).into_any_element(),
+        FeedRow::Cards { indices, gap } => {
+            let cards = indices.iter().map(|&index| {
+                let item = hydrate_home_item(&items[index], namespace, resident_cache);
+                grid_item(&item, card_width, true, cx)
+            }).collect();
+            grid(cards, card_width).flex_nowrap().pb(*gap).into_any_element()
+        }
         FeedRow::Shorts { indices, gap } => {
             let p = pal(cx);
+            let cards = indices.iter().filter_map(|&index| {
+                match hydrate_home_item(&items[index], namespace, resident_cache) {
+                    Item::Video(video) => Some(shorts_card(&video, px(200.), cx)),
+                    _ => None,
+                }
+            }).collect::<Vec<_>>();
             div()
                 .flex()
                 .flex_col()
@@ -193,9 +250,7 @@ fn render_feed_row(row: &FeedRow, items: &[Item], card_width: Pixels, cx: &mut A
                 .gap_4()
                 .pb(*gap)
                 .child(div().flex().items_center().gap_2().child(icon("zap").text_color(p.accent)).child(section_title("Shorts", cx)))
-                .child(div().flex().gap_4().overflow_hidden().children(
-                    indices.iter().filter_map(|&index| items[index].as_video()).map(|video| shorts_card(video, px(200.), cx)),
-                ))
+                .child(div().flex().gap_4().overflow_hidden().children(cards))
                 .into_any_element()
         }
         FeedRow::Loading { gap } => div().pb(*gap).child(spinner(cx)).into_any_element(),
@@ -207,9 +262,13 @@ impl HomePage {
         let mut s = Self {
             chip,
             items: Load::Loading,
+            resident_cache: Arc::new(parking_lot::Mutex::new(store::FeedVideoResidentCache::default())),
+            feed_namespace: None,
             continuation: None,
             loading_more: false,
-            scroll: ListState::new(0, ListAlignment::Top, px(0.)),
+            // Prepare a little beyond the viewport so normal downward scrolling
+            // reveals thumbnails that have already started loading.
+            scroll: ListState::new(0, ListAlignment::Top, px(420.)),
             chip_scroll: ScrollHandle::new(),
             rows: Arc::default(),
             row_size: (px(0.), px(0.)),
@@ -230,6 +289,9 @@ impl HomePage {
     }
 
     fn load_with_force(&mut self, force_refresh: bool, cx: &mut Context<Self>) {
+        self.resident_cache.lock().clear();
+        let namespace = home_cache::feed_namespace(self.chip);
+        self.feed_namespace = namespace.clone();
         self.items = Load::Loading;
         self.continuation = None;
         self.loading_more = false;
@@ -245,20 +307,26 @@ impl HomePage {
         }
         // Reuse a fresh disk cache across navigation and restarts. Explicit refreshes bypass it.
         if chip == 0 && !force_refresh {
-            if let Some((items, continuation)) = home_cache::cached_home() {
-                self.items = Load::Ready(Arc::new(items));
-                self.continuation = continuation;
-                cx.notify();
-                return;
+            if let Some(namespace) = namespace.as_deref() {
+                if let Some((items, continuation)) = home_cache::cached_home(namespace) {
+                    self.items = Load::Ready(Arc::new(items));
+                    self.continuation = continuation;
+                    cx.notify();
+                    return;
+                }
             }
         }
+        let namespace_for_fetch = namespace.clone();
         cx.spawn(async move |this, cx| {
-            let res = blocking(move || -> anyhow::Result<(Vec<Item>, Option<String>)> {
+            let res = blocking(move || -> anyhow::Result<(Vec<HomeFeedEntry>, Option<String>)> {
                 if chip == 0 && crate::api::web::connected() {
                     // the account's home feed exactly as youtube.com builds it
                     for _ in 0..2 {
                         match crate::api::web::home() {
-                            Ok(p) if !p.items.is_empty() => return Ok((freshen(p.items), p.continuation.map(|c| format!("{WEB}{c}")))),
+                            Ok(p) if !p.items.is_empty() => {
+                                let items = compact_home_items(freshen(p.items), namespace_for_fetch.as_deref());
+                                return Ok((items, p.continuation.map(|c| format!("{WEB}{c}"))));
+                            }
                             _ => std::thread::sleep(std::time::Duration::from_millis(400)),
                         }
                     }
@@ -274,7 +342,8 @@ impl HomePage {
                         if !p.items.is_empty() {
                             // shown as soon as the first page is in; the next page loads
                             // when scrolling, instead of making the start wait for it
-                            return Ok((freshen(p.items), p.continuation.map(|c| format!("{ACCOUNT}{c}"))));
+                            let items = compact_home_items(freshen(p.items), namespace_for_fetch.as_deref());
+                            return Ok((items, p.continuation.map(|c| format!("{ACCOUNT}{c}"))));
                         }
                     }
                 }
@@ -295,11 +364,11 @@ impl HomePage {
                             }
                             picks = out;
                         }
-                        return Ok((freshen(picks), None));
+                        return Ok((compact_home_items(freshen(picks), namespace_for_fetch.as_deref()), None));
                     }
                 }
                 if chip == RECENT {
-                    return Ok((recently_uploaded()?, None));
+                    return Ok((compact_home_items(recently_uploaded()?, namespace_for_fetch.as_deref()), None));
                 }
                 if chip == 0 {
                     if !crate::incognito::active() {
@@ -314,7 +383,7 @@ impl HomePage {
                             // in here read as random videos in the feed
                             let items: Vec<Item> = feed.into_iter().take(80).map(Item::Video).collect();
                             // newest first, but one channel that uploads a lot doesn't fill the screen (#309)
-                            return Ok((freshen(crate::recommend::spread_by_channel(items)), None));
+                            return Ok((compact_home_items(freshen(crate::recommend::spread_by_channel(items)), namespace_for_fetch.as_deref()), None));
                         }
                     }
                     // no subscriptions: popular from several categories, interleaved
@@ -345,18 +414,18 @@ impl HomePage {
                             break;
                         }
                     }
-                    Ok((freshen(out), None))
+                    Ok((compact_home_items(freshen(out), namespace_for_fetch.as_deref()), None))
                 } else {
                     if chip == MUSIC_CHIP && crate::api::auth::signed_in() {
                         // the account's own music picks, each opening as a mix
                         if let Ok(p) = crate::api::auth::music() {
                             if !p.items.is_empty() {
-                                return Ok((p.items, p.continuation.map(|c| format!("{MUSIC}{c}"))));
+                                return Ok((compact_home_items(p.items, namespace_for_fetch.as_deref()), p.continuation.map(|c| format!("{MUSIC}{c}"))));
                             }
                         }
                     }
                     let p = innertube::explore(EXPLORE[chip - 1].1)?;
-                    Ok((p.items, p.continuation))
+                    Ok((compact_home_items(p.items, namespace_for_fetch.as_deref()), p.continuation))
                 }
             })
             .await;
@@ -367,8 +436,12 @@ impl HomePage {
                 crate::perf::mark("home feed fetched");
                 match res {
                     Ok((items, cont)) => {
+                        let items = home_cache::limit_items(items);
+                        let cont = (items.len() < home_cache::MAX_HOME_ITEMS).then_some(cont).flatten();
                         if chip == 0 && !items.is_empty() {
-                            home_cache::save_home(&items, cont.as_deref());
+                            if let Some(namespace) = namespace.as_deref() {
+                                home_cache::save_home(&items, cont.as_deref(), namespace);
+                            }
                         }
                         this.items = Load::Ready(Arc::new(items));
                         this.continuation = cont;
@@ -383,47 +456,65 @@ impl HomePage {
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {
-        let Some(tok) = self.continuation.clone() else {
+        if self.items.ready().is_some_and(|items| items.len() >= home_cache::MAX_HOME_ITEMS) {
+            self.continuation = None;
+            self.loading_more = false;
+            return;
+        }
+        let Some(token) = self.continuation.clone() else {
             self.loading_more = false;
             return;
         };
         let serial = self.serial;
+        let namespace = self.feed_namespace.clone();
+        let namespace_for_fetch = namespace.clone();
         cx.spawn(async move |this, cx| {
             let res = blocking(move || {
-                if let Some(t) = tok.strip_prefix(WEB) {
-                    return crate::api::web::browse_continue(t).map(|mut p| {
-                        p.continuation = p.continuation.map(|c| format!("{WEB}{c}"));
-                        p
-                    });
-                }
-                if let Some(t) = tok.strip_prefix(MUSIC) {
-                    return crate::api::auth::music_continue(t).map(|mut p| {
-                        p.continuation = p.continuation.map(|c| format!("{MUSIC}{c}"));
-                        p
-                    });
-                }
-                match tok.strip_prefix(ACCOUNT) {
-                    Some(t) => crate::api::auth::browse_continue(t).map(|mut p| {
-                        p.continuation = p.continuation.map(|c| format!("{ACCOUNT}{c}"));
-                        p
-                    }),
-                    None => innertube::browse_continue(&tok),
-                }
+                let page = if let Some(continuation) = token.strip_prefix(WEB) {
+                    crate::api::web::browse_continue(continuation).map(|mut page| {
+                        page.continuation = page.continuation.map(|next| format!("{WEB}{next}"));
+                        page
+                    })
+                } else if let Some(continuation) = token.strip_prefix(MUSIC) {
+                    crate::api::auth::music_continue(continuation).map(|mut page| {
+                        page.continuation = page.continuation.map(|next| format!("{MUSIC}{next}"));
+                        page
+                    })
+                } else {
+                    match token.strip_prefix(ACCOUNT) {
+                        Some(continuation) => crate::api::auth::browse_continue(continuation).map(|mut page| {
+                            page.continuation = page.continuation.map(|next| format!("{ACCOUNT}{next}"));
+                            page
+                        }),
+                        None => innertube::browse_continue(&token),
+                    }
+                };
+                page.map(|page| {
+                    let continuation = page.continuation;
+                    (compact_home_items(page.items, namespace_for_fetch.as_deref()), continuation)
+                })
             })
             .await;
             let _ = this.update(cx, |this, cx| {
-                if this.serial != serial {
+                if this.serial != serial || this.feed_namespace != namespace {
                     return;
                 }
                 this.loading_more = false;
-                if let Ok(p) = res {
-                    if let Some(items) = this.items.ready_mut() {
-                        Arc::make_mut(items).extend(p.items);
-                    }
-                    this.continuation = p.continuation;
+                if let Ok((next_items, next_continuation)) = res {
+                    let reached_limit = if let Some(items) = this.items.ready_mut() {
+                        let items = Arc::make_mut(items);
+                        items.extend(next_items);
+                        if items.len() > home_cache::MAX_HOME_ITEMS {
+                            items.truncate(home_cache::MAX_HOME_ITEMS);
+                        }
+                        items.len() >= home_cache::MAX_HOME_ITEMS
+                    } else {
+                        true
+                    };
+                    this.continuation = if reached_limit { None } else { next_continuation };
                     if this.chip == 0 {
-                        if let Some(items) = this.items.ready() {
-                            home_cache::save_home(items, this.continuation.as_deref());
+                        if let (Some(items), Some(namespace)) = (this.items.ready(), namespace.as_deref()) {
+                            home_cache::save_home(items, this.continuation.as_deref(), namespace);
                         }
                     }
                 } else {
@@ -470,6 +561,13 @@ impl HomePage {
 
 impl Render for HomePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if crate::incognito::active() {
+            self.resident_cache.lock().clear();
+        }
+        let current_namespace = home_cache::feed_namespace(self.chip);
+        if self.feed_namespace != current_namespace {
+            self.load(cx);
+        }
         let p = pal(cx);
         let s = store::settings_snapshot();
         if self.feed_hidden != (self.chip == 0 && s.hide_home_feed) {
@@ -555,7 +653,11 @@ impl Render for HomePage {
                         cx.notify();
                     }
                     let rows = self.rows.clone();
-                    list(self.scroll.clone(), move |index, _, cx| render_feed_row(&rows[index], &items, card_width, cx))
+                    let resident_cache = self.resident_cache.clone();
+                    let namespace = self.feed_namespace.clone();
+                    list(self.scroll.clone(), move |index, _, cx| {
+                        render_feed_row(&rows[index], &items, card_width, namespace.as_deref(), &resident_cache, cx)
+                    })
                         .absolute().inset_0().px_6().pt_2().into_any_element()
                 }
             }

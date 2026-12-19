@@ -41,6 +41,24 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Validate Windows RAM measurement helper
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/measure-memory.ps1'),
+            [ref]$tokens,
+            [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object {
+              Write-Host $_.Message
+              Write-Host $_.Extent.Text
+            }
+            throw "PowerShell syntax validation failed"
+          }
+
       - uses: Swatinem/rust-cache@v2
 
       # libmpv is loaded at runtime, so building and testing don't need it
@@ -106,7 +124,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
           # zip: the app and libmpv, to run without installing
-          $name = "StreamTube-$version-windows-x64"
+          $name = "ShkarpetTube-$version-windows-x64"
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
           Copy-Item target/release/streamtube.exe, third_party/mpv/libmpv-2.dll, README.md "dist/$name/"
           New-Item -ItemType File -Path "dist/$name/streamtube.portable" | Out-Null

@@ -12,7 +12,7 @@ use crate::ui::*;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::tooltip::Tooltip;
 use rand::Rng;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 /// Live chat of a running stream, polled while the page is open.
@@ -31,6 +31,18 @@ struct LiveChat {
 }
 
 const CHAT_KEEP: usize = 250;
+const WATCH_COMMENTS_KEEP: usize = 400;
+const REPLY_THREAD_LIMIT: usize = 20;
+const REPLIES_PER_THREAD_LIMIT: usize = 100;
+/// Prevent long Watch sessions from retaining an unbounded Up Next list.
+const RELATED_KEEP: usize = 500;
+
+fn compact_related_item(item: Item) -> Item {
+    match item {
+        Item::Video(video) => Item::Video(crate::player::controller::playlist_queue_stub(video)),
+        other => other,
+    }
+}
 
 /// A comment or reply being written (the Shorts panel uses it too).
 pub(crate) struct CommentDraft {
@@ -72,9 +84,15 @@ pub struct WatchPage {
     /// How many timed comments were last shown (repaint only when it changes)
     timed_shown: usize,
     replies: HashMap<String, Load<(Vec<Comment>, Option<String>)>>,
+    /// Least-recently-used order for expanded reply threads.
+    reply_order: VecDeque<String>,
+    /// Monotonic request IDs prevent stale reply pages reopening collapsed threads.
+    reply_request_serial: u64,
+    reply_requests: HashMap<String, u64>,
     related_more_loading: bool,
     scroll: ScrollHandle,
-    local_playlist: Option<(i64, String, Vec<VideoItem>)>,
+    /// Only display metadata stays on WatchPage; the playlist models live in the player queue.
+    local_playlist: Option<(i64, String)>,
     /// the queue list; it opens scrolled to the video playing (each video is a
     /// new page, so its scroll position isn't kept)
     queue_scroll: ScrollHandle,
@@ -156,27 +174,79 @@ impl WatchPage {
                 _ => {}
             }
         });
-        // local playlist "local:<id>"
+        // local playlist "local:<id>". Keep the model list temporary: after
+        // queue creation the Player owns it, while WatchPage retains only its label.
         let mut local_playlist = None;
+        let mut local_playlist_items: Option<(i64, Vec<VideoItem>)> = None;
         if let Some(lp) = playlist_id.as_deref().and_then(|p| p.strip_prefix("local:")).and_then(|n| n.parse::<i64>().ok()) {
             let name = store::playlists().into_iter().find(|p| p.id == lp).map(|p| p.name).unwrap_or_default();
-            local_playlist = Some((lp, name, store::playlist_items(lp)));
+            let items = if crate::incognito::active() {
+                store::playlist_items(lp)
+            } else {
+                store::playlist_item_metadata(lp).into_iter().map(|metadata| VideoItem {
+                    id: metadata.id,
+                    title: metadata.title,
+                    channel_name: metadata.channel_name,
+                    channel_id: metadata.channel_id,
+                    duration_secs: metadata.duration_secs,
+                    duration_text: metadata.duration_text,
+                    thumbnail: metadata.thumbnail,
+                    compact_thumbnail: metadata.compact_thumbnail,
+                    views_text: metadata.views_text,
+                    published_text: metadata.published_text,
+                    published_ts: metadata.published_ts,
+                    is_live: metadata.is_live,
+                    is_short: metadata.is_short,
+                    is_upcoming: metadata.is_upcoming,
+                    playlist_id: metadata.playlist_id,
+                    is_members_only: metadata.is_members_only,
+                    ..Default::default()
+                }).collect()
+            };
+            local_playlist = Some((lp, name));
+            local_playlist_items = Some((lp, items));
         }
         let playing = pl.read(cx).video.as_ref().map(|v| v.id.clone());
         if playing.as_deref() != Some(id.as_str()) {
             let stub = VideoItem { id: id.clone(), thumbnail: innertube::default_thumb(&id), ..Default::default() };
             pl.update(cx, |p, cx| {
-                // keep queue if this video is in it
-                if p.queue_pos.and_then(|pos| p.queue.get(pos)).is_some_and(|v| v.id == id) {
-                    // keep current queue position
-                } else if let Some(pos) = p.queue.iter().position(|v| v.id == id) {
-                    p.queue_pos = Some(pos);
-                } else if let Some((_, _, items)) = &local_playlist {
-                    p.replace_queue(items.clone(), items.iter().position(|v| v.id == id));
+                // A metadata-backed playlist queue must resolve its selected model
+                // before starting the Watch page; playing the route stub here would
+                // bypass the backing cache and lose the selected video's full fields.
+                if let Some(pos) = p.queue.iter().position(|v| v.id == id) {
+                    p.play_queue_index_with_start(pos, start, cx);
+                } else if let Some((playlist_id, items)) = local_playlist_items.take() {
+                    if let Some(start_idx) = items.iter().position(|video| video.id == id) {
+                        let backing = (!crate::incognito::active()).then_some(
+                            crate::player::controller::PlaylistQueueBacking::Local(playlist_id)
+                        );
+                        p.set_playlist_queue(
+                            items,
+                            start_idx,
+                            None,
+                            false,
+                            false,
+                            backing,
+                            cx,
+                        );
+                        if p.has_playlist_queue_backing() {
+                            p.play_queue_index_with_start(start_idx, start, cx);
+                        } else if let Some(video) = p.queue.get(start_idx).cloned() {
+                            p.play(video, start, cx);
+                        } else {
+                            p.play(stub, start, cx);
+                        }
+                    } else {
+                        // A direct Watch URL may point to a video that is no longer
+                        // in this saved playlist (or the playlist may be empty).
+                        // Never substitute the playlist's first item for that URL.
+                        p.reset_queue();
+                        p.play(stub, start, cx);
+                    }
                 } else {
                     p.reset_queue();
+                    p.play(stub, start, cx);
                 }
-                p.play(stub, start, cx);
             });
         } else if let Some(t) = start {
             pl.update(cx, |p, _| p.seek_to(t));
@@ -212,6 +282,9 @@ impl WatchPage {
             timed_ticker: None,
             timed_shown: 0,
             replies: HashMap::new(),
+            reply_order: VecDeque::new(),
+            reply_request_serial: 0,
+            reply_requests: HashMap::new(),
             related_more_loading: false,
             scroll: ScrollHandle::new(),
             local_playlist,
@@ -529,7 +602,7 @@ impl WatchPage {
             let info = blocking(move || innertube::watch_page(&id, pid.as_deref())).await;
             let _ = this.update(cx, |this, cx| {
                 match info {
-                    Ok(w) => {
+                    Ok(mut w) => {
                         let s = store::settings_snapshot();
                         let pl = this.player.clone();
                         let chapters = w.chapters.clone();
@@ -560,7 +633,8 @@ impl WatchPage {
                                 p.video = Some(v.clone());
                                 store::history_add(&v);
                                 // playlist queue
-                                if let Some(wp) = &w.playlist
+                                if !p.has_playlist_queue_backing()
+                                    && let Some(wp) = &w.playlist
                                     && !wp.items.is_empty()
                                     && merge_playlist_window(&mut p.queue, &mut p.queue_pos, &wp.items, &full.id)
                                 {
@@ -590,6 +664,28 @@ impl WatchPage {
                             crate::ui::music::note_playlist_title(&pid, &list.title, cx);
                         }
                         crate::ui::app::remember_title(&w.id, &w.title);
+                        // A backed playlist queue already owns the compact list. The
+                        // Watch response also includes a nearby playlist window; after
+                        // any legacy merge has run, don't retain another full-model copy
+                        // of that window inside WatchInfo.
+                        if pl.read(cx).has_playlist_queue_backing() {
+                            if let Some(playlist) = w.playlist.as_mut() {
+                                playlist.items = std::mem::take(&mut playlist.items)
+                                    .into_iter()
+                                    .map(crate::player::controller::playlist_queue_stub)
+                                    .collect();
+                            }
+                        }
+                        // Related videos are suggestions, not the user's saved playlist.
+                        // Keep a bounded window and retain only the fields used by cards.
+                        w.related = std::mem::take(&mut w.related)
+                            .into_iter()
+                            .take(RELATED_KEEP)
+                            .map(compact_related_item)
+                            .collect();
+                        if w.related.len() >= RELATED_KEEP {
+                            w.related_continuation = None;
+                        }
                         this.info = Load::Ready(w);
                         if has_chat {
                             this.start_chat(cx);
@@ -679,7 +775,7 @@ impl WatchPage {
                     }
                     // keep loading pages (up to a few hundred comments) to find more timestamps
                     if let Some(Load::Ready(c)) = &this.comments {
-                        if let (Some(tok), false, true) = (c.continuation.clone(), this.comments_more_loading, c.comments.len() < 400) {
+                        if let (Some(tok), false, true) = (c.continuation.clone(), this.comments_more_loading, c.comments.len() < WATCH_COMMENTS_KEEP) {
                             this.comments_more_loading = true;
                             this.load_comments(tok, true, cx);
                         }
@@ -698,6 +794,10 @@ impl WatchPage {
         if !append {
             self.comments_generation += 1;
             self.comments = Some(Load::Loading);
+            // Replies belong to the previous top-level comment ordering.
+            self.replies.clear();
+            self.reply_order.clear();
+            self.reply_requests.clear();
         }
         let generation = self.comments_generation;
         cx.spawn(async move |this, cx| {
@@ -708,8 +808,9 @@ impl WatchPage {
                 match (res, append) {
                     (Ok(page), true) => {
                         if let Some(Load::Ready(c)) = this.comments.as_mut() {
-                            c.comments.extend(page.comments);
-                            c.continuation = page.continuation;
+                            let remaining = WATCH_COMMENTS_KEEP.saturating_sub(c.comments.len());
+                            c.comments.extend(page.comments.into_iter().take(remaining));
+                            c.continuation = if c.comments.len() < WATCH_COMMENTS_KEEP { page.continuation } else { None };
                         }
                     }
                     (Ok(mut page), false) => {
@@ -717,6 +818,10 @@ impl WatchPage {
                             if let Some(w) = this.info.ready() {
                                 (page.sort_top_token, page.sort_new_token) = w.comments_sort.clone();
                             }
+                        }
+                        page.comments.truncate(WATCH_COMMENTS_KEEP);
+                        if page.comments.len() >= WATCH_COMMENTS_KEEP {
+                            page.continuation = None;
                         }
                         this.comments = Some(Load::Ready(page))
                     }
@@ -733,21 +838,47 @@ impl WatchPage {
         .detach();
     }
 
+    fn touch_reply_thread(&mut self, comment_id: &str) {
+        self.reply_order.retain(|id| id != comment_id);
+        self.reply_order.push_back(comment_id.to_owned());
+        while self.reply_order.len() > REPLY_THREAD_LIMIT {
+            if let Some(evicted) = self.reply_order.pop_front() {
+                self.replies.remove(&evicted);
+                self.reply_requests.remove(&evicted);
+            }
+        }
+    }
+
     fn load_replies(&mut self, comment_id: String, token: String, cx: &mut Context<Self>) {
         let append = matches!(self.replies.get(&comment_id), Some(Load::Ready(_)));
+        self.touch_reply_thread(&comment_id);
         if !append {
             self.replies.insert(comment_id.clone(), Load::Loading);
         }
+        self.reply_request_serial = self.reply_request_serial.wrapping_add(1).max(1);
+        let request_id = self.reply_request_serial;
+        self.reply_requests.insert(comment_id.clone(), request_id);
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::account_comments(&token)).await;
             let _ = this.update(cx, |this, cx| {
+                // A newer request, collapse, or LRU eviction invalidates this response.
+                if this.reply_requests.get(&comment_id) != Some(&request_id)
+                    || !this.replies.contains_key(&comment_id)
+                {
+                    return;
+                }
+                this.reply_requests.remove(&comment_id);
                 match res {
                     Ok(p) => {
                         if let Some(Load::Ready((list, cont))) = this.replies.get_mut(&comment_id) {
-                            list.extend(p.comments);
-                            *cont = p.continuation;
+                            let remaining = REPLIES_PER_THREAD_LIMIT.saturating_sub(list.len());
+                            list.extend(p.comments.into_iter().take(remaining));
+                            *cont = if list.len() < REPLIES_PER_THREAD_LIMIT { p.continuation } else { None };
                         } else {
-                            this.replies.insert(comment_id, Load::Ready((p.comments, p.continuation)));
+                            let mut comments: Vec<Comment> = p.comments.into_iter().take(REPLIES_PER_THREAD_LIMIT).collect();
+                            let continuation = if comments.len() < REPLIES_PER_THREAD_LIMIT { p.continuation } else { None };
+                            comments.shrink_to_fit();
+                            this.replies.insert(comment_id, Load::Ready((comments, continuation)));
                         }
                     }
                     Err(e) => {
@@ -770,8 +901,9 @@ impl WatchPage {
             let _ = this.update(cx, |this, cx| {
                 this.related_more_loading = false;
                 if let (Ok(p), Some(w)) = (res, this.info.ready_mut()) {
-                    w.related.extend(p.items);
-                    w.related_continuation = p.continuation;
+                    let remaining = RELATED_KEEP.saturating_sub(w.related.len());
+                    w.related.extend(p.items.into_iter().take(remaining).map(compact_related_item));
+                    w.related_continuation = if w.related.len() < RELATED_KEEP { p.continuation } else { None };
                 } else if let Some(w) = this.info.ready_mut() {
                     w.related_continuation = None;
                 }
@@ -980,7 +1112,7 @@ impl WatchPage {
                                     .child(div().id("w-quick-comment").flex().items_center().gap_2().h_full().px_3().rounded_l_full().cursor_pointer()
                                         .hover(move |st| st.bg(p.hover))
                                         .child(icon("message-square").size_4().text_color(p.text))
-                                        .child(div().text_sm().font_weight(FontWeight::MEDIUM).child("Комент"))
+                                        .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(translate("Comments")))
                                         .on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx))))
                                     .child(div().w(px(1.)).h_6().bg(p.border))
                                     .child(div().id("w-quick-comment-menu").flex().items_center().justify_center().h_full().px_3().rounded_r_full().cursor_pointer()
@@ -1129,8 +1261,12 @@ impl WatchPage {
     }
 
     fn can_manage_comment(&self, comment: &Comment) -> bool {
-        let Some(account_name) = crate::api::web::account_name() else { return false };
-        self.comment_account().is_some() && comment.author.trim().eq_ignore_ascii_case(account_name.trim())
+        let Some(account) = self.comment_account() else { return false };
+        crate::comment_owner::comment_owned_by_account(
+            comment,
+            crate::api::web::account_channel_id_for_session(&account).as_deref(),
+            crate::api::web::account_channel_handle_for_session(&account).as_deref(),
+        )
     }
 
     fn begin_edit_comment(&mut self, comment: &Comment, window: &mut Window, cx: &mut Context<Self>) {
@@ -1290,7 +1426,7 @@ impl WatchPage {
         Some(div().flex().flex_col().gap_2()
             .child(Input::new(&draft.input).disabled(draft.sending))
             .child(div().flex().justify_end().gap_2()
-                .when(draft.edit_comment.is_none(), |d| d.child(pill("comment-quick", Some("message-square"), "Комент", cx).h_9().px_3().text_sm().when(!draft.sending, |button| {
+                .when(draft.edit_comment.is_none(), |d| d.child(pill("comment-quick", Some("message-square"), "Comments", cx).h_9().px_3().text_sm().when(!draft.sending, |button| {
                     button.on_click(cx.listener(|this, _, window, cx| this.quick_comment_action(None, window, cx)))
                 })))
                 .child(pill("comment-cancel", None, "Cancel", cx).when(!draft.sending, |button| {
@@ -1487,6 +1623,8 @@ impl WatchPage {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if this.replies.contains_key(&cid2) {
                                         this.replies.remove(&cid2);
+                                        this.reply_order.retain(|id| id != &cid2);
+                                        this.reply_requests.remove(&cid2);
                                         cx.notify();
                                     } else {
                                         this.load_replies(cid2.clone(), tok.clone(), cx);
@@ -1671,7 +1809,7 @@ impl WatchPage {
             reached.reverse();
             let later = total - reached.len();
             col = col.child(div().text_sm().text_color(p.text2).child(if total == 0 {
-                if data.continuation.is_some() && data.comments.len() < 400 {
+                if data.continuation.is_some() && data.comments.len() < WATCH_COMMENTS_KEEP {
                     tf!("Looking for comments with timestamps… ({0} checked)", data.comments.len())
                 } else {
                     tf!("None of the {0} comments checked mention a timestamp.", data.comments.len())
@@ -1843,11 +1981,11 @@ impl WatchPage {
     fn render_queue_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = pal(cx);
         let pl = player(cx);
-        let (queue, pos) = {
+        let (queue_len, pos) = {
             let r = pl.read(cx);
-            (r.queue.clone(), r.queue_pos)
+            (r.queue.len(), r.queue_pos)
         };
-        if queue.len() < 2 {
+        if queue_len < 2 {
             return None;
         }
         let title = self
@@ -1857,15 +1995,19 @@ impl WatchPage {
             .or(self.local_playlist.as_ref().map(|l| l.1.clone()))
             .unwrap_or_else(|| translate("Queue").into());
         let mut list = div().id("queue-list").flex().flex_col().max_h(px(400.)).overflow_y_scroll().track_scroll(&self.queue_scroll);
-        // Wait for the first layout pass before calling scroll_to_top_of_item;
-        // GPUI only records overflow and bounds during prepaint, so an earlier
-        // call is consumed without scrolling.
-        let laid_out = self.queue_scroll.bounds().size.height > px(0.);
+
+        // Queue rows are virtualized; clone only the small metadata stubs near the
+        // viewport instead of cloning/building the entire player queue on every render.
+        let viewport_height: f32 = self.queue_scroll.bounds().size.height.into();
+        let laid_out = viewport_height > 0.0;
+        let mut scroll_top: f32 = (-self.queue_scroll.offset().y).into();
         match queue_scroll_action(pos, self.queue_scrolled_to, laid_out, self.queue_scroll_pending) {
             QueueScrollAction::ScrollTo(target) => {
                 self.queue_scrolled_to = pos;
-                // a row above the current one stays visible
-                self.queue_scroll.scroll_to_top_of_item(target);
+                let desired = target as f32 * QUEUE_ROW_HEIGHT;
+                let max_scroll = (queue_len as f32 * QUEUE_ROW_HEIGHT - viewport_height).max(0.0);
+                scroll_top = desired.min(max_scroll);
+                self.queue_scroll.set_offset(point(px(0.), px(-scroll_top)));
             }
             QueueScrollAction::DeferUntilLaidOut => {
                 self.queue_scroll_pending = true;
@@ -1876,31 +2018,41 @@ impl WatchPage {
             }
             QueueScrollAction::None => {}
         }
-        let queue_len = queue.len();
-        for (i, v) in queue.iter().enumerate() {
-            let plc = pl.clone();
-            let page = cx.entity().downgrade();
+
+        let range = queue_virtual_range(queue_len, scroll_top, viewport_height);
+        let visible_queue: Vec<(usize, VideoItem)> = pl.read(cx).queue.iter()
+            .enumerate()
+            .skip(range.start)
+            .take(range.end.saturating_sub(range.start))
+            .map(|(index, video)| (index, video.clone()))
+            .collect();
+
+        if range.start > 0 {
+            list = list.child(div().h(px(QUEUE_ROW_HEIGHT * range.start as f32)).flex_none());
+        }
+        for (i, v) in &visible_queue {
+            let index = *i;
             let mut extra = Vec::new();
-            if i > 0 {
+            if index > 0 {
                 let plm = pl.clone();
                 extra.push(crate::ui::app::MenuItem::new("arrow-up", translate("Move up"), move |_, cx| {
-                    plm.update(cx, |p, cx| p.move_queue_item(i, i - 1, cx));
+                    plm.update(cx, |p, cx| p.move_queue_item(index, index - 1, cx));
                 }));
             }
-            if i + 1 < queue_len {
+            if index + 1 < queue_len {
                 let plm = pl.clone();
                 extra.push(crate::ui::app::MenuItem::new("arrow-down", translate("Move down"), move |_, cx| {
-                    plm.update(cx, |p, cx| p.move_queue_item(i, i + 1, cx));
+                    plm.update(cx, |p, cx| p.move_queue_item(index, index + 1, cx));
                 }));
             }
-            // the playing video stays: removing it would leave the queue without a position
-            if pos != Some(i) {
+            // The playing video stays: removing it would leave the queue without a position.
+            if pos != Some(index) {
                 let plr = pl.clone();
                 extra.push(crate::ui::app::MenuItem::new("list-x", translate("Remove from queue"), move |_, cx| {
                     plr.update(cx, |p, cx| {
-                        if i < p.queue.len() {
-                            p.queue.remove(i);
-                            if let Some(cur) = p.queue_pos.filter(|c| *c > i) {
+                        if index < p.queue.len() {
+                            p.queue.remove(index);
+                            if let Some(cur) = p.queue_pos.filter(|c| *c > index) {
                                 p.queue_pos = Some(cur - 1);
                             }
                             cx.notify();
@@ -1908,29 +2060,36 @@ impl WatchPage {
                     })
                 }));
             }
+            let plc = pl.clone();
+            let page = cx.entity().downgrade();
             list = list.child(
                 div()
                     .flex()
+                    .flex_none()
+                    .h(px(QUEUE_ROW_HEIGHT))
                     .items_center()
                     .gap_1()
                     .px_2()
-                    .child(div().w_5().text_xs().text_color(p.text2).text_center().child(if pos == Some(i) { "▶".to_string() } else { (i + 1).to_string() }))
+                    .child(div().w_5().text_xs().text_color(p.text2).text_center().child(if pos == Some(index) { "▶".to_string() } else { (index + 1).to_string() }))
                     .child(compact_row_with(
                         v,
-                        pos == Some(i),
+                        pos == Some(index),
                         Some(Arc::new(move |_, cx: &mut App| {
                             let y = page.upgrade().map(|e| e.read(cx).queue_scroll.offset().y);
                             plc.update(cx, |p, cx| {
                                 if let Some(y) = y {
                                     p.save_queue_scroll(y);
                                 }
-                                p.play_queue_index(i, cx);
+                                p.play_queue_index(index, cx);
                             });
                         })),
                         extra,
                         cx,
                     )),
             );
+        }
+        if range.end < queue_len {
+            list = list.child(div().h(px(QUEUE_ROW_HEIGHT * (queue_len - range.end) as f32)).flex_none());
         }
         let plc2 = pl.clone();
         let plc3 = pl.clone();
@@ -1964,7 +2123,7 @@ impl WatchPage {
                                 .flex_1()
                                 .min_w_0()
                                 .child(selectable_text("queue-title", title).text_base().font_weight(FontWeight::BOLD).text_color(p.text).truncate())
-                                .child(div().text_xs().text_color(p.text2).child(format!("{} / {}", pos.map(|p| p + 1).unwrap_or(0), queue.len()))),
+                                .child(div().text_xs().text_color(p.text2).child(format!("{} / {}", pos.map(|p| p + 1).unwrap_or(0), queue_len))),
                         )
                         .child(
                             div()
@@ -2294,7 +2453,7 @@ impl Render for WatchPage {
             // folded comments don't load more: Up Next is what's at the bottom then
             let comments_shown = !self.narrow || self.comments_open;
             if let (Some(Load::Ready(c)), true) = (&self.comments, comments_shown) {
-                if let (Some(tok), false) = (c.continuation.clone(), self.comments_more_loading) {
+                if let (Some(tok), false) = (c.continuation.clone(), self.comments_more_loading) && c.comments.len() < WATCH_COMMENTS_KEEP {
                     self.comments_more_loading = true;
                     let t = tok.clone();
                     cx.defer_in_entity(move |this, cx| this.load_comments(t, true, cx));
@@ -2699,6 +2858,21 @@ enum QueueScrollAction {
     ScrollTo(usize),
 }
 
+const QUEUE_ROW_HEIGHT: f32 = 110.0;
+const QUEUE_OVERSCAN_ROWS: usize = 3;
+
+/// Returns a bounded queue panel window around the current scroll position.
+fn queue_virtual_range(total: usize, scroll_top: f32, viewport_height: f32) -> std::ops::Range<usize> {
+    if total == 0 {
+        return 0..0;
+    }
+    let first = (scroll_top.max(0.0) / QUEUE_ROW_HEIGHT).floor() as usize;
+    let visible_count = (viewport_height.max(0.0) / QUEUE_ROW_HEIGHT).ceil() as usize + 1;
+    let start = first.saturating_sub(QUEUE_OVERSCAN_ROWS).min(total - 1);
+    let end = first.saturating_add(visible_count).saturating_add(QUEUE_OVERSCAN_ROWS).min(total);
+    start..end.max(start + 1)
+}
+
 fn queue_scroll_action(pos: Option<usize>, scrolled_to: Option<usize>, laid_out: bool, pending: bool) -> QueueScrollAction {
     let Some(i) = pos.filter(|i| scrolled_to != Some(*i)) else {
         return QueueScrollAction::None;
@@ -2779,6 +2953,29 @@ mod queue_merge_tests {
         assert_eq!(queue_scroll_action(Some(50), Some(50), true, false), QueueScrollAction::None);
         // Changing position (e.g. shuffle) scrolls to the new position.
         assert_eq!(queue_scroll_action(Some(12), Some(50), true, false), QueueScrollAction::ScrollTo(11));
+    }
+
+    #[::core::prelude::v1::test]
+    fn queue_panel_virtualizes_large_queues_at_the_top_and_middle() {
+        let top = queue_virtual_range(10_000, 0.0, 400.0);
+        assert_eq!(top.start, 0);
+        assert!(top.len() <= 12);
+        assert!(top.len() >= 8);
+
+        let middle = queue_virtual_range(10_000, 55_000.0, 400.0);
+        assert!(middle.start > 490);
+        assert!(middle.start < 510);
+        assert!(middle.len() <= 12);
+        assert!(middle.end < 550);
+    }
+
+    #[::core::prelude::v1::test]
+    fn queue_panel_virtualization_clamps_at_the_end_and_keeps_short_queues() {
+        let end = queue_virtual_range(30, 100_000.0, 400.0);
+        assert_eq!(end.end, 30);
+        assert!(end.start < 30);
+        assert_eq!(queue_virtual_range(4, 0.0, 400.0), 0..4);
+        assert_eq!(queue_virtual_range(0, 0.0, 400.0), 0..0);
     }
 
     #[::core::prelude::v1::test]

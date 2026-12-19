@@ -20,6 +20,7 @@ enum Section {
     Downloads,
     Data,
     About,
+    Features,
 }
 
 const SECTIONS: &[(Section, &str, &str)] = &[
@@ -36,6 +37,7 @@ const SECTIONS: &[(Section, &str, &str)] = &[
     (Section::Downloads, "Downloads", "download"),
     (Section::Data, "Import / export", "database"),
     (Section::About, "About", "info"),
+    (Section::Features, "Features", "sparkles"),
 ];
 
 pub struct SettingsPage {
@@ -127,8 +129,8 @@ impl SettingsPage {
         }));
         let quick_data = crate::quickcomment::load();
         let quick_selected_group = quick_data.groups.first().map(|g| g.id.clone()).unwrap_or_default();
-        // Open every comment group by default so all saved comments are immediately visible.
-        let quick_expanded_groups = quick_data.groups.iter().map(|group| group.id.clone()).collect();
+        // Start with every group collapsed so saved comments remain out of the way.
+        let quick_expanded_groups: Vec<String> = Vec::new();
         let quick_group_title_value = quick_data.groups.first().map(|g| g.title.clone()).unwrap_or_default();
         let quick_group_letter_value = quick_data.groups.first().map(|g| g.letter.clone()).unwrap_or_else(|| "А".to_string());
         let quick_comment = cx.new(|cx| InputState::new(window, cx).placeholder(t("Edit comment")));
@@ -807,7 +809,6 @@ impl SettingsPage {
             })
             .child(row("Remember last quality", "Use the quality you picked last as the default", switch("rq", s.remember_quality, |s, v| s.remember_quality = v, cx), cx))
             .child(row("Double-click for fullscreen", "", switch("dcf", s.double_click_fullscreen, |s, v| s.double_click_fullscreen = v, cx), cx))
-            .child(row("Scroll over video to change volume", "", switch("video-wheel-volume", s.video_wheel_volume, |s, v| s.video_wheel_volume = v, cx), cx))
             .child(row("Exit fullscreen when a video ends", "", switch("efe", s.exit_fullscreen_at_end, |s, v| s.exit_fullscreen_at_end = v, cx), cx))
             .child(row(
                 "Controls shade",
@@ -951,6 +952,14 @@ impl SettingsPage {
                 switch("tbar", s.always_show_tab_bar, |s, v| s.always_show_tab_bar = v, cx),
                 cx,
             ))
+            .child(row("Show Back button", "Show or hide Back navigation in the top bar", switch("topbar-back", s.show_topbar_back, |s, v| s.show_topbar_back = v, cx), cx))
+            .child(row("Show Forward button", "Show or hide Forward navigation in the top bar", switch("topbar-forward", s.show_topbar_forward, |s, v| s.show_topbar_forward = v, cx), cx))
+            .child(row("Show Refresh button", "Show or hide Refresh in the top bar", switch("topbar-refresh", s.show_topbar_refresh, |s, v| s.show_topbar_refresh = v, cx), cx))
+            .child(row("Show New tab button", "Show or hide the New tab button in the top bar", switch("topbar-new-tab", s.show_topbar_new_tab, |s, v| s.show_topbar_new_tab = v, cx), cx))
+            .child(row("Show app logo", "Show or hide the app logo in the top bar", switch("topbar-logo", s.show_topbar_logo, |s, v| s.show_topbar_logo = v, cx), cx))
+            .child(row("Show search and YouTube URL field", "Show or hide the search field; it also accepts pasted YouTube links", switch("topbar-search", s.show_topbar_search, |s, v| s.show_topbar_search = v, cx), cx))
+            .child(row("Show Downloads button", "Show or hide Downloads in the top bar", switch("topbar-downloads", s.show_topbar_downloads, |s, v| s.show_topbar_downloads = v, cx), cx))
+            .child(row("Show Settings button in header", "Show or hide Settings in the top bar", switch("topbar-settings", s.show_topbar_settings, |s, v| s.show_topbar_settings = v, cx), cx))
             .when(cfg!(windows), |card| card.child(row(
                 "Minimize to tray",
                 "Keep ShkarpetTube open in the Windows notification area when you minimize or close it",
@@ -1426,8 +1435,9 @@ impl SettingsPage {
                     .child(div().flex_1().min_w_0().text_sm().font_weight(FontWeight::MEDIUM)
                         .child(if title.is_empty() { t("Unnamed group").to_string() } else { title }));
             }
-            header = header
-                .child(div().text_xs().text_color(p.text2).child(tf!("Comments: {0}", count)));
+            if is_expanded {
+                header = header.child(div().text_xs().text_color(p.text2).child(tf!("Comments: {0}", count)));
+            }
             let toggle_id = group.id.clone();
             header = header.child(
                 div().id(SharedString::from(format!("quick-enabled-{toggle_id}")))
@@ -1453,7 +1463,6 @@ impl SettingsPage {
                             let next = crate::quickcomment::load().groups[0].clone();
                             this.quick_selected_group = next.id.clone();
                             this.quick_expanded_groups.retain(|group| group != &delete_id);
-                            if !this.quick_expanded_groups.contains(&next.id) { this.quick_expanded_groups.push(next.id.clone()); }
                             this.quick_group_title.update(cx, |i, cx| i.set_value(next.title, window, cx));
                             this.quick_group_letter.update(cx, |i, cx| i.set_value(next.letter, window, cx));
                             this.quick_editing_comment = None;
@@ -1553,7 +1562,6 @@ impl SettingsPage {
             let id = crate::quickcomment::update(|data| data.add_group());
             let group = crate::quickcomment::load().groups.into_iter().find(|g| g.id == id).unwrap();
             this.quick_selected_group = id.clone();
-            this.quick_expanded_groups.push(id);
             this.quick_editing_comment = None;
             this.quick_group_title.update(cx, |i, cx| i.set_value(group.title, window, cx));
             this.quick_group_letter.update(cx, |i, cx| i.set_value(group.letter, window, cx));
@@ -1665,7 +1673,7 @@ impl SettingsPage {
                         })
                     })
                     .await;
-                    let _ = cx.update(|cx| toast(cx, out.unwrap_or_else(|| "yt-dlp not found".into())));
+                    let _ = cx.update(|cx| toast(cx, out.unwrap_or_else(|| t("yt-dlp not found").to_string())));
                 })
                 .detach();
             }), cx))
@@ -1762,11 +1770,291 @@ impl SettingsPage {
             )
     }
 
+    fn open_section_button(&self, id: &'static str, target: Section, cx: &mut Context<Self>) -> Stateful<Div> {
+        pill(id, Some("arrow-right"), "Open", cx).on_click(cx.listener(move |this, _, window, cx| {
+            this.search.update(cx, |input, cx| input.set_value("", window, cx));
+            this.section = target;
+            cx.notify();
+        }))
+    }
+
+    /// Searches for one exact, translated setting title rather than opening a generic section.
+    fn open_setting_button(&self, id: &'static str, setting: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
+        pill(id, Some("arrow-right"), "Open", cx).on_click(cx.listener(move |this, _, window, cx| {
+            let query = t(setting).to_string();
+            this.search.update(cx, |input, cx| input.set_value(query, window, cx));
+            cx.notify();
+        }))
+    }
+
+    /// Fork-owned settings and UI features omitted from the first Features catalogue pass.
+    /// Keep rows as separate statements to limit GPUI builder expression depth in Windows test builds.
+    fn features_navigation(&self, cx: &mut Context<Self>) -> Div {
+        // Capture the color value, not cx: later rows need cx mutably for exact setting links.
+        let built_in_color = pal(cx).text2;
+        let built_in = || div().text_sm().font_weight(FontWeight::MEDIUM).text_color(built_in_color).child(t("Built in"));
+        let mut rows = div().flex().flex_col().gap_3();
+
+        rows = rows.child(row("Logo", "Choose the wordmark shown in the app header",
+            self.open_setting_button("features-logo", "Logo", cx), cx));
+        rows = rows.child(row("YouTube watch history", "",
+            self.open_setting_button("features-watch-history", "YouTube watch history", cx), cx));
+        rows = rows.child(row("App language", "",
+            self.open_setting_button("features-app-language", "App language", cx), cx));
+        rows = rows.child(row("Always show tab bar", "Keep the tab bar visible even when only one tab is open",
+            self.open_setting_button("features-tab-bar", "Always show tab bar", cx), cx));
+        rows = rows.child(row("Show Back button", "Show or hide Back navigation in the top bar",
+            self.open_setting_button("features-topbar-back", "Show Back button", cx), cx));
+        rows = rows.child(row("Show Forward button", "Show or hide Forward navigation in the top bar",
+            self.open_setting_button("features-topbar-forward", "Show Forward button", cx), cx));
+        rows = rows.child(row("Show Refresh button", "Show or hide Refresh in the top bar",
+            self.open_setting_button("features-topbar-refresh", "Show Refresh button", cx), cx));
+        rows = rows.child(row("Show New tab button", "Show or hide the New tab button in the top bar",
+            self.open_setting_button("features-topbar-new-tab", "Show New tab button", cx), cx));
+        rows = rows.child(row("Show app logo", "Show or hide the app logo in the top bar",
+            self.open_setting_button("features-topbar-logo", "Show app logo", cx), cx));
+        rows = rows.child(row("Show search and YouTube URL field", "Show or hide the search field; it also accepts pasted YouTube links",
+            self.open_setting_button("features-topbar-search", "Show search and YouTube URL field", cx), cx));
+        rows = rows.child(row("Show Downloads button", "Show or hide Downloads in the top bar",
+            self.open_setting_button("features-topbar-downloads", "Show Downloads button", cx), cx));
+        rows = rows.child(row("Show Settings button in header", "Show or hide Settings in the top bar",
+            self.open_setting_button("features-topbar-settings", "Show Settings button in header", cx), cx));
+        rows = rows.child(row("Show player autoplay button", "Show or hide the autoplay control in the player toolbar",
+            self.open_setting_button("features-player-autoplay", "Show player autoplay button", cx), cx));
+        rows = rows.child(row("Show related autoplay button", "Show or hide the autoplay control above recommended videos",
+            self.open_setting_button("features-related-autoplay", "Show related autoplay button", cx), cx));
+        rows = rows.child(row("Playback speed", "",
+            built_in(), cx));
+        rows = rows.child(row("About", "",
+            self.open_section_button("features-about", Section::About, cx), cx));
+        rows = rows.child(self.features_navigation_player(cx));
+        rows = rows.child(self.features_navigation_content(cx));
+        rows = rows.child(self.features_navigation_subscriptions(cx));
+        rows = rows.child(self.features_navigation_privacy(cx));
+        rows = rows.child(self.features_navigation_data(cx));
+        rows
+    }
+
+
+    fn features_navigation_player(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let mut rows = div().flex().flex_col().gap_3().child(
+            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Player")),
+        );
+        rows = rows.child(row("Default speed", "",
+            self.open_setting_button("features-default-speed", "Default speed", cx), cx));
+        rows = rows.child(row("Remember speed across videos", "",
+            self.open_setting_button("features-remember-speed", "Remember speed across videos", cx), cx));
+        rows = rows.child(row("Remember speed per channel", "",
+            self.open_setting_button("features-remember-channel-speed", "Remember speed per channel", cx), cx));
+        rows = rows.child(row("Audio only mode", "",
+            self.open_setting_button("features-audio-only", "Audio only mode", cx), cx));
+        rows = rows.child(row("Background play", "",
+            self.open_setting_button("features-background-play", "Background play", cx), cx));
+        rows = rows.child(row("Independent tab playback", "",
+            self.open_setting_button("features-independent-tab-playback", "Independent tab playback", cx), cx));
+        rows = rows.child(row("Captions on by default", "",
+            self.open_setting_button("features-captions-default", "Captions on by default", cx), cx));
+        rows = rows.child(row("Caption language", "",
+            self.open_setting_button("features-caption-language", "Caption language", cx), cx));
+        rows = rows.child(row("Caption size", "",
+            self.open_setting_button("features-caption-size", "Caption size", cx), cx));
+        rows
+    }
+
+    fn features_navigation_content(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let mut rows = div().flex().flex_col().gap_3().child(
+            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Content filters")),
+        );
+        rows = rows.child(row("Hide Shorts", "",
+            self.open_setting_button("features-hide-shorts", "Hide Shorts", cx), cx));
+        rows = rows.child(row("Hide live streams", "",
+            self.open_setting_button("features-hide-live", "Hide live streams", cx), cx));
+        rows = rows.child(row("Hide upcoming / premieres", "",
+            self.open_setting_button("features-hide-upcoming", "Hide upcoming / premieres", cx), cx));
+        rows = rows.child(row("Hide members-only videos", "",
+            self.open_setting_button("features-hide-members", "Hide members-only videos", cx), cx));
+        rows = rows.child(row("Hide watched videos in feeds", "",
+            self.open_setting_button("features-hide-watched", "Hide watched videos in feeds", cx), cx));
+        rows
+    }
+
+    fn features_navigation_subscriptions(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let mut rows = div().flex().flex_col().gap_3().child(
+            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Subscriptions")),
+        );
+        rows = rows.child(row("Include Shorts in feed", "",
+            self.open_setting_button("features-feed-shorts", "Include Shorts in feed", cx), cx));
+        rows = rows.child(row("Include live streams in feed", "",
+            self.open_setting_button("features-feed-live", "Include live streams in feed", cx), cx));
+        rows = rows.child(row("Group videos by day", "",
+            self.open_setting_button("features-feed-group-day", "Group videos by day", cx), cx));
+        rows
+    }
+
+    fn features_navigation_privacy(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let mut rows = div().flex().flex_col().gap_3().child(
+            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Privacy")),
+        );
+        rows = rows.child(row("Save watch history", "",
+            self.open_setting_button("features-watch-history-save", "Save watch history", cx), cx));
+        rows = rows.child(row("Save search history", "",
+            self.open_setting_button("features-search-history-save", "Save search history", cx), cx));
+        rows
+    }
+
+    fn features_navigation_data(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let mut rows = div().flex().flex_col().gap_3().child(
+            div().pt_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Import / export")),
+        );
+        rows = rows.child(row("Export full backup", "",
+            self.open_setting_button("features-export-backup", "Export full backup", cx), cx));
+        rows
+    }
+
+    fn features(&self, cx: &mut Context<Self>) -> Div {
+        let p = pal(cx);
+        let built_in = || div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text2).child(t("Built in"));
+        let mut content = card(cx).child(
+            div().py_2().text_sm().text_color(p.text2)
+                .child(t("Explore the built-in tools in ShkarpetTube and open their settings.")),
+        );
+
+        // Keep each row as a separate builder statement. A single long GPUI
+        // builder chain grows the test-build expression tree enough to overflow rustc's stack.
+        content = content.child(row(
+            "Hide Russian-language videos",
+            "Hide videos whose title or channel name contains ы, ъ, э or ё.",
+            self.open_setting_button("features-stopru-hide", "Hide Russian-language videos", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Tell YouTube “Not interested”",
+            "Send feedback for Russian-language videos in your signed-in Home feed.",
+            self.open_setting_button("features-stopru-feedback", "Tell YouTube “Not interested”", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Tell YouTube “Don't recommend channel”",
+            "Only after two Russian-language videos from a channel, or a Russian-only letter in its name. Subscribed channels are left alone.",
+            self.open_setting_button("features-stopru-channel", "Tell YouTube “Don't recommend channel”", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Quick Comments",
+            "Save reusable comments in groups and insert them while writing comments.",
+            self.open_section_button("features-comments", Section::Comments, cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Show comment before sending",
+            "When enabled, the text is placed in the comment box for review. When disabled, it is sent automatically.",
+            self.open_setting_button("features-comments-confirm", "Show comment before sending", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Show Fill Window button",
+            "Show or hide the Fill Window control in the player toolbar",
+            self.open_setting_button("features-fill-window", "Show Fill Window button", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Automatic picture-in-picture",
+            "Open picture-in-picture when you minimize the window while a video plays, and close it when you bring the window back",
+            self.open_setting_button("features-auto-pip", "Automatic picture-in-picture", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Full-resolution rendering",
+            "Render video at its native size, up to 4K, instead of downscaling it to the player. Sharper, but uses more CPU and GPU",
+            self.open_setting_button("features-full-resolution", "Full-resolution rendering", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Enable SponsorBlock",
+            "",
+            self.open_setting_button("features-sponsorblock", "Enable SponsorBlock", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "DeArrow titles",
+            "",
+            self.open_setting_button("features-dearrow-titles", "DeArrow titles", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "DeArrow thumbnails",
+            "",
+            self.open_setting_button("features-dearrow-thumbnails", "DeArrow thumbnails", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "Feed source",
+            "",
+            self.open_setting_button("features-feed-source", "Feed source", cx),
+            cx,
+        ));
+        content = content.child(row(
+            "App icon",
+            "Choose the icon used by the window and taskbar",
+            self.open_setting_button("features-app-icon", "App icon", cx),
+            cx,
+        ));
+        content = content.when(cfg!(windows), |d| d.child(row(
+            "Minimize to tray",
+            "Keep ShkarpetTube open in the Windows notification area when you minimize or close it",
+            self.open_setting_button("features-tray", "Minimize to tray", cx),
+            cx,
+        )));
+        content = content.child(self.features_navigation(cx));
+        content = content.child(row(
+            "Playlist memory",
+            "Large playlists and playback queues keep only the visible window of full video models in memory.",
+            built_in(),
+            cx,
+        ));
+        content = content.child(row(
+            "Home feed cache",
+            "Reuse a fresh Home feed for 45 minutes; manual refresh bypasses the cache.",
+            built_in(),
+            cx,
+        ));
+        content = content.child(row(
+            "Image memory",
+            "Image downloads, cached thumbnails and animated frames have strict memory limits.",
+            built_in(),
+            cx,
+        ));
+        content = content.child(row(
+            "Channel pages",
+            "Show subscriber counts, channel views, expanded descriptions and links when YouTube provides them.",
+            built_in(),
+            cx,
+        ));
+        content = content.child(
+            div().pt_3().flex().flex_col().gap_1()
+                .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("Recent changes")))
+                .child(div().text_xs().text_color(p.text2).child(t("StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates."))),
+        );
+        content
+    }
+
     fn about(&self, cx: &mut Context<Self>) -> Div {
         let s = store::settings_snapshot();
         let mpv = crate::player::mpv::available();
+        let build = format!(
+            "{} · {} · {}",
+            option_env!("SHKARPET_BUILD_COMMIT").unwrap_or("local"),
+            option_env!("SHKARPET_BUILD_REF").unwrap_or("local"),
+            option_env!("SHKARPET_BUILD_RUN").unwrap_or("local"),
+        );
         card(cx)
             .child(row("ShkarpetTube", &tf!("Version {0}", env!("CARGO_PKG_VERSION")), div(), cx))
+            .child(row("Build", &build, div(), cx))
             .child(row("Video engine", if mpv { "libmpv" } else if cfg!(windows) { "libmpv-2.dll not found" } else { "libmpv not found (install the libmpv package)" }, div(), cx))
             .child(row("yt-dlp", self.ytdlp_version.as_deref().unwrap_or("not installed"), div(), cx))
             .child({
@@ -1895,6 +2183,7 @@ impl Render for SettingsPage {
             Section::Downloads => this.downloads(cx),
             Section::Data => this.data(cx),
             Section::About => this.about(cx),
+            Section::Features => this.features(cx),
         };
         if !query.is_empty() {
             // search: matching rows from every section
@@ -1933,6 +2222,7 @@ impl Render for SettingsPage {
             Section::Downloads => self.downloads(cx),
             Section::Data => self.data(cx),
             Section::About => self.about(cx),
+            Section::Features => self.features(cx),
         };
         let title = SECTIONS.iter().find(|s| s.0 == self.section).map(|s| t(s.1)).unwrap_or("");
         page_scroll("settings-scroll", &self.scroll).child(

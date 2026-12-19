@@ -150,7 +150,7 @@ impl HistoryPage {
             Some(Load::Loading) => return list.child(loading_row(cx)),
             Some(Load::Error(e)) => {
                 let e = e.clone();
-                return list.child(empty_state("cloud-off", "Could not load your YouTube history", &e, cx));
+                return list.child(empty_state("cloud-off", "Could not load your YouTube history", &friendly_error(&e), cx));
             }
             Some(Load::Ready(videos)) => {
                 let ql = q.to_lowercase();

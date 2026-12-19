@@ -330,21 +330,68 @@ pub(crate) fn showing_watch_page(video_id: &str, cx: &App) -> bool {
 }
 
 /// Video and channel titles seen this session, by id, for tab labels.
-static KNOWN_TITLES: std::sync::LazyLock<parking_lot::Mutex<std::collections::HashMap<String, String>>> =
-    std::sync::LazyLock::new(Default::default);
+// Bounded session-only tab labels. FIFO eviction keeps long browsing sessions
+// from retaining every video/channel title ever encountered.
+const KNOWN_TITLE_LIMIT: usize = 512;
 
-pub(crate) fn remember_title(id: &str, title: &str) {
-    if id.is_empty() || title.trim().is_empty() {
-        return;
+#[derive(Default)]
+struct KnownTitles {
+    entries: std::collections::VecDeque<(String, String)>,
+}
+
+impl KnownTitles {
+    fn remember(&mut self, id: &str, title: &str) {
+        if id.is_empty() || title.trim().is_empty() {
+            return;
+        }
+        if let Some((_, old)) = self.entries.iter_mut().find(|(key, _)| key == id) {
+            if old != title {
+                *old = title.to_owned();
+            }
+            return;
+        }
+        if self.entries.len() >= KNOWN_TITLE_LIMIT {
+            self.entries.pop_front();
+        }
+        self.entries.push_back((id.to_owned(), title.to_owned()));
     }
-    let mut titles = KNOWN_TITLES.lock();
-    if titles.get(id).map(String::as_str) != Some(title) {
-        titles.insert(id.to_owned(), title.to_owned());
+
+    fn get(&self, id: &str) -> Option<String> {
+        self.entries.iter().find(|(key, _)| key == id).map(|(_, title)| title.clone())
     }
 }
 
+static KNOWN_TITLES: std::sync::LazyLock<parking_lot::Mutex<KnownTitles>> =
+    std::sync::LazyLock::new(Default::default);
+
+pub(crate) fn remember_title(id: &str, title: &str) {
+    KNOWN_TITLES.lock().remember(id, title);
+}
+
 fn known_title(id: &str) -> Option<String> {
-    KNOWN_TITLES.lock().get(id).cloned()
+    KNOWN_TITLES.lock().get(id)
+}
+
+#[cfg(test)]
+mod known_title_tests {
+    use super::{KnownTitles, KNOWN_TITLE_LIMIT};
+
+    #[test]
+    fn bounds_session_titles_and_updates_existing_entries() {
+        let mut titles = KnownTitles::default();
+        for i in 0..KNOWN_TITLE_LIMIT {
+            titles.remember(&i.to_string(), "title");
+        }
+        titles.remember("0", "updated");
+        assert_eq!(titles.get("0").as_deref(), Some("updated"));
+        titles.remember("new", "new title");
+        assert_eq!(titles.entries.len(), KNOWN_TITLE_LIMIT);
+        assert_eq!(titles.get("0"), None);
+        assert_eq!(titles.get("new").as_deref(), Some("new title"));
+        titles.remember("", "ignored");
+        titles.remember("blank", "  ");
+        assert_eq!(titles.get("blank"), None);
+    }
 }
 
 /// Starts moving the mini player from a press on its video, once the pointer has
@@ -473,7 +520,7 @@ pub fn play_previous(window: &mut Window, cx: &mut App) {
         return;
     }
     match p.update(cx, |p, _| p.take_played_before()) {
-        Some(v) => navigate(Route::Watch { id: v.id, playlist: None, start: None }, window, cx),
+        Some(id) => navigate(Route::Watch { id, playlist: None, start: None }, window, cx),
         None => p.update(cx, |p, cx| {
             p.seek_to(0.0);
             cx.notify();
@@ -730,6 +777,12 @@ pub fn import_web_cookies(cx: &mut App) {
 pub fn disconnect_web(cx: &mut App) {
     crate::api::web::disconnect();
     super::history::refresh_current(cx, false);
+    if let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) {
+        app.update(cx, |a, cx| {
+            a.invalidate_background_page_cache();
+            cx.notify();
+        });
+    }
     toast(cx, t("Browser sign-in disconnected"));
     cx.refresh_windows();
 }
@@ -746,6 +799,7 @@ pub fn sign_out(cx: &mut App) {
     toast(cx, t("Signed out"));
     if let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) {
         app.update(cx, |a, cx| {
+            a.invalidate_background_page_cache();
             a.reload_page = true;
             cx.notify();
         });
@@ -848,6 +902,7 @@ fn after_account_change(cx: &mut App) {
     super::history::refresh_current(cx, false);
     if let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) {
         app.update(cx, |a, cx| {
+            a.invalidate_background_page_cache();
             a.reload_page = true;
             cx.notify();
         });
@@ -929,7 +984,7 @@ pub fn open_dialog(d: Dialog, window: &mut Window, cx: &mut App) {
 
 pub fn prompt_text(title: &str, placeholder: &str, window: &mut Window, cx: &mut App, f: impl Fn(String, &mut Window, &mut App) + 'static) {
     open_dialog(
-        Dialog::TextPrompt { title: title.into(), placeholder: placeholder.into(), on_submit: Arc::new(f) },
+        Dialog::TextPrompt { title: t(title).into(), placeholder: t(placeholder).into(), on_submit: Arc::new(f) },
         window,
         cx,
     );
@@ -937,7 +992,7 @@ pub fn prompt_text(title: &str, placeholder: &str, window: &mut Window, cx: &mut
 
 pub fn confirm(title: &str, body: &str, confirm: &str, window: &mut Window, cx: &mut App, f: impl Fn(&mut Window, &mut App) + 'static) {
     open_dialog(
-        Dialog::Confirm { title: title.into(), body: body.into(), confirm: confirm.into(), on_confirm: Arc::new(f) },
+        Dialog::Confirm { title: t(title).into(), body: t(body).into(), confirm: t(confirm).into(), on_confirm: Arc::new(f) },
         window,
         cx,
     );
@@ -947,18 +1002,17 @@ pub fn confirm(title: &str, body: &str, confirm: &str, window: &mut Window, cx: 
 
 /// A tab that isn't the one shown. The shown tab lives in AppView's own
 /// route/page/history fields; switching swaps them with one of these.
-#[derive(Clone)]
 struct Tab {
     id: u64,
     route: Route,
     /// built the first time the tab is shown, so a video opened in the
     /// background doesn't start playing on its own
     page: Option<AnyView>,
-    history: Vec<(Route, AnyView)>,
-    forward: Vec<(Route, AnyView)>,
+    history: Vec<(Route, Option<AnyView>)>,
+    forward: Vec<(Route, Option<AnyView>)>,
     /// the queue and position of the video this tab was playing when it was
     /// left, so coming back resumes it with its queue (one player is shared)
-    playback: Option<(String, Vec<crate::api::types::VideoItem>, Option<usize>, f64)>,
+    playback: Option<(String, Vec<crate::api::types::VideoItem>, Option<usize>, Option<crate::player::controller::PlaylistQueueBacking>, f64)>,
     pinned: bool,
     player: Option<Entity<Player>>,
     last_active: std::time::Instant,
@@ -981,6 +1035,66 @@ impl Tab {
 /// At most this many tabs; more would only hold pages nobody looks at.
 const MAX_TABS: usize = 12;
 const MAX_BACKGROUND_PLAYERS: usize = 2;
+/// Keep only the nearest pages alive in each navigation direction. Older routes
+/// remain available, but their view entities are recreated when revisited.
+const MAX_CACHED_HISTORY_PAGES: usize = 3;
+const MAX_PAGE_HISTORY: usize = 40;
+
+/// Drop cached page handles from older history entries without removing routes.
+fn trim_cached_pages<T>(entries: &mut [(Route, Option<T>)], keep_recent: usize) {
+    let evict_before = entries.len().saturating_sub(keep_recent);
+    for entry in &mut entries[..evict_before] {
+        entry.1 = None;
+    }
+}
+
+#[cfg(test)]
+mod page_history_cache_tests {
+    use super::{trim_cached_pages, Route};
+
+    #[test]
+    fn keeps_only_the_nearest_cached_pages() {
+        let mut entries = vec![
+            (Route::Home, Some(10)),
+            (Route::History, Some(20)),
+            (Route::Library, Some(30)),
+            (Route::Settings, Some(40)),
+            (Route::Downloads, Some(50)),
+        ];
+
+        trim_cached_pages(&mut entries, 3);
+
+        assert_eq!(entries.len(), 5, "route history must remain intact");
+        assert!(entries[0].1.is_none());
+        assert!(entries[1].1.is_none());
+        assert_eq!(entries[2].1, Some(30));
+        assert_eq!(entries[3].1, Some(40));
+        assert_eq!(entries[4].1, Some(50));
+    }
+
+    #[test]
+    fn zero_cache_budget_releases_every_page() {
+        let mut entries = vec![
+            (Route::Home, Some(1)),
+            (Route::Watch { id: "video".into(), playlist: None, start: None }, Some(2)),
+        ];
+
+        trim_cached_pages(&mut entries, 0);
+
+        assert!(entries.iter().all(|(_, page)| page.is_none()));
+        assert_eq!(entries.len(), 2);
+    }
+
+    #[test]
+    fn an_unfilled_cache_budget_does_not_evict_pages() {
+        let mut entries = vec![(Route::Home, Some(1)), (Route::History, Some(2))];
+
+        trim_cached_pages(&mut entries, 3);
+
+        assert_eq!(entries[0].1, Some(1));
+        assert_eq!(entries[1].1, Some(2));
+    }
+}
 
 #[cfg(all(test, windows))]
 mod tab_playback_smoke {
@@ -1494,8 +1608,8 @@ pub struct AppView {
     /// space is down: released quickly it toggles pause, held it plays at 2x
     space_down: bool,
     page: AnyView,
-    pub history: Vec<(Route, AnyView)>,
-    forward: Vec<(Route, AnyView)>,
+    pub history: Vec<(Route, Option<AnyView>)>,
+    forward: Vec<(Route, Option<AnyView>)>,
     search: Entity<InputState>,
     suggestions: Vec<String>,
     history_suggestions: Vec<String>,
@@ -1551,6 +1665,18 @@ pub struct AppView {
 }
 
 impl AppView {
+    /// Drop background/history page entities that may contain account-scoped data.
+    /// Routes remain available and are rebuilt under the newly active identity.
+    fn invalidate_background_page_cache(&mut self) {
+        trim_cached_pages(&mut self.history, 0);
+        trim_cached_pages(&mut self.forward, 0);
+        for tab in &mut self.tabs {
+            tab.page = None;
+            trim_cached_pages(&mut tab.history, 0);
+            trim_cached_pages(&mut tab.forward, 0);
+        }
+    }
+
     /// Leaves the watch page for the page before it, the video playing on in the
     /// mini player. Earlier watch pages (videos picked from "Up next") are
     /// skipped: going back to one would load that video instead (#321).
@@ -1578,7 +1704,7 @@ impl AppView {
     /// stop it when it is still playing in the mini player (#282).
     fn remember_tab_video(&mut self, video_id: &str, cx: &mut Context<Self>) {
         let pl = player(cx).read(cx);
-        let playback = pl.video.as_ref().filter(|v| v.id == video_id).map(|v| (v.id.clone(), pl.queue.clone(), pl.queue_pos, pl.time));
+        let playback = pl.video.as_ref().filter(|v| v.id == video_id).map(|v| (v.id.clone(), pl.queue.iter().cloned().map(crate::player::controller::playlist_queue_stub).collect(), pl.queue_pos, pl.queue_backing(), pl.time));
         self.tabs[self.active_tab].playback = playback;
     }
 
@@ -2019,6 +2145,7 @@ impl AppView {
                                 let acc = grant.activate();
                                 t.dialog = None;
                                 t.login.code = None;
+                                t.invalidate_background_page_cache();
                                 t.reload_page = true;
                                 toast(cx, tf!("Signed in as {0}", acc.name));
                                 cx.notify();
@@ -2479,10 +2606,11 @@ impl AppView {
             self.remember_tab_video(&id, cx);
         }
         // Don't keep stale watch pages in history for the same video
-        self.history.push((old_route, old_page));
-        if self.history.len() > 40 {
+        self.history.push((old_route, Some(old_page)));
+        if self.history.len() > MAX_PAGE_HISTORY {
             self.history.remove(0);
         }
+        trim_cached_pages(&mut self.history, MAX_CACHED_HISTORY_PAGES);
         self.forward.clear();
         window.set_window_title(&format!("{} - ShkarpetTube", self.route.title()));
         window.focus(&self.focus, cx);
@@ -2539,6 +2667,11 @@ impl AppView {
         cur.page = Some(self.page.clone());
         cur.history = std::mem::take(&mut self.history);
         cur.forward = std::mem::take(&mut self.forward);
+        // The current page remains cached on the background tab, but its older
+        // navigation views are cold now. Keep routes for Back/Forward and rebuild
+        // those pages only if the user returns to them.
+        trim_cached_pages(&mut cur.history, 0);
+        trim_cached_pages(&mut cur.forward, 0);
         if self.independent_tab_playback {
             player(cx).update(cx, |p, cx| {
                 p.end_boost();
@@ -2550,7 +2683,7 @@ impl AppView {
         if let Route::Watch { id, .. } = &cur.route {
             let id = id.clone();
             let pl = player(cx).read(cx);
-            cur.playback = pl.video.as_ref().filter(|v| v.id == id).map(|v| (v.id.clone(), pl.queue.clone(), pl.queue_pos, pl.time));
+            cur.playback = pl.video.as_ref().filter(|v| v.id == id).map(|v| (v.id.clone(), pl.queue.iter().cloned().map(crate::player::controller::playlist_queue_stub).collect(), pl.queue_pos, pl.queue_backing(), pl.time));
         }
         // a tab that left its watch page keeps the video it owned, so closing
         // it can still stop that video
@@ -2559,10 +2692,21 @@ impl AppView {
         if self.independent_tab_playback {
             self.activate_tab_player(index, cx);
         }
-        let next = self.tabs[index].clone();
-        self.route = next.route;
-        self.history = next.history;
-        self.forward = next.forward;
+        // Move navigation state into AppView while this tab is active. Keeping a
+        // cloned copy in Tab retained pages even after Back/Forward pruned them.
+        let (next_route, next_page, next_history, next_forward, next_playback) = {
+            let next = &mut self.tabs[index];
+            (
+                next.route.clone(),
+                next.page.take(),
+                std::mem::take(&mut next.history),
+                std::mem::take(&mut next.forward),
+                next.playback.take(),
+            )
+        };
+        self.route = next_route;
+        self.history = next_history;
+        self.forward = next_forward;
         // a watch page for another video than the one playing is built again,
         // which starts its video (the same as going back to it)
         let playing = player(cx).read(cx).video.as_ref().map(|v| v.id.clone());
@@ -2578,10 +2722,10 @@ impl AppView {
         if stale {
             // put back this tab's queue (the watch page keeps a queue its video is in)
             // and carry on where it left off
-            if let (Route::Watch { id, start, .. }, Some((vid, queue, pos, time))) = (&mut self.route, next.playback) {
+            if let (Route::Watch { id, start, .. }, Some((vid, queue, pos, backing, time))) = (&mut self.route, next_playback) {
                 if *id == vid {
                     if queue.iter().any(|v| v.id == vid) {
-                        player(cx).update(cx, |p, _| p.replace_queue(queue, pos));
+                        player(cx).update(cx, |p, _| p.replace_queue_with_backing(queue, pos, backing));
                     }
                     if time > 1.0 {
                         *start = Some(time);
@@ -2589,7 +2733,7 @@ impl AppView {
                 }
             }
         }
-        self.page = match next.page {
+        self.page = match next_page {
             Some(p) if !stale => p,
             _ => build_page(&self.route.clone(), window, cx),
         };
@@ -2638,7 +2782,7 @@ impl AppView {
                 if matches!(&tab.route, Route::Watch { id, .. } if id != &video.id) {
                     tab.route = Route::Watch { id: video.id.clone(), playlist: None, start: None };
                 }
-                tab.playback = Some((video.id.clone(), playback.queue.clone(), playback.queue_pos, playback.time));
+                tab.playback = Some((video.id.clone(), playback.queue.iter().cloned().map(crate::player::controller::playlist_queue_stub).collect(), playback.queue_pos, playback.queue_backing(), playback.time));
             }
             player.update(cx, |p, cx| p.release_tab_engine(cx));
         }
@@ -2907,10 +3051,11 @@ impl AppView {
     /// `keep_playing` is set only by the explicit Miniplayer action, which must
     /// still minimize even when automatic minimization is turned off.
     fn back_inner(&mut self, keep_playing: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((r, p)) = self.history.pop() {
+        if let Some((r, cached_page)) = self.history.pop() {
             crate::ui::slot::clear_slot(cx);
+            let restored_page = cached_page.unwrap_or_else(|| build_page(&r, window, cx));
             let cur_r = std::mem::replace(&mut self.route, r);
-            let cur_p = std::mem::replace(&mut self.page, p);
+            let cur_p = std::mem::replace(&mut self.page, restored_page);
             pause_short_on_leave(&cur_r, &self.route, cx);
             self.note_video_page();
             if !keep_playing {
@@ -2921,7 +3066,8 @@ impl AppView {
                 let id = id.clone();
                 self.remember_tab_video(&id, cx);
             }
-            self.forward.push((cur_r, cur_p));
+            self.forward.push((cur_r, Some(cur_p)));
+            trim_cached_pages(&mut self.forward, MAX_CACHED_HISTORY_PAGES);
             if cx.global::<UiState>().fullscreen && !matches!(self.route, Route::Watch { .. } | Route::Shorts(_)) {
                 toggle_fullscreen(window, cx);
             }
@@ -2938,10 +3084,11 @@ impl AppView {
     }
 
     pub fn forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((r, p)) = self.forward.pop() {
+        if let Some((r, cached_page)) = self.forward.pop() {
             crate::ui::slot::clear_slot(cx);
+            let restored_page = cached_page.unwrap_or_else(|| build_page(&r, window, cx));
             let cur_r = std::mem::replace(&mut self.route, r);
-            let cur_p = std::mem::replace(&mut self.page, p);
+            let cur_p = std::mem::replace(&mut self.page, restored_page);
             pause_short_on_leave(&cur_r, &self.route, cx);
             self.note_video_page();
             let new_route = self.route.clone();
@@ -2950,7 +3097,8 @@ impl AppView {
                 let id = id.clone();
                 self.remember_tab_video(&id, cx);
             }
-            self.history.push((cur_r, cur_p));
+            self.history.push((cur_r, Some(cur_p)));
+            trim_cached_pages(&mut self.history, MAX_CACHED_HISTORY_PAGES);
             if cx.global::<UiState>().fullscreen && !matches!(self.route, Route::Watch { .. } | Route::Shorts(_)) {
                 toggle_fullscreen(window, cx);
             }
@@ -3500,7 +3648,7 @@ impl AppView {
             self.forward(window, cx);
             return;
         }
-        if m.control && (k == "l" || k == "k") || k == "/" {
+        if store::settings_snapshot().show_topbar_search && (m.control && (k == "l" || k == "k") || k == "/") {
             let fh = self.search.read(cx).focus_handle(cx);
             window.focus(&fh, cx);
             return;
@@ -3693,6 +3841,7 @@ impl AppView {
     fn render_topbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         localize_placeholder(&self.search, "Search or paste a YouTube link", window, cx);
         let p = pal(cx);
+        let s = store::settings_snapshot();
         let can_back = !self.history.is_empty();
         let can_forward = !self.forward.is_empty();
         let suggestions = if self.show_suggestions { self.all_suggestions() } else { Vec::new() };
@@ -3728,43 +3877,51 @@ impl AppView {
                         }
                         cx.refresh_windows();
                     })))
-                    .child(
-                        icon_button("back", "arrow-left", cx)
-                            .when(!can_back, |d| d.opacity(0.35))
-                            .on_click(cx.listener(|this, _, window, cx| this.back(window, cx))),
-                    )
-                    .child(
-                        icon_button("forward", "arrow-right", cx)
-                            .when(!can_forward, |d| d.opacity(0.35))
-                            .on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))),
-                    )
-                    .when(roomy, |d| {
-                        d.child(icon_button("refresh", "rotate-cw", cx).on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx))))
-                            .child(
-                                icon_button("new-tab", "plus", cx)
-                                    .on_click(cx.listener(|this, _, window, cx| this.new_tab(Route::Home, true, window, cx))),
-                            )
+                    .when(s.show_topbar_back, |d| {
+                        d.child(
+                            icon_button("back", "arrow-left", cx)
+                                .when(!can_back, |d| d.opacity(0.35))
+                                .on_click(cx.listener(|this, _, window, cx| this.back(window, cx))),
+                        )
                     })
-                    .child(
-                        div()
-                            .id("logo")
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .ml_2()
-                            .cursor_pointer()
-                            .on_click(Self::open_route_click(Route::Home, cx))
-                            .on_aux_click(Self::middle_click_new_tab(Route::Home, cx))
-                            .child(if wide || crate::store::settings_snapshot().logo == "none" {
-                                crate::ui::brand_logo(px(36.), cx)
-                            } else {
-                                crate::ui::logo(px(28.))
-                            }),
-                    ),
+                    .when(s.show_topbar_forward, |d| {
+                        d.child(
+                            icon_button("forward", "arrow-right", cx)
+                                .when(!can_forward, |d| d.opacity(0.35))
+                                .on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))),
+                        )
+                    })
+                    .when(roomy && s.show_topbar_refresh, |d| {
+                        d.child(icon_button("refresh", "rotate-cw", cx).on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx))))
+                    })
+                    .when(roomy && s.show_topbar_new_tab, |d| {
+                        d.child(
+                            icon_button("new-tab", "plus", cx)
+                                .on_click(cx.listener(|this, _, window, cx| this.new_tab(Route::Home, true, window, cx))),
+                        )
+                    })
+                    .when(s.show_topbar_logo, |d| {
+                        d.child(
+                            div()
+                                .id("logo")
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .ml_2()
+                                .cursor_pointer()
+                                .on_click(Self::open_route_click(Route::Home, cx))
+                                .on_aux_click(Self::middle_click_new_tab(Route::Home, cx))
+                                .child(if wide || s.logo == "none" {
+                                    crate::ui::brand_logo(px(36.), cx)
+                                } else {
+                                    crate::ui::logo(px(28.))
+                                }),
+                        )
+                    }),
             )
             // Native caption hit testing must leave the controls clickable.
             .child(drag_gap("drag-l").flex_1().min_w(px(8.)))
-            .child(
+            .when(s.show_topbar_search, |d| d.child(
                 div()
                     .relative()
                     .flex()
@@ -3867,7 +4024,7 @@ impl AppView {
                             .with_priority(2),
                         )
                     }),
-            )
+            ))
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
                 div()
@@ -3875,8 +4032,10 @@ impl AppView {
                     .flex_none()
                     .items_center()
                     .gap_1()
-                    .child(self.render_dl_button(cx))
-                    .child(icon_button("settings", "settings", cx).on_click(cx.listener(|this, _, window, cx| this.go(Route::Settings, window, cx))))
+                    .when(s.show_topbar_downloads, |d| d.child(self.render_dl_button(cx)))
+                    .when(s.show_topbar_settings, |d| {
+                        d.child(icon_button("settings", "settings", cx).on_click(cx.listener(|this, _, window, cx| this.go(Route::Settings, window, cx))))
+                    })
                     .child(self.account_button(!wide, cx))
                     .child(drag_gap("drag-c").w_3())
                     .child(window_controls(maximized, cx)),
@@ -4078,7 +4237,7 @@ impl AppView {
                         .when(active, |d| d.bg(p.chip))
                         .hover(move |s| s.bg(p.hover))
                         .child(icon(ic).size_5().text_color(if active { p.accent } else { p.text }))
-                        .child(div().w_full().truncate().text_center().text_size(px(10.)).text_color(p.text).child(label)),
+                        .child(div().w_full().truncate().text_center().text_size(px(10.)).text_color(p.text).child(t(label))),
                     r,
                     None,
                     cx,
@@ -4097,6 +4256,7 @@ impl AppView {
                 .child(rail("r-subs", "tv", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
                 .child(rail("r-you", "circle-user", "You", Route::Library, route == Route::Library, cx))
                 .child(rail("r-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx))
+                    .child(rail("r-set", "settings", "Settings", Route::Settings, route == Route::Settings, cx))
                 .into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
@@ -4191,7 +4351,9 @@ impl AppView {
             let active = route == liked;
             col = col.child(entry("s-account-liked", "thumbs-up", "Liked videos", liked, active, cx));
         }
-        col = col.child(entry("s-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx));
+        col = col
+            .child(entry("s-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx))
+            .child(entry("s-set", "settings", "Settings", Route::Settings, route == Route::Settings, cx));
 
         if !subs.is_empty() {
             const SHOWN: usize = 7;
@@ -4258,9 +4420,6 @@ impl AppView {
                 ));
             }
         }
-        col = col
-            .child(sep())
-            .child(entry("s-set", "settings", "Settings", Route::Settings, route == Route::Settings, cx));
         col.into_any_element()
     }
 
@@ -4469,7 +4628,7 @@ impl AppView {
         }
         let has_installer = cfg!(windows) && rel.asset.is_some();
         let size = rel.asset.as_ref().map(|a| a.size).filter(|s| *s > 0).map(|s| format!("{:.0} MB", s as f64 / 1_048_576.0));
-        let version = rel.name.trim_start_matches("Stream Tube").trim().trim_start_matches('v').to_string();
+        let version = rel.name.trim_start_matches("ShkarpetTube").trim().trim_start_matches('v').to_string();
         let accent = crate::ui::app_icon::icon_accent(store::settings_snapshot().accent);
         let [c0, _, c2] = crate::ui::app_icon::accent_stops(accent);
         let mut meta = vec![tf!("You have {0}", crate::updater::current_version())];
@@ -4999,7 +5158,11 @@ impl Render for AppView {
                     let page = build_page(&r, window, cx);
                     let old = std::mem::replace(&mut self.route, r);
                     let old_page = std::mem::replace(&mut self.page, page);
-                    self.history.push((old, old_page));
+                    self.history.push((old, Some(old_page)));
+                    if self.history.len() > MAX_PAGE_HISTORY {
+                        self.history.remove(0);
+                    }
+                    trim_cached_pages(&mut self.history, MAX_CACHED_HISTORY_PAGES);
                 }
             }
         }
@@ -5397,8 +5560,8 @@ pub fn refresh_all_pages(cx: &mut App) {
     let ids: Vec<EntityId> = {
         let a = app.read(cx);
         [a.page.entity_id(), a.mini_view.entity_id()].into_iter()
-            .chain(a.history.iter().map(|(_, v)| v.entity_id()))
-            .chain(a.forward.iter().map(|(_, v)| v.entity_id()))
+            .chain(a.history.iter().filter_map(|(_, page)| page.as_ref().map(|v| v.entity_id())))
+            .chain(a.forward.iter().filter_map(|(_, page)| page.as_ref().map(|v| v.entity_id())))
             .collect()
     };
     for id in ids {

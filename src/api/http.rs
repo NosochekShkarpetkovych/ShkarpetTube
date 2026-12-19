@@ -123,8 +123,16 @@ fn agent() -> ureq::Agent {
 
 #[cfg(test)]
 mod tests {
-    use super::{IpFamily, NetworkAgent};
+    use super::{IpFamily, NetworkAgent, read_at_most};
     use crate::store::Settings;
+
+    #[test]
+    fn bounded_reader_accepts_exact_limit_and_rejects_one_byte_over() {
+        assert_eq!(read_at_most(std::io::Cursor::new(b"12345"), 5).unwrap(), b"12345");
+        assert!(read_at_most(std::io::Cursor::new(b"123456"), 5).is_err());
+        assert!(read_at_most(std::io::Cursor::new(b""), 0).unwrap().is_empty());
+        assert!(read_at_most(std::io::Cursor::new(b"x"), 0).is_err());
+    }
 
     #[test]
     fn changes_address_family_after_the_first_request() {
@@ -223,6 +231,47 @@ mod tests {
         server.join().unwrap();
         assert_eq!(destination.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
     }
+}
+
+
+/// Reads at most `max_bytes + 1` bytes, so unknown/chunked responses are bounded too.
+fn read_at_most(reader: impl Read, max_bytes: usize) -> Result<Vec<u8>> {
+    let read_limit = u64::try_from(max_bytes).unwrap_or(u64::MAX).saturating_add(1);
+    let mut bytes = Vec::with_capacity(max_bytes.min(64 * 1024));
+    reader.take(read_limit).read_to_end(&mut bytes)?;
+    if bytes.len() > max_bytes {
+        anyhow::bail!("response exceeds the {max_bytes}-byte limit");
+    }
+    Ok(bytes)
+}
+
+/// Downloads a response with a caller-supplied hard byte limit.
+pub fn get_bytes_limited(url: &str, headers: &[(&str, &str)], max_bytes: usize) -> Result<Vec<u8>> {
+    let mut req = agent().get(url);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let mut resp = req.call().with_context(|| format!("GET {url}"))?;
+    let status = resp.status().as_u16();
+    if status >= 400 {
+        anyhow::bail!("HTTP {status} for {url}");
+    }
+    if let Some(length) = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        if length > u64::try_from(max_bytes).unwrap_or(u64::MAX) {
+            anyhow::bail!("response exceeds the {max_bytes}-byte limit");
+        }
+    }
+    let reader = resp
+        .body_mut()
+        .with_config()
+        .limit(u64::try_from(max_bytes).unwrap_or(u64::MAX).saturating_add(1))
+        .reader();
+    read_at_most(reader, max_bytes)
 }
 
 pub fn get_bytes(url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>> {

@@ -34,6 +34,12 @@ struct Session {
     page_id: Option<String>,
     #[serde(default)]
     history_key: Option<u64>,
+    #[serde(default)]
+    account_channel_handle: Option<String>,
+    #[serde(default)]
+    account_channel_id: Option<String>,
+    #[serde(default)]
+    channel_identity_checked: bool,
     #[serde(skip)]
     identity: Arc<()>,
 }
@@ -71,6 +77,13 @@ pub fn stored_account_name() -> Option<String> {
     session().lock().as_ref().and_then(|s| s.account.clone())
 }
 
+/// Stable random identity for the current browser session, persisted independently
+/// of the user's Google account name. Used to isolate local caches without storing
+/// or deriving a namespace from personal account text.
+pub(crate) fn cache_identity_key() -> Option<u64> {
+    active_session().and_then(|stored| stored.history_key)
+}
+
 /// Whether the browser sign-in is connected.
 pub fn connected() -> bool {
     !crate::incognito::active() && has_stored_session()
@@ -82,6 +95,91 @@ pub fn account_name() -> Option<String> {
         return None;
     }
     stored_account_name()
+}
+
+fn account_header_channel_id(header: &Value) -> Option<String> {
+    header
+        .get("channelId")
+        .and_then(Value::as_str)
+        .filter(|id| id.starts_with("UC"))
+        .map(str::to_owned)
+        .or_else(|| {
+            crate::api::json::find(header, "browseId")
+                .and_then(Value::as_str)
+                .filter(|id| id.starts_with("UC"))
+                .map(str::to_owned)
+        })
+}
+
+fn account_header_channel_handle(header: &Value) -> Option<String> {
+    header
+        .get("channelHandle")
+        .map(crate::api::json::text)
+        .filter(|handle| !handle.trim().is_empty())
+}
+
+pub(crate) fn account_channel_id_for_session(identity: &Arc<()>) -> Option<String> {
+    session().lock().as_ref()
+        .filter(|stored| Arc::ptr_eq(&stored.identity, identity))
+        .and_then(|stored| stored.account_channel_id.clone())
+}
+
+pub(crate) fn account_channel_handle_for_session(identity: &Arc<()>) -> Option<String> {
+    session().lock().as_ref()
+        .filter(|stored| Arc::ptr_eq(&stored.identity, identity))
+        .and_then(|stored| stored.account_channel_handle.clone())
+}
+
+/// Resolve the signed-in YouTube channel once. The Google account name can differ
+/// from a channel's public display name, so comment ownership prefers its channel ID.
+pub(crate) fn refresh_channel_identity(identity: &Arc<()>) {
+    let current = {
+        let guard = session().lock();
+        guard.as_ref()
+            .filter(|stored| Arc::ptr_eq(&stored.identity, identity))
+            .cloned()
+    };
+    let Some(current) = current else { return };
+    if current.channel_identity_checked {
+        return;
+    }
+
+    let Ok(response) = web_call_for_session(identity, "account/account_menu", json!({})) else { return };
+    let Some(header) = crate::api::json::find(&response, "activeAccountHeaderRenderer") else { return };
+    let handle = account_header_channel_handle(header);
+    let mut channel_id = account_header_channel_id(header);
+
+    if channel_id.is_none() {
+        if let Some(handle) = handle.as_deref() {
+            let path = handle.trim();
+            let url = if path.starts_with("http://") || path.starts_with("https://") {
+                path.to_string()
+            } else {
+                format!("https://www.youtube.com/{}", path.trim_start_matches('/'))
+            };
+            if let Ok(resolved) = web_call_for_session(identity, "navigation/resolve_url", json!({ "url": url })) {
+                channel_id = resolved.pointer("/endpoint/browseEndpoint/browseId")
+                    .and_then(Value::as_str)
+                    .filter(|id| id.starts_with("UC"))
+                    .map(str::to_owned)
+                    .or_else(|| account_header_channel_id(&resolved));
+            }
+        }
+    }
+
+    let mut updated = (*current).clone();
+    if handle.is_some() {
+        updated.account_channel_handle = handle;
+    }
+    updated.channel_identity_checked = true;
+    if let Some(id) = channel_id {
+        updated.account_channel_id = Some(id);
+    }
+    let mut guard = session().lock();
+    if guard.as_ref().is_some_and(|stored| Arc::ptr_eq(&stored.identity, identity)) {
+        *guard = Some(Arc::new(updated.clone()));
+        save(Some(&updated));
+    }
 }
 
 /// YouTube answered the stored browser session as signed out (its cookies expired or
@@ -1130,5 +1228,28 @@ mod devtools_pipe_tests {
         let _ = child.wait();
         let _ = std::fs::remove_dir_all(&profile);
         assert!(ok.is_some(), "no reply over the DevTools pipe");
+    }
+}
+
+#[cfg(test)]
+mod comment_owner_identity_tests {
+    use super::{account_header_channel_handle, account_header_channel_id};
+    use serde_json::Value;
+
+    #[test]
+    fn account_menu_exposes_channel_handle_and_channel_id() {
+        let header: Value = serde_json::from_str(
+            r#"{"accountName":{"runs":[{"text":"Google account"}]},"channelHandle":{"runs":[{"text":"@my-channel"}]},"channelId":"UC-owner-channel"}"#,
+        ).unwrap();
+        assert_eq!(account_header_channel_handle(&header).as_deref(), Some("@my-channel"));
+        assert_eq!(account_header_channel_id(&header).as_deref(), Some("UC-owner-channel"));
+    }
+
+    #[test]
+    fn account_menu_can_use_browse_id_when_direct_channel_id_is_missing() {
+        let header: Value = serde_json::from_str(
+            r#"{"link":{"navigationEndpoint":{"browseEndpoint":{"browseId":"UC-owner-channel"}}}}"#,
+        ).unwrap();
+        assert_eq!(account_header_channel_id(&header).as_deref(), Some("UC-owner-channel"));
     }
 }
