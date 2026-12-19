@@ -19,19 +19,21 @@
 - Ключові функції з ранніх побажань користувача в контрольному стані вже були: wheel-volume behavior для звичайного плеєра/PiP, Fill Window visibility switch, Quick Comments із групами, edit/delete власних коментарів та переклад «Згортати в трей». Користувач окремо підтвердив, що кнопки edit/delete тепер видимі й подобаються; це підтвердження видимості, а не повний end-to-end UI test кожної дії.
 - Порівняння контрольного стану з актуальним HEAD: [da141fa...cbc3989](https://github.com/NosochekShkarpetkovych/ShkarpetTube/compare/da141fad872b403ffb2dcb750f1abc96268fbc4a...cbc3989e117418df74b1755c0a17c16812567d99). GitHub показує 33 commits і 17 змінених шляхів (разом із HANDOFF); це кумулятивний diff, а не 33 незадокументовані зміни.
 
-### Актуальний live state — 19.12.2026 (оновлено після tab-page retention bound)
+### Актуальний live state — 19.12.2026 (оновлено після channel continuation compile fix)
 
 - Repository: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- **Поточний branch/code HEAD:** `9c2dfae54a62792b3347087e914983ba66acb6e1` — `perf(tabs): bound retained background page entities`. PR #2: OPEN, Draft, base `main`, not merged.
+- **Поточний branch/code HEAD:** `c6c7e9f382e0716c38495bc8bf574f03b43dae2a` — `fix(channel): preserve continuation token and load-more trigger`. PR #2: OPEN, Draft, base `main`, not merged.
 - **Останній повністю зелений Windows Build + Test:** workflow #352, run `50471077716`, exact SHA `8d8d31b3cb5ee80959f20ab000dd21d11003ae4b`: Build SUCCESS, Test SUCCESS. [Windows #352](https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50471077716).
-- Windows #354 (run `50472381776`) перевіряє persistent-cache code commit `d032dff5b5fe61006c9a073d4ecdce0ab3cb10f7`; #355 (run `50472415655`) — HANDOFF refresh commit `abbf172c2865e081d0fcec33fcad0aa537ec18c5`; #356 (run `50472503569`) — поточний code HEAD `9c2dfae`. На момент запису ці прогони ще in progress; Build/Test для HEAD `9c2d` не позначати зеленими до завершення #356.
-- Проміжні channel revisions #349/#350 падали на Build; #351 і фінальна інтеграція load-more helper у #352 пройшли Build/Test. Орієнтуватися на точний SHA, не приховувати проміжні помилки.
+- Windows #353/#354/#356 (runs `50472336210`, `50472381776`, `50472503569`) failed at Build with the same E0382 in `ChannelPage::load_more`: the continuation token was moved into the blocking closure then borrowed in the repeated-token check. The exact source fix is in current HEAD `c6c7e9f`: clone `requested_token` before moving `tok`, remove the redundant loading guard/set already owned by shared `maybe_load_more`, and clear loading when no token exists.
+- Windows #355 (run `50472415655`) and #357/#358 (runs `50472602596`, `50472704928`) target earlier commits before the exact fix; their result does not validate current HEAD. A fresh Windows Build + Test run for `c6c7e9f` is required and should be followed to completion.
+- Проміжні channel revisions #349/#350 також мали Build failures; #351/#352 пройшли Build/Test на відповідних SHA. Не приховувати помилки; орієнтуватися лише на exact SHA.
 - Не змінювати `recursion_limit=1024`, не додавати stack-size/`RUST_MIN_STACK` workaround і не маскувати compile failure пропуском тестів. Package/Artifact не вважати перевіреними без окремого package workflow.
 - **Linux CI повністю ігнорувати:** не запускати, не аналізувати, не виправляти, не додавати його до acceptance criteria.
-- Channel live result sets обмежені 5 000 унікованих елементів; описи — 400 Unicode-символів; дублікати й застарілі continuation-відповіді відсіюються; сортування Latest/Popular/Oldest теж проходить через межі.
+- Channel live result sets обмежені 5 000 унікованих елементів; описи — 400 Unicode-символів; дублікати й застарілі continuation-відповіді відсіюються; Latest/Popular/Oldest теж проходять через межі.
 - Persistent channel cache: максимум 120 Item на snapshot і 40 найсвіжіших cache keys загалом; якщо snapshot обрізаний, continuation не зберігається; KV pruning ізольований префіксом `channel_cache_v`; cache schema version 4.
-- Background tabs: максимум 3 найсвіжіші неактивні page entities зберігаються в пам’яті; інші зберігають route/playback snapshot і перебудовують сторінку при поверненні. Active page не евікчується; загальний tab cap 12; Back/Forward history cap 40 і три cached history pages залишаються без змін.
-- **Наступний активний пункт:** перевірити повний lifecycle після зміни акаунта/виходу з Incognito та ручне повернення в evicted Watch/Shorts/Playlist tabs; потім провести Windows RAM вимірювання на однакових сценаріях. CI не замінює ці ручні перевірки.
+- Background tabs: максимум 3 найсвіжіші неактивні page entities; інші зберігають route/playback snapshot і перебудовують сторінку при поверненні. Active page не евікчується; загальний tab cap 12; Back/Forward history cap 40 і три cached history pages без змін.
+- On Google account switch/sign-in/sign-out and browser-session disconnect, cached page entities in inactive tabs and Back/Forward history are invalidated; routes remain and pages rebuild under the active identity. Incognito already clears tab/history page entities and remains unchanged.
+- **Наступний активний пункт:** дочекатися Windows Build/Test для `c6c7e9f`, виправити лише помилки цього exact SHA; потім вручну перевірити повернення в evicted Watch/Shorts/Playlist tabs та account-switch flows; після цього — Windows RAM measurements за сценаріями нижче.
 - Зберігати HANDOFF у кожному коміті разом із кодом. Не торкатися `main`, не merge-ити PR і не force-push-ити.
 
 ### Оцінка готовності глобальної RAM-оптимізації
@@ -364,3 +366,6 @@ git ls-files
 
 
 - 19.12.2026: Windows #353 (run `50472336210`, SHA `2ff6a4431fab7f0f4c4dea68fd87d0ae77b14cb2`) and #354 (run `50472381776`, SHA `d032dff5b5fe61006c9a073d4ecdce0ab3cb10f7`) both failed at Build with E0382 in `ChannelPage::load_more`: `tok` was moved into the blocking request closure and then borrowed by the repeated-continuation guard. The prior attempted follow-up did not actually reach the branch source. This commit fixes the exact source by cloning `requested_token` before moving `tok`; it also removes the redundant `loading_more` early-return/set because the shared `maybe_load_more` helper sets that flag before invoking the callback. The no-token path clears the flag. Re-run Windows Build/Test on the exact fixed HEAD; do not treat #353/#354 as green. Linux remains excluded.
+
+
+- 19.12.2026: HANDOFF live-state refresh — current HEAD is `c6c7e9f382e0716c38495bc8bf574f03b43dae2a`; documented the E0382 failure across #353/#354/#356, the exact token-ownership fix, and that older in-progress runs do not validate this HEAD. Recorded the three-page inactive-tab cap and account/session cache invalidation. Await fresh Windows Build/Test for this exact SHA. Linux remains excluded.
