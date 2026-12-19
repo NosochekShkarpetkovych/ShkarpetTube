@@ -274,3 +274,6 @@ git ls-files
 
 - 19.12.2026: Windows #336 (run `50465981143`, commit `acaa89ba3ae9ef26b00e25f4c11a15cf23a2aee8`) Build and Test SUCCESS. Package, libmpv and artifact upload steps were skipped; do not claim packaging validation from this run.
 - 19.12.2026: Bounded navigation page residency: tab Back/Forward histories now keep all route entries (up to the existing 40-entry history limit) but retain full `AnyView` page handles only for the three nearest entries in each direction. Older entries keep their `Route` and rebuild the page when revisited, using the existing page/feed/data caches. Added regression tests for recent-page retention, zero cache budget and route preservation. This is a count-based lifecycle bound, not a measured RAM saving. Validate with Windows Build/Test; Linux CI remains excluded.
+ 
+
+- 19.12.2026: Navigation page-cache audit follow-up — applied the same three-page resident-view cap to the automatic watch-next route synchronization path in `AppView::render`. This closes the last unbounded-by-cache-limit history insertion found in `src/ui/app.rs`; all history/forward pushes now trim cached `AnyView` handles while preserving route entries. The previous Windows #337 run targets the parent commit and is not validation of this follow-up; run fresh Windows Build/Test. Linux remains excluded.

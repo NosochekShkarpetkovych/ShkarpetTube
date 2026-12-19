@@ -5132,10 +5132,11 @@ impl Render for AppView {
                     let page = build_page(&r, window, cx);
                     let old = std::mem::replace(&mut self.route, r);
                     let old_page = std::mem::replace(&mut self.page, page);
-                    self.history.push((old, old_page));
+                    self.history.push((old, Some(old_page)));
                     if self.history.len() > MAX_PAGE_HISTORY {
                         self.history.remove(0);
                     }
+                    trim_cached_pages(&mut self.history, MAX_CACHED_HISTORY_PAGES);
                 }
             }
         }
