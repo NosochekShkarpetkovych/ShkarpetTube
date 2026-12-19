@@ -138,7 +138,7 @@ pub(crate) fn init(window: &Window, cx: &mut App) {
         if binding.as_ref().map(|(id, _)| *id) != Some(active_id) {
             *binding = Some((active_id, observe_player(&active, &observed_controls, cx)));
         }
-    })));
+    }))));
 
     let task_stopping = Arc::clone(&stopping);
     cx.spawn(async move |cx| {
