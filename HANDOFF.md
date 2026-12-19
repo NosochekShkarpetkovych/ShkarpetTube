@@ -22,10 +22,10 @@
 ### Актуальний live state — 19.12.2026 (оновлено після channel continuation compile fix)
 
 - Repository: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- **Поточний branch/code HEAD:** `c6c7e9f382e0716c38495bc8bf574f03b43dae2a` — `fix(channel): preserve continuation token and load-more trigger`. PR #2: OPEN, Draft, base `main`, not merged.
+- **Поточний branch HEAD:** `0710ee2e3aa8ee52d7b8598a350c296115ad2809` (HANDOFF-only follow-up). **Поточний code HEAD:** `c6c7e9f382e0716c38495bc8bf574f03b43dae2a` — `fix(channel): preserve continuation token and load-more trigger`. PR #2: OPEN, Draft, base `main`, not merged.
 - **Останній повністю зелений Windows Build + Test:** workflow #352, run `50471077716`, exact SHA `8d8d31b3cb5ee80959f20ab000dd21d11003ae4b`: Build SUCCESS, Test SUCCESS. [Windows #352](https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50471077716).
 - Windows #353/#354/#356 (runs `50472336210`, `50472381776`, `50472503569`) failed at Build with the same E0382 in `ChannelPage::load_more`: the continuation token was moved into the blocking closure then borrowed in the repeated-token check. The exact source fix is in current HEAD `c6c7e9f`: clone `requested_token` before moving `tok`, remove the redundant loading guard/set already owned by shared `maybe_load_more`, and clear loading when no token exists.
-- Windows #355 (run `50472415655`) and #357/#358 (runs `50472602596`, `50472704928`) target earlier commits before the exact fix; their result does not validate current HEAD. A fresh Windows Build + Test run for `c6c7e9f` is required and should be followed to completion.
+- Windows #355 (run `50472415655`) and #357/#358 (runs `50472602596`, `50472704928`) target earlier commits before the exact fix; their result does not validate current code. Windows #359 (run `50472764633`) targets exact code HEAD `c6c7e9f` and is in progress; Build has not started at the last check. The latest PR branch head is the HANDOFF-only commit `0710ee2`; its workflow must also be followed if required for exact branch-head validation.
 - Проміжні channel revisions #349/#350 також мали Build failures; #351/#352 пройшли Build/Test на відповідних SHA. Не приховувати помилки; орієнтуватися лише на exact SHA.
 - Не змінювати `recursion_limit=1024`, не додавати stack-size/`RUST_MIN_STACK` workaround і не маскувати compile failure пропуском тестів. Package/Artifact не вважати перевіреними без окремого package workflow.
 - **Linux CI повністю ігнорувати:** не запускати, не аналізувати, не виправляти, не додавати його до acceptance criteria.
@@ -369,3 +369,6 @@ git ls-files
 
 
 - 19.12.2026: HANDOFF live-state refresh — current HEAD is `c6c7e9f382e0716c38495bc8bf574f03b43dae2a`; documented the E0382 failure across #353/#354/#356, the exact token-ownership fix, and that older in-progress runs do not validate this HEAD. Recorded the three-page inactive-tab cap and account/session cache invalidation. Await fresh Windows Build/Test for this exact SHA. Linux remains excluded.
+
+
+- 19.12.2026: HANDOFF branch/code SHA clarification — the PR branch HEAD `0710ee2e3aa8ee52d7b8598a350c296115ad2809` is a documentation-only commit on top of code HEAD `c6c7e9f382e0716c38495bc8bf574f03b43dae2a`. Windows #359 validates the code commit; it is in progress and Build has not started at the last check. Do not confuse the code SHA with the latest PR branch SHA.
