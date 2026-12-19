@@ -334,3 +334,6 @@ git ls-files
 
 
 - 19.12.2026: Channel continuation ownership compile-safety follow-up — preserve the requested continuation token separately from the moved network-request token so the stale/repeated-token guard can compare it after the request completes. Windows Build/Test must validate this exact revision; Linux CI remains excluded.
+
+
+- 19.12.2026: Channel load-more trigger integration — aligned ChannelPage::load_more with the shared maybe_load_more helper, which sets the loading flag before invoking the callback. The page no longer rejects its own deferred request or redundantly sets that flag; it still clears it on completion and when no continuation exists. This prevents a pagination deadlock. Windows Build/Test must validate the final combined channel changes; Linux CI remains excluded.

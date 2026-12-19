@@ -329,14 +329,11 @@ impl ChannelPage {
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {
-        if self.loading_more {
-            return;
-        }
         let Some(tok) = self.continuation.clone() else {
+            self.loading_more = false;
             return;
         };
         let requested_token = tok.clone();
-        self.loading_more = true;
         let serial = self.serial;
         let info = self.data.ready().map(|d| d.info.clone());
         cx.spawn(async move |this, cx| {
