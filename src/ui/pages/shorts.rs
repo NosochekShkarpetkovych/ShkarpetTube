@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 const SLIDE_DURATION: Duration = Duration::from_millis(280);
 const SHORTS_MAX_RETAINED: usize = 300;
+const SHORTS_LOAD_AHEAD: usize = 40;
 const SHORTS_KEEP_BEHIND: usize = 30;
 const SHORTS_COMMENTS_KEEP: usize = 200;
 const SHORTS_REPLY_THREAD_LIMIT: usize = 12;
@@ -267,12 +268,14 @@ impl ShortsPage {
     }
 
     fn load_more_if_needed(&mut self, cx: &mut Context<Self>) {
-        if self.idx + 3 >= self.list.len() {
-            if self.slide.is_none() {
-                self.prune_consumed_shorts();
-            }
-            if self.idx + 3 >= self.list.len() && self.list.len() < SHORTS_MAX_RETAINED {
-                if let Some(tok) = self.continuation.take() {
+        if self.slide.is_none() {
+            self.prune_consumed_shorts();
+        }
+        // The retained index is rebased to the current Short after pruning. Use the
+        // number of forward items, not the absolute index, to keep pagination alive.
+        let remaining_ahead = self.list.len().saturating_sub(self.idx);
+        if remaining_ahead <= SHORTS_LOAD_AHEAD && self.list.len() < SHORTS_MAX_RETAINED {
+            if let Some(tok) = self.continuation.take() {
                 let reel = self.reel_feed;
                 cx.spawn(async move |this, cx| {
                     let res = blocking(move || {
@@ -314,7 +317,6 @@ impl ShortsPage {
                     }
                 })
                 .detach();
-                }
             }
         }
     }
@@ -1277,6 +1279,7 @@ impl Render for ShortsPage {
                 window.request_animation_frame();
             } else {
                 self.clear_slide(Some(window), cx);
+                self.load_more_if_needed(cx);
             }
         }
         let cards = div().relative().w(w).h(h).children(outgoing);
