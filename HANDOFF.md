@@ -19,21 +19,23 @@
 - Ключові функції з ранніх побажань користувача в контрольному стані вже були: wheel-volume behavior для звичайного плеєра/PiP, Fill Window visibility switch, Quick Comments із групами, edit/delete власних коментарів та переклад «Згортати в трей». Користувач окремо підтвердив, що кнопки edit/delete тепер видимі й подобаються; це підтвердження видимості, а не повний end-to-end UI test кожної дії.
 - Порівняння контрольного стану з актуальним HEAD: [da141fa...cbc3989](https://github.com/NosochekShkarpetkovych/ShkarpetTube/compare/da141fad872b403ffb2dcb750f1abc96268fbc4a...cbc3989e117418df74b1755c0a17c16812567d99). GitHub показує 33 commits і 17 змінених шляхів (разом із HANDOFF); це кумулятивний diff, а не 33 незадокументовані зміни.
 
-### Актуальний live state — 19.12.2026 (ready-to-merge; preserve latest main logo upload)
+### Актуальний live state — 19.12.2026 (merged into main)
 
-- Repository: `NosochekShkarpetkovych/ShkarpetTube`; branch: `ChatGPT-RustTube`.
-- **Latest code SHA validated by Windows:** `8cc55b27ef06379e84ee082a38bda09a1f2d4514`. Windows #377, run `50495776372`: Build SUCCESS, Test SUCCESS; **358 passed, 0 failed, 41 ignored**. Package/artifact skipped. [Windows #377](https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50495776372).
-- **PR #2:** OPEN, READY FOR REVIEW, base `main`; user explicitly authorized merge on 2026-12-19. Branch now includes a docs-only final-validation record and a preservation commit for the newest main README image. The code contents validated at `8cc55b2` are otherwise unchanged.
-- **Main divergence:** main advanced from merge base `1b608cb4e41e2c9e9d8d9a8d1beef146a583c6cb` to `b70a001aef62345af02930962ec7ecdd9b9af29f` by five user commits uploading/renaming logo images. Inspection confirmed `assets/brand/old-light.png` and `assets/brand/old-dark.png` have identical blob SHAs in main and PR. `assets/logo.png` differs: preserve main's current uploaded file (SHA `d90d569d7a33d338c881d743e660c5141f272485`) in the PR branch so the README image the user most recently put on main is not overwritten.
+- Repository: `NosochekShkarpetkovych/ShkarpetTube`.
+- **PR #2 is MERGED.** Merged 2026-12-19 at `fdbe4f7a74b25b54e9308263a7e80611e6e34793` using a merge commit. [PR #2](https://github.com/NosochekShkarpetkovych/ShkarpetTube/pull/2).
+- **Main HEAD at merge:** `fdbe4f7a74b25b54e9308263a7e80611e6e34793`. The five newer user-upload/rename commits already on main were retained as ancestors. The latest uploaded `assets/logo.png`, `assets/brand/old-light.png` and `old-dark.png` are preserved; their final blob SHAs are documented in the merge-session record below.
+- **Last fully green Windows code validation:** SHA `8cc55b27ef06379e84ee082a38bda09a1f2d4514`, Windows workflow #377, run `50495776372`: Build SUCCESS, Test SUCCESS; **358 passed, 0 failed, 41 ignored**. [Windows #377](https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50495776372). Package/artifact steps were skipped.
+- **Post-merge Windows validation:** workflow #381, run `50497615639`, exact merge SHA `fdbe4f7a74b25b54e9308263a7e80611e6e34793`, was IN PROGRESS at the time of this HANDOFF refresh. Only its Windows job is in scope; do not inspect Linux. [Windows #381](https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50497615639).
+- The final PR-only preservation commit `82f951f` copied main's current `assets/logo.png` into the branch before merge. SHA equality verified at merge: `assets/logo.png` = `d90d569d7a33d338c881d743e660c5141f272485`; `assets/brand/old-light.png` = `c926daee4c73f6c5ae965713e66603525b998e1b`; `assets/brand/old-dark.png` = `8932f192f821b1a431ec291387024f3f4c090db2`.
 - **Inactive-window flicker fix:** cache activity follows GPUI `observe_window_activation`; active-page off-screen eviction only runs while active; background cleanup avoids forced `refresh_all_pages`. Existing hard image limits unchanged.
 - **Features page:** only StopRU, Quick Comments/comment confirmation, top-bar/player button visibility, Logo/App icon. Other settings remain in their normal sections.
 - **Persistent Google login:** app-owned persistent Chromium profile `signin-browser-profile`; subsequent connections open signed-in YouTube directly when the Google session remains valid. The app does not inspect the user's normal browser profile or store Google passwords; Unix profile directory mode 0700.
-- **Image/memory:** 8 workers, 64 pending priority queue, 256 global image entries, 48 MiB decoded-image budget, max 64 avatars; Home overdraw 420 px; bounded warm navigation generations. User confirmed smooth Home scrolling and about 380 MB peak in their stress test (anecdotal).
-- **Ukrainian UI:** collapsed sidebar translated, `You` = `Ви`; Features catalogue shortened; equal locale key counts preserved (1,126 in Ukrainian and reference).
-- Logo changes requested by the user are otherwise paused; don't alter `old-light.png` or `old-dark.png` after preserving their matching main blobs.
-- **Linux CI is completely excluded** from all validation/acceptance decisions.
-- Merge the PR with a merge commit (not squash) so both main's five newer upload commits and the PR history are retained. Re-fetch main and PR immediately before merge; expected PR head must be the final branch head. Verify merged PR state and final main HEAD after.
-- Keep HANDOFF updated for any future code/doc commit. Never force-push.
+- **Image/memory:** 8 workers, 64 pending priority queue, 256 global image entries, 48 MiB decoded-image budget, max 64 avatars; Home overdraw 420 px; bounded warm navigation generations. User confirmed smooth Home scrolling and about 380 MB peak in stress tests (anecdotal, not a controlled benchmark).
+- **Ukrainian UI:** collapsed sidebar translated, `You` = `Ви`; Features catalogue shortened; locale key counts equal (1,126).
+- **Logo task:** the latest user-supplied logo assets are now preserved in main; no further logo changes unless requested.
+- **Linux CI повністю ігнорувати:** не запускати, не аналізувати, не виправляти і не включати у критерії готовності.
+- **Next recommended focus:** verify the final merged Windows app manually for (1) inactive-window thumbnail stability, (2) repeat Google browser sign-in using the persistent profile, and (3) shortened Features page. Then prioritize independent updater provenance verification and targeted runtime diagnostics for image-cache hit rate/queue wait, without raising RAM ceilings.
+- Update HANDOFF in every future code/doc commit. PR #2 no longer needs merging; all its work is in main. Never force-push.
 
 ### Оцінка готовності глобальної RAM-оптимізації
 
@@ -399,3 +401,6 @@ git ls-files
 
 
 - 19.12.2026: Preserved the latest main-only README logo upload (`assets/logo.png`, blob `d90d569d7a33d338c881d743e660c5141f272485`) in the PR branch before merge. The two theme logo files `assets/brand/old-light.png` and `old-dark.png` were verified identical between main and PR and are not changed by this preservation commit. Main had five newer user upload/rename commits beyond the PR merge base; merge with a normal merge commit to retain both histories. Final code SHA `8cc55b2` is Windows #377 Build/Test green (358 passed, 0 failed, 41 ignored); this preservation commit changes only the README image and this HANDOFF record.
+
+
+- 19.12.2026: PR #2 merged to main with merge commit `fdbe4f7a74b25b54e9308263a7e80611e6e34793`. Main retained its five newer user logo upload/rename commits; logo blob SHAs were aligned before merge. Final code SHA `8cc55b2` is Windows #377 Build/Test green (358 passed, 0 failed, 41 ignored); #381 is the post-merge Windows-only validation on the merge commit. Linux CI remains excluded.
