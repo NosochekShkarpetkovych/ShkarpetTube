@@ -784,7 +784,7 @@ impl Cdp {
         Ok(v.pointer("/result/cookies").and_then(Value::as_array).cloned().unwrap_or_default())
     }
 
-    /// The selected channel comes from the YouTube page in this temporary profile.
+    /// The selected channel comes from the YouTube page in the dedicated app-owned profile.
     fn selected_page_id(&mut self) -> Result<Option<String>> {
         let tabs = self.call("Target.getTargets")?;
         let target = tabs.pointer("/result/targetInfos").and_then(Value::as_array)
@@ -836,15 +836,16 @@ fn youtube_cookies(list: &[Value]) -> BTreeMap<String, String> {
 ///
 /// Google refuses to sign in a browser that is controlled over DevTools ("This
 /// browser or app may not be secure"), so this is done in two steps on the same
-/// temporary profile: the user signs in in a plain browser window, and once that
-/// window is closed a hidden (headless) copy of the browser reads the cookies and
-/// the selected channel over the private DevTools pipes.
+/// persistent app-owned profile: the user signs in in a plain browser window, and
+/// once that window is closed a hidden (headless) copy reads the cookies and the
+/// selected channel over private DevTools pipes. This profile is kept for future
+/// sign-ins; it is never the user's normal Chrome/Edge profile.
 pub fn browser_sign_in(cancel: Arc<AtomicBool>, ready: Arc<AtomicBool>, confirmed: Arc<AtomicBool>, switch_account: bool) -> Result<String> {
     let (_, exe) = find_browser().ok_or_else(|| {
         anyhow!("No supported browser found. Install Google Chrome, Microsoft Edge, Brave, Vivaldi or Chromium, or import a cookies.txt file instead.")
     })?;
-    // Remove the one-time profile used by older versions, then reuse this
-    // app-owned profile for future connections. Google can remember the account,
+    // Remove the legacy temporary profile from older versions, then reuse this
+    // dedicated app-owned profile for future connections. Google can remember the account,
     // so subsequent sign-ins normally need only the channel confirmation.
     let _ = std::fs::remove_dir_all(crate::store::data_dir().join("signin-browser"));
     let profile = sign_in_profile_path(&crate::store::data_dir());

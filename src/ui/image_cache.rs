@@ -327,8 +327,9 @@ fn dimensions_within_decode_limit(width: u32, height: u32) -> bool {
 /// Downloads an image and decodes it (BGRA, like gpui), shrinking oversized ones.
 fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
     let network_started = std::time::Instant::now();
-    let bytes = crate::api::http::get_bytes_limited(url, &[], MAX_IMAGE_DOWNLOAD_BYTES)?;
+    let bytes_result = crate::api::http::get_bytes_limited(url, &[], MAX_IMAGE_DOWNLOAD_BYTES);
     metric_duration(&NETWORK_MS, &NETWORK_COUNT, &NETWORK_MAX_MS, network_started);
+    let bytes = bytes_result?;
 
     let decode_started = std::time::Instant::now();
     let decoded = (|| -> anyhow::Result<Arc<RenderImage>> {
@@ -641,7 +642,7 @@ pub fn init(cx: &mut App) -> Entity<LruImageCache> {
             });
             use std::io::Write;
             if std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_048_576) {
-                let _ = std::fs::write(&path, []);
+                let _ = std::fs::write(&path, b"");
             }
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
                 let _ = f.write_all(line.as_bytes());
