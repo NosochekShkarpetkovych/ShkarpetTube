@@ -71,7 +71,7 @@ jobs:
         run: cargo test --locked
 
       - name: Get libmpv
-        if: inputs.package
+        if: inputs.package || github.event_name == 'pull_request'
         shell: pwsh
         run: |
           Invoke-WebRequest -Uri $env:MPV_URL -OutFile mpv.7z
@@ -82,7 +82,7 @@ jobs:
           Get-Item third_party/mpv/libmpv-2.dll
 
       - name: Build the Vulkan loader
-        if: inputs.package
+        if: inputs.package || github.event_name == 'pull_request'
         shell: pwsh
         run: |
           git clone --quiet --depth 1 --branch $env:VULKAN_LOADER_TAG https://github.com/KhronosGroup/Vulkan-Loader.git vulkan-loader
@@ -97,7 +97,7 @@ jobs:
 
       # libmpv must load with only the bundled loader, as on a PC without a Vulkan driver
       - name: Check libmpv loads with the bundled Vulkan loader
-        if: inputs.package
+        if: inputs.package || github.event_name == 'pull_request'
         shell: pwsh
         run: |
           Add-Type -Namespace Native -Name K32 -MemberDefinition '[DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryW(string p);'
@@ -109,7 +109,7 @@ jobs:
 
       - name: Package
         id: pkg
-        if: inputs.package
+        if: inputs.package || github.event_name == 'pull_request'
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
@@ -136,7 +136,7 @@ jobs:
           Get-ChildItem dist
 
       - uses: actions/upload-artifact@v7
-        if: inputs.package
+        if: inputs.package || github.event_name == 'pull_request'
         with:
           name: windows-x64
           path: |
