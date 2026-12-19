@@ -1027,9 +1027,6 @@ impl Tab {
 /// At most this many tabs; more would only hold pages nobody looks at.
 const MAX_TABS: usize = 12;
 const MAX_BACKGROUND_PLAYERS: usize = 2;
-/// Only a few inactive tabs retain their page entities. Older tabs keep their
-/// route/playback snapshot and rebuild the page when selected again.
-const MAX_CACHED_BACKGROUND_TAB_PAGES: usize = 3;
 /// Keep only the nearest pages alive in each navigation direction. Older routes
 /// remain available, but their view entities are recreated when revisited.
 const MAX_CACHED_HISTORY_PAGES: usize = 3;
@@ -1040,25 +1037,6 @@ fn trim_cached_pages<T>(entries: &mut [(Route, Option<T>)], keep_recent: usize) 
     let evict_before = entries.len().saturating_sub(keep_recent);
     for entry in &mut entries[..evict_before] {
         entry.1 = None;
-    }
-}
-
-/// Return the indices of cached background tabs older than the retention budget.
-fn cached_tab_evictions(mut cached: Vec<(usize, std::time::Instant)>, keep_recent: usize) -> Vec<usize> {
-    cached.sort_by_key(|(_, last_active)| std::cmp::Reverse(*last_active));
-    cached.into_iter().skip(keep_recent).map(|(index, _)| index).collect()
-}
-
-/// Release inactive tab page entities while preserving routes and playback snapshots.
-fn trim_cached_tab_pages(tabs: &mut [Tab], active_tab: usize, keep_recent: usize) {
-    let cached = tabs
-        .iter()
-        .enumerate()
-        .filter(|(index, tab)| *index != active_tab && tab.page.is_some())
-        .map(|(index, tab)| (index, tab.last_active))
-        .collect();
-    for index in cached_tab_evictions(cached, keep_recent) {
-        tabs[index].page = None;
     }
 }
 
@@ -1107,20 +1085,6 @@ mod page_history_cache_tests {
 
         assert_eq!(entries[0].1, Some(1));
         assert_eq!(entries[1].1, Some(2));
-    }
-
-    #[test]
-    fn background_tab_page_budget_keeps_most_recently_used_tabs() {
-        use super::cached_tab_evictions;
-        use std::time::{Duration, Instant};
-        let now = Instant::now();
-        let cached = vec![
-            (0, now - Duration::from_secs(5)),
-            (2, now - Duration::from_secs(1)),
-            (3, now - Duration::from_secs(3)),
-            (4, now - Duration::from_secs(2)),
-        ];
-        assert_eq!(cached_tab_evictions(cached, 2), vec![0, 3]);
     }
 }
 
@@ -2678,7 +2642,6 @@ impl AppView {
         self.drawer_open = false;
         // park the shown tab
         let cur = &mut self.tabs[self.active_tab];
-        cur.last_active = std::time::Instant::now();
         cur.route = self.route.clone();
         cur.page = Some(self.page.clone());
         cur.history = std::mem::take(&mut self.history);
@@ -2705,7 +2668,6 @@ impl AppView {
         // it can still stop that video
         // and show the other one
         self.active_tab = index;
-        self.tabs[index].last_active = std::time::Instant::now();
         if self.independent_tab_playback {
             self.activate_tab_player(index, cx);
         }
@@ -2754,7 +2716,6 @@ impl AppView {
             Some(p) if !stale => p,
             _ => build_page(&self.route.clone(), window, cx),
         };
-        trim_cached_tab_pages(&mut self.tabs, self.active_tab, MAX_CACHED_BACKGROUND_TAB_PAGES);
         if matches!(self.route, Route::Shorts(_)) {
             if let Ok(page) = self.page.clone().downcast::<shorts::ShortsPage>() {
                 page.update(cx, |page, cx| page.resume(cx));

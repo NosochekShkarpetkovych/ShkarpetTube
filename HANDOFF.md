@@ -19,18 +19,19 @@
 - Ключові функції з ранніх побажань користувача в контрольному стані вже були: wheel-volume behavior для звичайного плеєра/PiP, Fill Window visibility switch, Quick Comments із групами, edit/delete власних коментарів та переклад «Згортати в трей». Користувач окремо підтвердив, що кнопки edit/delete тепер видимі й подобаються; це підтвердження видимості, а не повний end-to-end UI test кожної дії.
 - Порівняння контрольного стану з актуальним HEAD: [da141fa...cbc3989](https://github.com/NosochekShkarpetkovych/ShkarpetTube/compare/da141fad872b403ffb2dcb750f1abc96268fbc4a...cbc3989e117418df74b1755c0a17c16812567d99). GitHub показує 33 commits і 17 змінених шляхів (разом із HANDOFF); це кумулятивний diff, а не 33 незадокументовані зміни.
 
-### Актуальний live state — 19.12.2026 (оновлено після persistent channel-cache bound)
+### Актуальний live state — 19.12.2026 (оновлено після tab-page retention bound)
 
 - Repository: `NosochekShkarpetkovych/ShkarpetTube`; робоча гілка: `ChatGPT-RustTube`.
-- **Поточний branch/code HEAD:** `d032dff5b5fe61006c9a073d4ecdce0ab3cb10f7` — `test(channel-cache): cover bounded snapshot truncation`. PR #2: OPEN, Draft, base `main`, not merged.
+- **Поточний branch/code HEAD:** `9c2dfae54a62792b3347087e914983ba66acb6e1` — `perf(tabs): bound retained background page entities`. PR #2: OPEN, Draft, base `main`, not merged.
 - **Останній повністю зелений Windows Build + Test:** workflow #352, run `50471077716`, exact SHA `8d8d31b3cb5ee80959f20ab000dd21d11003ae4b`: Build SUCCESS, Test SUCCESS. [Windows #352](https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50471077716).
-- Windows #353 (run `50472336210`) перевіряє попередній persistent-cache commit `2ff6a4431fab7f0f4c4dea68fd87d0ae77b14cb2`; на момент запису він in progress. Він НЕ перевіряє поточний HEAD `d032dff`. Для поточного HEAD потрібен окремий Windows Build + Test SUCCESS.
-- Проміжні channel revisions #349/#350 падали на Build; #351 і фінальна інтеграція load-more helper у #352 пройшли Build/Test. Не приховувати проміжні помилки; орієнтуватися на точний SHA.
+- Windows #354 (run `50472381776`) перевіряє persistent-cache code commit `d032dff5b5fe61006c9a073d4ecdce0ab3cb10f7`; #355 (run `50472415655`) — HANDOFF refresh commit `abbf172c2865e081d0fcec33fcad0aa537ec18c5`; #356 (run `50472503569`) — поточний code HEAD `9c2dfae`. На момент запису ці прогони ще in progress; Build/Test для HEAD `9c2d` не позначати зеленими до завершення #356.
+- Проміжні channel revisions #349/#350 падали на Build; #351 і фінальна інтеграція load-more helper у #352 пройшли Build/Test. Орієнтуватися на точний SHA, не приховувати проміжні помилки.
 - Не змінювати `recursion_limit=1024`, не додавати stack-size/`RUST_MIN_STACK` workaround і не маскувати compile failure пропуском тестів. Package/Artifact не вважати перевіреними без окремого package workflow.
 - **Linux CI повністю ігнорувати:** не запускати, не аналізувати, не виправляти, не додавати його до acceptance criteria.
 - Channel live result sets обмежені 5 000 унікованих елементів; описи — 400 Unicode-символів; дублікати й застарілі continuation-відповіді відсіюються; сортування Latest/Popular/Oldest теж проходить через межі.
-- Persistent channel cache тепер має окремі межі: максимум 120 Item на snapshot і 40 найсвіжіших cache keys загалом. Якщо snapshot обрізаний, continuation не зберігається, щоб не перескочити пропущені елементи. KV pruning ізольований префіксом `channel_cache_v`; налаштування та інші KV namespace не зачіпаються. Cache schema version — 4.
-- **Наступний активний пункт:** завершити аудит lifecycle page/entity retention після переходів, закриття вкладок, зміни акаунта та виходу з Incognito; далі — вимірювання RAM на Windows за сценаріями, визначеними нижче.
+- Persistent channel cache: максимум 120 Item на snapshot і 40 найсвіжіших cache keys загалом; якщо snapshot обрізаний, continuation не зберігається; KV pruning ізольований префіксом `channel_cache_v`; cache schema version 4.
+- Background tabs: максимум 3 найсвіжіші неактивні page entities зберігаються в пам’яті; інші зберігають route/playback snapshot і перебудовують сторінку при поверненні. Active page не евікчується; загальний tab cap 12; Back/Forward history cap 40 і три cached history pages залишаються без змін.
+- **Наступний активний пункт:** перевірити повний lifecycle після зміни акаунта/виходу з Incognito та ручне повернення в evicted Watch/Shorts/Playlist tabs; потім провести Windows RAM вимірювання на однакових сценаріях. CI не замінює ці ручні перевірки.
 - Зберігати HANDOFF у кожному коміті разом із кодом. Не торкатися `main`, не merge-ити PR і не force-push-ити.
 
 ### Оцінка готовності глобальної RAM-оптимізації
@@ -354,3 +355,6 @@ git ls-files
 
 
 - 19.12.2026: Background tab page retention bound — inactive tabs now retain at most the 3 most recently active page entities. Older background tabs keep their route and compact playback snapshot, but release the page entity and rebuild it when selected. The active page is never evicted; tab count remains capped at 12; Back/Forward route history and its existing three-page cache budget are unchanged. Tab recency is updated for shared-player and independent-player modes. Added a deterministic MRU eviction regression test. This is a bounded page-entity retention policy, not a measured RAM saving; verify watch/player restore and tab switching in manual UI tests. Windows Build/Test required; Linux CI remains excluded.
+
+
+- 19.12.2026: HANDOFF live-state refresh — recorded the background-tab page entity budget (3 inactive MRU pages), the exact code HEAD `9c2dfae54a62792b3347087e914983ba66acb6e1`, and the in-progress Windows #356 validation. Manual restoration checks for evicted Watch/Shorts/Playlist pages and RAM measurements remain outstanding. Linux stays excluded.
