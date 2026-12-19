@@ -1124,5 +1124,12 @@
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "图像下载、缓存的缩略图和动画帧均有严格的内存限制。",
   "Recent changes": "近期更改",
   "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU、Quick Comments、播放列表和图像内存限制、首页和标签页缓存、更丰富的频道页面，以及更安全的更新。",
-  "Search results limit reached": "已达到搜索结果上限"
+  "Search results limit reached": "已达到搜索结果上限",
+  "Switch Google account": "Switch Google account",
+  "Forget saved browser profile": "Forget saved browser profile",
+  "Close the ShkarpetTube sign-in browser before forgetting its saved profile.": "Close the ShkarpetTube sign-in browser before forgetting its saved profile.",
+  "Saved browser profile removed": "Saved browser profile removed",
+  "Saved browser profile detected. Connect to reuse it, or forget it to remove the saved sign-in.": "Saved browser profile detected. Connect to reuse it, or forget it to remove the saved sign-in.",
+  "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.": "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.",
+  "Choose the Google account and YouTube channel to use in ShkarpetTube.": "Choose the Google account and YouTube channel to use in ShkarpetTube."
 }

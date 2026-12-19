@@ -1124,5 +1124,12 @@
   "Image downloads, cached thumbnails and animated frames have strict memory limits.": "Завантаження зображень, кешовані мініатюри й кадри анімації мають суворі обмеження пам’яті.",
   "Recent changes": "Останні зміни",
   "StopRU, Quick Comments, bounded playlist and image memory, Home and tab caching, richer channel pages, and safer updates.": "StopRU, швидкі коментарі, обмеження пам’яті плейлистів і зображень, кеш головної сторінки та вкладок, розширені сторінки каналів і безпечніші оновлення.",
-  "Search results limit reached": "Досягнуто ліміту результатів пошуку"
+  "Search results limit reached": "Досягнуто ліміту результатів пошуку",
+  "Switch Google account": "Змінити Google-акаунт",
+  "Forget saved browser profile": "Забути збережений профіль браузера",
+  "Close the ShkarpetTube sign-in browser before forgetting its saved profile.": "Перш ніж видалити збережений профіль, закрийте браузер входу ShkarpetTube.",
+  "Saved browser profile removed": "Збережений профіль браузера видалено",
+  "Saved browser profile detected. Connect to reuse it, or forget it to remove the saved sign-in.": "Знайдено збережений профіль браузера. Підключіться, щоб використати його, або забудьте його, щоб видалити збережений вхід.",
+  "The browser uses a separate ShkarpetTube profile and saves your sign-in there for next time. It is separate from your normal browser profile.": "Браузер використовує окремий профіль ShkarpetTube і зберігає в ньому вхід для наступного разу. Він не пов’язаний із вашим основним профілем браузера.",
+  "Choose the Google account and YouTube channel to use in ShkarpetTube.": "Виберіть Google-акаунт і канал YouTube, які використовуватимуться у ShkarpetTube."
 }
