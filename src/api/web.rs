@@ -26,14 +26,15 @@ pub(super) const WEB_VERSION: &str = "2.20261125.00.00";
 const ORIGIN: &str = "https://www.youtube.com";
 const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26next%3Dhttps%253A%252F%252Fwww.youtube.com%252F";
 const YOUTUBE_HOME_URL: &str = "https://www.youtube.com/";
+const GOOGLE_ACCOUNT_CHOOSER_URL: &str = "https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fwww.youtube.com%2F";
 const SIGN_IN_PROFILE_DIR: &str = "signin-browser-profile";
 
 fn sign_in_profile_path(data_dir: &std::path::Path) -> PathBuf {
     data_dir.join(SIGN_IN_PROFILE_DIR)
 }
 
-fn sign_in_start_url(has_existing_login: bool) -> &'static str {
-    if has_existing_login { YOUTUBE_HOME_URL } else { SIGN_IN_URL }
+fn sign_in_start_url(has_existing_login: bool, switch_account: bool) -> &'static str {
+    if switch_account { GOOGLE_ACCOUNT_CHOOSER_URL } else if has_existing_login { YOUTUBE_HOME_URL } else { SIGN_IN_URL }
 }
 
 fn prepare_sign_in_profile(profile: &std::path::Path) -> Result<()> {
@@ -236,6 +237,43 @@ pub fn mark_expired() {
 /// Whether YouTube refused the stored browser session (see [`mark_expired`]).
 pub fn expired() -> bool {
     EXPIRED.load(std::sync::atomic::Ordering::SeqCst) && has_stored_session()
+}
+
+/// Whether the dedicated app-owned Chromium profile exists as a normal directory.
+pub fn has_saved_browser_profile() -> bool {
+    let profile = sign_in_profile_path(&crate::store::data_dir());
+    std::fs::symlink_metadata(profile)
+        .is_ok_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
+}
+
+/// Permanently forgets only ShkarpetTube's dedicated sign-in profile and saved cookies.
+/// The normal Chrome/Edge profile is never inspected or modified.
+pub fn forget_browser_profile() -> Result<()> {
+    let data_dir = crate::store::data_dir();
+    let profile = sign_in_profile_path(&data_dir);
+    anyhow::ensure!(
+        profile.parent() == Some(data_dir.as_path()),
+        "refusing to remove a profile outside the ShkarpetTube data directory"
+    );
+    match std::fs::symlink_metadata(&profile) {
+        Ok(metadata) => {
+            anyhow::ensure!(
+                metadata.is_dir() && !metadata.file_type().is_symlink(),
+                "refusing to remove an unexpected sign-in profile path"
+            );
+            anyhow::ensure!(
+                !profile_in_use(&profile),
+                "{}",
+                crate::i18n::t("Close the ShkarpetTube sign-in browser before forgetting its saved profile.")
+            );
+            std::fs::remove_dir_all(&profile)
+                .context("could not remove the saved ShkarpetTube browser profile")?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    disconnect();
+    Ok(())
 }
 
 /// Whether a signed-in response says YouTube saw no signed-in account.
@@ -801,7 +839,7 @@ fn youtube_cookies(list: &[Value]) -> BTreeMap<String, String> {
 /// temporary profile: the user signs in in a plain browser window, and once that
 /// window is closed a hidden (headless) copy of the browser reads the cookies and
 /// the selected channel over the private DevTools pipes.
-pub fn browser_sign_in(cancel: Arc<AtomicBool>, ready: Arc<AtomicBool>, confirmed: Arc<AtomicBool>) -> Result<String> {
+pub fn browser_sign_in(cancel: Arc<AtomicBool>, ready: Arc<AtomicBool>, confirmed: Arc<AtomicBool>, switch_account: bool) -> Result<String> {
     let (_, exe) = find_browser().ok_or_else(|| {
         anyhow!("No supported browser found. Install Google Chrome, Microsoft Edge, Brave, Vivaldi or Chromium, or import a cookies.txt file instead.")
     })?;
@@ -811,7 +849,7 @@ pub fn browser_sign_in(cancel: Arc<AtomicBool>, ready: Arc<AtomicBool>, confirme
     let _ = std::fs::remove_dir_all(crate::store::data_dir().join("signin-browser"));
     let profile = sign_in_profile_path(&crate::store::data_dir());
     prepare_sign_in_profile(&profile)?;
-    let start_url = sign_in_start_url(profile_has_login(&profile));
+    let start_url = sign_in_start_url(profile_has_login(&profile), switch_account);
     let result = sign_in_window(&exe, &profile, start_url, &cancel, &ready, &confirmed)
         .and_then(|()| read_signed_in_profile(&exe, &profile, &cancel));
     let (cookies, page_id) = result?;
@@ -1090,8 +1128,9 @@ mod sign_in_cookie_tests {
             super::sign_in_profile_path(data),
             data.join("signin-browser-profile")
         );
-        assert_eq!(super::sign_in_start_url(false), super::SIGN_IN_URL);
-        assert_eq!(super::sign_in_start_url(true), super::YOUTUBE_HOME_URL);
+        assert_eq!(super::sign_in_start_url(false, false), super::SIGN_IN_URL);
+        assert_eq!(super::sign_in_start_url(true, false), super::YOUTUBE_HOME_URL);
+        assert_eq!(super::sign_in_start_url(true, true), super::GOOGLE_ACCOUNT_CHOOSER_URL);
     }
 
     #[test]
