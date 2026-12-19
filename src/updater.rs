@@ -336,20 +336,19 @@ fn verify_release_provenance(path: &std::path::Path, tag: &str, asset_name: &str
         .ok_or_else(|| anyhow!("GitHub did not return build-provenance attestations"))?;
     anyhow::ensure!(!attestations.is_empty(), "GitHub has no build-provenance attestation for this installer");
 
+    // This repository is public: GitHub signs public-repository attestations
+    // in Sigstore's Public Good Instance, including SCT and public Rekor evidence.
     let trusted_root = sigstore_verify::trust_root::TrustedRoot::from_embedded(
-        sigstore_verify::trust_root::SigstoreInstance::GitHub,
+        sigstore_verify::trust_root::SigstoreInstance::PublicGood,
     )
-    .context("could not load GitHub's embedded Sigstore trust root")?;
+    .context("could not load Sigstore's public-good trust root")?;
     let verifier = sigstore_verify::Verifier::new(&trusted_root)
         .context("could not initialize the Sigstore verifier")?;
     let identity = expected_provenance_identity(tag);
-    // GitHub artifact attestations use GitHub's private Sigstore trust domain,
-    // whose bundles do not publish public Rekor entries or SCTs. The embedded
-    // GitHub trust root, certificate-chain validation, exact signer identity,
-    // issuer, signed DSSE content and artifact digest are still verified.
-    let policy = sigstore_verify::VerificationPolicy::new(&identity, GITHUB_ACTIONS_ISSUER)
-        .skip_sct()
-        .skip_tlog_unsafe();
+    // Do not skip SCT or transparency-log verification: this is a public
+    // repository and its attestations must validate against the public Sigstore
+    // trust root and public transparency evidence.
+    let policy = sigstore_verify::VerificationPolicy::new(&identity, GITHUB_ACTIONS_ISSUER);
 
     let mut last_error = None;
     for attestation in attestations {
