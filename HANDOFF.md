@@ -16,6 +16,15 @@
 
 
 
+
+## ПІДТВЕРДЖЕНА ПОМИЛКА EVICTION АКТИВНОГО ВІКНА — 20.12.2026
+
+- У gpui-pre `App::drop_image(image, current_window)` є документований контракт: вікно, яке зараз проходить update/draw, тимчасово вилучається з `App.windows`; передача `None` видаляє image texture з інших вікон, але не з поточного. Поточне вікно треба передати окремо як `Some(window)`.
+- `LruImageCache::load(resource, window, cx)` має саме це `window`, але його synchronous entry/Avatar eviction шляхи раніше викликали `evict_lru(cx)` → `evict_key(cx)` → `cx.drop_image(img, None)`. Отже, при кожному витісненні з 256-entry LRU поточне вікно могло зберігати стару GPU/atlas texture, навіть коли app-level entry вже видалено. Це прямий кодовий дефект, який дуже добре відповідає user reproduction: scrub по 1,500 унікальних thumbnails → LRU churn → texture atlas активного вікна накопичує ресурси без правильного eviction.
+- Fix у цьому commit: synchronous LRU та avatar eviction передає `Some(&mut *window)`; `cx.drop_image(img, Some(window))` тепер прибирає текстуру і з поточного вікна, і з усіх інших. Deferred timer trimming лишається з `None`, бо виконується з App context поза поточним window update, коли всі windows доступні в App.
+- Це **перший підтверджений прямий memory-retention bug** у шляху швидкого скролу. Він правдоподібно пояснює накопичення per-window image textures і високий Private Bytes, але остаточно підтвердити величину/відновлення можна лише Windows runtime measurement після fix. Не заявляти 4.56 GB повністю поясненими, поки немає before/after telemetry.
+- Acceptance для наступного build: 1) Windows Build + Test exact HEAD; 2) package/artifact; 3) opt-in `STREAMTUBE_IMAGE_STATS` під час перегляду великого playlist; 4) порівняти Private Bytes + Working Set до/після scrub і після 1–2 хв idle; 5) переконатися, що texture growth припиняється, кеш зберігає межі та немає crash. Не збільшувати 256-entry/48 MiB limits як workaround.
+
 ## 🔴 КРИТИЧНИЙ USER-REPORTED BUG — аварія та різке зростання Private Bytes під час швидкого скролу великого плейлиста (19.12.2026)
 
 **Цей інцидент має найвищий пріоритет для наступного агента. Не вважати RAM-оптимізацію плейлистів завершеною лише тому, що звичайний scroll працює добре. Не змінювати ліміти навмання: спочатку зібрати докази та локалізувати власника пам'яті.**
@@ -98,15 +107,14 @@ WER report, який користувач передав раніше:
 - Не додавати ці показники один до одного: це різні/перекривні види обліку.
 - Різниця Working Set 523.8 MB vs Private Bytes 4,560.1 MB не дає змоги визначити, де саме розміщені всі nonresident сторінки; для цього потрібен системний commit/pagefile context і профілювання.
 
-## АКТУАЛЬНИЙ ПРОГРЕС — Windows Media lifetime hardening
+## АКТУАЛЬНИЙ ПРОГРЕС — COM lifetime + active-window image eviction fix
 
 - Робоча гілка: provenance-session-diagnostics; PR #3 залишається Draft до main. main не змінювали; PR не зливали.
-- Поточна гілка містить initial Media Controls lifetime patch 7b9bf5c72f931aaeb1ece2a9d5794920acee96de та його follow-up нижче; останній follow-up ще потребує Windows Build/Test.
-- Windows #403 (run 50512062123) завершився Build SUCCESS + Test SUCCESS на code SHA de68a68390a92967efb727c74d9e9a8a4508f589: 360 passed, 0 failed, 41 ignored. Цей run передує поточному Media Controls patch і не є його перевіркою.
-- Commit 7b9bf5c змінив src/media_controls.rs і цей HANDOFF; його follow-up зберігає початкове publish, знімає глобальну підписку та active player observer перед COM event revocation. Після push перевірити Windows Build/Test на фінальному HEAD; не зараховувати #403 як validation нового SHA.
-- Crash evidence refined: jmp [rax+0x10] відповідає COM IUnknown::Release slot; stale vtable лежить у діапазоні unloaded Windows.Media.MediaControl.dll. Найімовірніша зона для першої цільової перевірки — WinRT/COM object lifetime у src/media_controls.rs; це ще не доведений root cause.
-- Memory/Private Bytes incident не виправлено цим patch. Image cache 256 entries / 48 MiB та playlist resident window ~50 — це лише обмеження окремих підсистем; потрібне runtime підтвердження й пошук поза image cache, якщо метрики лишаться низькими.
-- Windows-only. Linux CI назавжди ігнорувати. Не змінювати main, не merge PR #3 без прямого дозволу. HANDOFF має оновлюватися в кожному code/doc commit.
+- COM lifetime patch: commit 7b9bf5c72f931aaeb1ece2a9d5794920acee96de плюс follow-up df78ad4217665d9956015eb565a7c5a52a460b73. Для exact df78 HEAD Windows workflow #407 (run 50547872915) був queued/in progress: спочатку rust-cache завершено, потім Build in progress; Test ще не стартував. Не зараховувати #403 як validation цих змін.
+- Новий confirmed image-cache bug: під час synchronous eviction у LruImageCache::load не передавали поточне Window до cx.drop_image. Patch тепер передає Some(window) у LRU і avatar eviction; async trims з None залишаються окремими й правильними для App-only context.
+- Новий HEAD після цього виправлення потребує власного Windows Build + Test; run #407 таргетить попередній code SHA df78 і не валідує цей commit.
+- Memory incident лишається відкритим до повторного 1500-item scrollbar stress test на новій portable build. Потрібно порівняти Private Bytes, Working Set і image stats; не збільшувати кеш ліміти.
+- Windows-only. Linux CI назавжди ігнорувати. Не змінювати main і не merge PR #3 без прямого дозволу. HANDOFF оновлювати в кожному code/doc commit.
 
 ---
 

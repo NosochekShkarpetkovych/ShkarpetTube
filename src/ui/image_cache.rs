@@ -675,14 +675,14 @@ impl ImageCache for LruImageCache {
         if !self.items.contains_key(&resource_key) {
             if is_avatar {
                 while self.items.values().filter(|entry| entry.is_avatar).count() >= MAX_CACHED_AVATAR_ENTRIES {
-                    if !self.evict_lru_avatar(cx) {
+                    if !self.evict_lru_avatar(cx, Some(&mut *window)) {
                         break;
                     }
                 }
             }
             // Enforce the global entry bound synchronously; never grow past it during a fast scroll.
             while self.items.len() >= MAX_CACHE_ENTRIES {
-                if !self.evict_lru(cx) {
+                if !self.evict_lru(cx, Some(&mut *window)) {
                     return None;
                 }
             }
@@ -756,11 +756,19 @@ impl ImageCache for LruImageCache {
 
 impl LruImageCache {
     /// Evicts one least-recently-used entry so insertion can never exceed the hard cap.
-    fn evict_key(&mut self, key: u64, cx: &mut App) -> bool {
+    fn evict_key(
+        &mut self,
+        key: u64,
+        cx: &mut App,
+        current_window: Option<&mut Window>,
+    ) -> bool {
         if let Some(entry) = self.items.remove(&key) {
             self.total = self.total.saturating_sub(entry.bytes);
             if let Some(Ok(img)) = entry.item.get() {
-                cx.drop_image(img, None);
+                // ImageCache::load runs while GPUI has temporarily removed the
+                // current window from App.windows. Pass it explicitly so its
+                // own texture atlas is evicted as well as every other window.
+                cx.drop_image(img, current_window);
             }
             true
         } else {
@@ -768,18 +776,18 @@ impl LruImageCache {
         }
     }
 
-    fn evict_lru(&mut self, cx: &mut App) -> bool {
+    fn evict_lru(&mut self, cx: &mut App, current_window: Option<&mut Window>) -> bool {
         let victim = lru_victim(
             self.items.iter().map(|(key, entry)| (*key, entry.is_avatar, entry.used_gen, entry.used_tick)),
         );
-        victim.is_some_and(|key| self.evict_key(key, cx))
+        victim.is_some_and(|key| self.evict_key(key, cx, current_window))
     }
 
-    fn evict_lru_avatar(&mut self, cx: &mut App) -> bool {
+    fn evict_lru_avatar(&mut self, cx: &mut App, current_window: Option<&mut Window>) -> bool {
         let victim = lru_avatar_victim(
             self.items.iter().map(|(key, entry)| (*key, entry.is_avatar, entry.used_gen, entry.used_tick)),
         );
-        victim.is_some_and(|key| self.evict_key(key, cx))
+        victim.is_some_and(|key| self.evict_key(key, cx, current_window))
     }
 
     /// Free pages older than the warm navigation window when the global cache is pressured.
