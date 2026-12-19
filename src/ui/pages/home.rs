@@ -266,7 +266,9 @@ impl HomePage {
             feed_namespace: None,
             continuation: None,
             loading_more: false,
-            scroll: ListState::new(0, ListAlignment::Top, px(0.)),
+            // Prepare a little beyond the viewport so normal downward scrolling
+            // reveals thumbnails that have already started loading.
+            scroll: ListState::new(0, ListAlignment::Top, px(420.)),
             chip_scroll: ScrollHandle::new(),
             rows: Arc::default(),
             row_size: (px(0.), px(0.)),

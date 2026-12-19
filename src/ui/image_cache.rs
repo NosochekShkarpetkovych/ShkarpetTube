@@ -442,12 +442,32 @@ fn cache_trimmed(total_bytes: usize, entry_count: usize) -> bool {
     total_bytes <= BUDGET_BYTES * 3 / 4 && entry_count <= MAX_CACHE_ENTRIES
 }
 
-/// Choose the least recently used image (older page first, then oldest draw).
-fn lru_victim(entries: impl IntoIterator<Item = (u64, u64, u64)>) -> Option<u64> {
+/// Keep a small, bounded warm set of channel avatars across page navigation.
+/// Each is capped at 240 px by api::json::limit_avatar, so 64 entries fit well inside
+/// the existing decoded-image budget without raising the global cache ceiling.
+const MAX_CACHED_AVATAR_ENTRIES: usize = 64;
+
+fn is_avatar_url(url: &str) -> bool {
+    url::Url::parse(url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .is_some_and(|host| matches!(host.as_str(), "yt3.ggpht.com" | "yt3.googleusercontent.com"))
+}
+
+/// Prefer evicting thumbnails before avatars, then preserve the existing page-age/LRU order.
+fn lru_victim(entries: impl IntoIterator<Item = (u64, bool, u64, u64)>) -> Option<u64> {
     entries
         .into_iter()
-        .min_by_key(|(_, generation, tick)| (*generation, *tick))
-        .map(|(key, _, _)| key)
+        .min_by_key(|(_, is_avatar, generation, tick)| (*is_avatar, *generation, *tick))
+        .map(|(key, _, _, _)| key)
+}
+
+fn lru_avatar_victim(entries: impl IntoIterator<Item = (u64, bool, u64, u64)>) -> Option<u64> {
+    entries
+        .into_iter()
+        .filter(|(_, is_avatar, _, _)| *is_avatar)
+        .min_by_key(|(_, _, generation, tick)| (*generation, *tick))
+        .map(|(key, _, _, _)| key)
 }
 
 /// On the current page, an image not drawn for this long is considered off screen.
@@ -462,6 +482,8 @@ struct Entry {
     /// when it was last drawn
     used_at: std::time::Instant,
     bytes: usize,
+    /// Small channel avatars get a separate retention preference within the same hard limits.
+    is_avatar: bool,
     /// Failed requests are retried after a short cooldown instead of being cached forever.
     retry_after: Option<std::time::Instant>,
 }
@@ -526,9 +548,18 @@ impl ImageCache for LruImageCache {
         self.tick += 1;
         let (g, t, now) = (self.gen_, self.tick, std::time::Instant::now());
         let resource_key = key(resource);
-        // Enforce the entry bound synchronously. The delayed byte-budget trim
-        // below is intentionally not responsible for limiting growth during a fast scroll.
+        let is_avatar = matches!(resource, Resource::Uri(url) if is_avatar_url(url.as_ref()));
+        // Keep up to 64 recent channel avatars warm across page changes. They share
+        // the same 256-entry / 48 MiB global ceilings; this only changes eviction order.
         if !self.items.contains_key(&resource_key) {
+            if is_avatar {
+                while self.items.values().filter(|entry| entry.is_avatar).count() >= MAX_CACHED_AVATAR_ENTRIES {
+                    if !self.evict_lru_avatar(cx) {
+                        break;
+                    }
+                }
+            }
+            // Enforce the global entry bound synchronously; never grow past it during a fast scroll.
             while self.items.len() >= MAX_CACHE_ENTRIES {
                 if !self.evict_lru(cx) {
                     return None;
@@ -546,6 +577,7 @@ impl ImageCache for LruImageCache {
             used_tick: t,
             used_at: now,
             bytes: 0,
+            is_avatar,
             retry_after: None,
         });
         e.used_gen = g;
@@ -589,13 +621,8 @@ impl ImageCache for LruImageCache {
 
 impl LruImageCache {
     /// Evicts one least-recently-used entry so insertion can never exceed the hard cap.
-    fn evict_lru(&mut self, cx: &mut App) -> bool {
-        let Some(victim) = lru_victim(
-            self.items.iter().map(|(key, entry)| (*key, entry.used_gen, entry.used_tick)),
-        ) else {
-            return false;
-        };
-        if let Some(entry) = self.items.remove(&victim) {
+    fn evict_key(&mut self, key: u64, cx: &mut App) -> bool {
+        if let Some(entry) = self.items.remove(&key) {
             self.total = self.total.saturating_sub(entry.bytes);
             if let Some(Ok(img)) = entry.item.get() {
                 cx.drop_image(img, None);
@@ -604,6 +631,20 @@ impl LruImageCache {
         } else {
             false
         }
+    }
+
+    fn evict_lru(&mut self, cx: &mut App) -> bool {
+        let victim = lru_victim(
+            self.items.iter().map(|(key, entry)| (*key, entry.is_avatar, entry.used_gen, entry.used_tick)),
+        );
+        victim.is_some_and(|key| self.evict_key(key, cx))
+    }
+
+    fn evict_lru_avatar(&mut self, cx: &mut App) -> bool {
+        let victim = lru_avatar_victim(
+            self.items.iter().map(|(key, entry)| (*key, entry.is_avatar, entry.used_gen, entry.used_tick)),
+        );
+        victim.is_some_and(|key| self.evict_key(key, cx))
     }
 
     /// Frees images not drawn on the current page until the cache is within budget.
@@ -626,10 +667,14 @@ impl LruImageCache {
         if !cache_over_limit(self.total, self.items.len()) {
             return false;
         }
-        let mut old: Vec<(u64, u64, u64)> = self.items.iter().filter(|(_, e)| may_free(e)).map(|(k, e)| (e.used_gen, e.used_tick, *k)).collect();
+        // Keep the bounded avatar warm set ahead of old/off-screen thumbnails.
+        let mut old: Vec<(bool, u64, u64, u64)> = self.items.iter()
+            .filter(|(_, entry)| may_free(entry))
+            .map(|(key, entry)| (entry.is_avatar, entry.used_gen, entry.used_tick, *key))
+            .collect();
         old.sort_unstable();
         let mut freed = false;
-        for (_, _, k) in old {
+        for (_, _, _, k) in old {
             if cache_trimmed(self.total, self.items.len()) {
                 break;
             }
@@ -667,9 +712,10 @@ pub fn on_navigate(cx: &mut App) {
 #[cfg(test)]
 mod memory_bound_tests {
     use super::{
-        cache_over_limit, cache_trimmed, highest_priority_index, is_image_queue_pressure,
-        lru_victim, ImageQueuePressure, ImageRequest, ImageWorkQueue, RenderImage,
-        BUDGET_BYTES, MAX_CACHE_ENTRIES, PENDING_IMAGE_LOADS,
+        cache_over_limit, cache_trimmed, highest_priority_index, is_avatar_url,
+        is_image_queue_pressure, lru_avatar_victim, lru_victim, ImageQueuePressure,
+        ImageRequest, ImageWorkQueue, RenderImage, BUDGET_BYTES, MAX_CACHE_ENTRIES,
+        MAX_CACHED_AVATAR_ENTRIES, PENDING_IMAGE_LOADS,
     };
     use futures::channel::oneshot;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -744,13 +790,26 @@ mod memory_bound_tests {
     }
 
     #[test]
-    fn lru_eviction_prefers_previous_pages_then_oldest_current_page_entry() {
+    fn avatar_urls_are_recognized_only_on_youtube_avatar_hosts() {
+        assert!(is_avatar_url("https://yt3.ggpht.com/abc=s240-c-k"));
+        assert!(is_avatar_url("https://yt3.googleusercontent.com/abc=s240"));
+        assert!(!is_avatar_url("https://i.ytimg.com/vi/video/hq720.jpg"));
+        assert!(!is_avatar_url("https://yt3.ggpht.com.evil.example/avatar"));
+    }
+
+    #[test]
+    fn avatar_retention_prefers_thumbnail_eviction_and_keeps_a_bounded_avatar_set() {
+        assert_eq!(MAX_CACHED_AVATAR_ENTRIES, 64);
         assert_eq!(
-            lru_victim([(10, 0, 99), (20, 1, 1), (30, 1, 2)]),
-            Some(10)
+            lru_victim([(10, true, 0, 99), (20, false, 1, 1), (30, false, 1, 2)]),
+            Some(20)
         );
         assert_eq!(
-            lru_victim([(20, 1, 8), (30, 1, 2), (40, 1, 5)]),
+            lru_avatar_victim([(10, false, 0, 1), (20, true, 0, 99), (30, true, 1, 2)]),
+            Some(20)
+        );
+        assert_eq!(
+            lru_victim([(20, true, 1, 8), (30, true, 1, 2), (40, true, 1, 5)]),
             Some(30)
         );
     }
