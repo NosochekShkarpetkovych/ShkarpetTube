@@ -351,3 +351,6 @@ git ls-files
 
 
 - 19.12.2026: HANDOFF live-state refresh — updated the authoritative current HEAD to `d032dff5b5fe61006c9a073d4ecdce0ab3cb10f7`, distinguished the last green Windows #352 from in-progress #353 on its parent commit, recorded the persistent channel cache limits, and clarified that the current HEAD still requires its own Windows Build/Test run. Linux remains excluded.
+
+
+- 19.12.2026: Background tab page retention bound — inactive tabs now retain at most the 3 most recently active page entities. Older background tabs keep their route and compact playback snapshot, but release the page entity and rebuild it when selected. The active page is never evicted; tab count remains capped at 12; Back/Forward route history and its existing three-page cache budget are unchanged. Tab recency is updated for shared-player and independent-player modes. Added a deterministic MRU eviction regression test. This is a bounded page-entity retention policy, not a measured RAM saving; verify watch/player restore and tab switching in manual UI tests. Windows Build/Test required; Linux CI remains excluded.
