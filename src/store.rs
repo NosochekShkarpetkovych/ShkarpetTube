@@ -252,7 +252,7 @@ impl Default for Settings {
         Self {
             theme: "dark".into(),
             app_language: AppLanguage::default(),
-            logo: "new".into(),
+            logo: "old".into(),
             icon: "4".into(),
             accent: 0xff0033,
             start_page: "home".into(),
@@ -2716,6 +2716,7 @@ mod topbar_visibility_settings_tests {
     #[test]
     fn topbar_controls_are_visible_by_default() {
         let s = Settings::default();
+        assert_eq!(s.logo, "old");
         assert!(s.show_topbar_back && s.show_topbar_forward);
         assert!(s.show_topbar_refresh && s.show_topbar_new_tab);
         assert!(s.show_topbar_logo && s.show_topbar_search);

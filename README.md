@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="ShkarpetTube" width="120">
+  <img src="assets/logo.png" alt="YouTube play logo" width="120">
 </p>
 
 <h1 align="center">ShkarpetTube</h1>
