@@ -301,7 +301,7 @@ fn fetch_attestation_bundle(bundle_url: &str) -> Result<sigstore_verify::types::
 
     // GitHub's public attestation API returns a short-lived, raw-Snappy compressed
     // JSON bundle URL. Never send API cookies or credentials to blob storage.
-    let compressed = http::get_bytes_limited(bundle_url, &[], MAX_ATTESTATION_BYTES)?;
+    let compressed = http::get_bytes_limited_no_redirect(bundle_url, &[], MAX_ATTESTATION_BYTES)?;
     let decoded_len = snap::raw::decompress_len(&compressed)
         .context("invalid compressed GitHub attestation bundle")?;
     anyhow::ensure!(decoded_len <= MAX_ATTESTATION_BYTES, "attestation bundle exceeds size limit");

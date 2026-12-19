@@ -1022,7 +1022,7 @@ fn wait_for_profile_login(profile: &std::path::Path) -> bool {
 
 /// Whether the temporary sign-in profile has landed on `https://www.youtube.com/`.
 ///
-/// The browser starts on `accounts.google.com/ServiceLogin` in an empty profile and only
+/// The browser starts on `accounts.google.com/ServiceLogin` in the dedicated profile and only
 /// navigates to `www.youtube.com` once sign-in redirects there. Unlike `Cookies`, these
 /// storage markers remain readable on Windows while the browser is open (#348).
 fn profile_reached_youtube(profile: &std::path::Path) -> bool {
