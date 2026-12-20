@@ -1,3 +1,7 @@
+## PiP localization batch 1/3 (21.12.2026)
+
+- Added the aspect-lock preference label and description to Arabic, Azerbaijani, German, Latin American Spanish and French catalogs. The same two English source keys are used across all 15 catalogs; final catalog parity target is 1,139 keys per locale.
+
 ## PiP aspect-ratio lock implementation update (21.12.2026)
 
 - Settings field pip_lock_aspect_ratio defaults to true and is backward compatible because Settings uses serde(default).
