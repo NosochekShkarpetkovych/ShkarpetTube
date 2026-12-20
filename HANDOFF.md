@@ -1,3 +1,15 @@
+## FINAL RELEASE TRACK — Mini-player resizing and floating PiP aspect ratio (21.12.2026)
+
+- User reports that Windows system-wide RAM/commit stayed nearly flat during the heaviest scenarios: screenshot showed about 5.0 GB physically used (510 MB compressed), 2.7 GB available, 10.0/23.8 GB committed, 2.6 GB cached, paged pool 366 MB and nonpaged pool 308 MB. This is user-reported system-level context, not process-specific proof that every memory incident is resolved.
+- User explicitly authorized: finish the requested mini-player/PiP changes, update the full README using screenshots already tracked in docs/screenshots/, prepare release notes, run Windows Build/Test/Package, merge the validated branch into main, close PR #3, and clean up obsolete branches where tool permissions allow. Do not publish a release/tag until the user manually tests the supplied build.
+- Internal mini-player: add a right-edge resize handle while retaining existing left/top behavior. Right edge must change width while anchoring the left coordinate.
+- Floating PiP: default-on setting in Settings > Player to lock window aspect ratio to current video display dimensions (mpv dwidth/dheight). Off restores free independent width/height resizing. This preference applies only to the separate floating PiP window.
+- README should be Ukrainian, comprehensive and polished, use actual repository screenshots, and preserve truthful install/build/credits/privacy details. New user screenshots show pre-fix black bars and must not be used as promotional images.
+- Release text is a draft only. Do not tag or publish until the user reports successful manual testing.
+- Base branch HEAD: provenance-session-diagnostics at a9bec6b05d67a58a80c46eba2aca171f00aa02eb; main was 4c52cc3bf11c6046c551a1c6caa8c3d2d7ac4acb. Latest baseline Windows workflow #418 / run 50558308975 had Build, Test, Package and artifact upload all SUCCESS. Artifact ID 17337924383, exact head SHA a9bec6b..., digest sha256:a3764e5ed143265ab04e9a88792ef689de75da7b8240813d072755915b25cd37.
+- After all edits, require new Windows workflow on exact final HEAD and confirm Build + Test + Package + upload steps. Linux CI remains out of scope and ignored permanently per user instruction.
+- If a delete-ref action is not exposed by the GitHub connector, do not pretend branches were deleted; report that limitation.
+
 ## ОБОВ'ЯЗКОВІ ПРАВИЛА РОБОТИ, АВТОТЕСТІВ І МАЙБУТНЬОГО ПУБЛІЧНОГО РЕЛІЗУ (20.12.2026)
 
 Цей розділ є постійною інструкцією для кожного наступного агента. Перед будь-якою роботою перечитати HANDOFF.md повністю або цілеспрямовано потрібні розділи, звірити live GitHub branch/HEAD/CI та не покладатися на пам'ять попередньої розмови. Уявляти, що HANDOFF.md — єдине джерело контексту, яке залишиться після повної втрати історії чату.

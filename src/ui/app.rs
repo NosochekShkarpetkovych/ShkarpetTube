@@ -402,7 +402,7 @@ pub(crate) fn begin_mini_drag(start: Point<Pixels>, cx: &mut App) {
         app.update(cx, |a, cx| {
             if a.mini_drag.is_none() {
                 let (right, bottom, w) = a.mini_geom;
-                a.mini_drag = Some(MiniDrag { resize: false, start, right, bottom, w, moved: true, from_video: true });
+                a.mini_drag = Some(MiniDrag { resize: false, resize_right: false, start, right, bottom, w, moved: true, from_video: true });
                 cx.notify();
             }
         });
@@ -4523,11 +4523,11 @@ impl AppView {
         let is_short = video.is_short;
         let (right, bottom, w) = self.mini_geom;
         let h = w * 9.0 / 16.0;
-        let start = |resize: bool| {
+        let start = |resize: bool, resize_right: bool| {
             cx.listener(move |this: &mut Self, ev: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
                 let (right, bottom, w) = this.mini_geom;
-                this.mini_drag = Some(MiniDrag { resize, start: ev.position, right, bottom, w, moved: false, from_video: false });
+                this.mini_drag = Some(MiniDrag { resize, resize_right, start: ev.position, right, bottom, w, moved: false, from_video: false });
                 cx.notify();
             })
         };
@@ -4557,7 +4557,7 @@ impl AppView {
                         .py_2()
                         // drag to move; a click without dragging opens the video
                         .cursor_grab()
-                        .on_mouse_down(MouseButton::Left, start(false))
+                        .on_mouse_down(MouseButton::Left, start(false, false))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if std::mem::take(&mut this.mini_dragged) {
                                 return;
@@ -4574,9 +4574,10 @@ impl AppView {
                 )
                 // resize from the top and left edges (the player is anchored bottom-right);
                 // thin strips, so the player's own buttons stay clickable
-                .child(deferred(div().id("mini-resize-top").absolute().top_0().left_0().right_0().h(px(6.)).cursor(CursorStyle::ResizeUpDown).on_mouse_down(MouseButton::Left, start(true))))
-                .child(deferred(div().id("mini-resize-left").absolute().top_0().left_0().bottom_0().w(px(6.)).cursor(CursorStyle::ResizeLeftRight).on_mouse_down(MouseButton::Left, start(true))))
-                .child(deferred(div().id("mini-resize-corner").absolute().top_0().left_0().size(px(12.)).cursor(CursorStyle::ResizeUpLeftDownRight).on_mouse_down(MouseButton::Left, start(true))))
+                .child(deferred(div().id("mini-resize-top").absolute().top_0().left_0().right_0().h(px(6.)).cursor(CursorStyle::ResizeUpDown).on_mouse_down(MouseButton::Left, start(true, false))))
+                .child(deferred(div().id("mini-resize-left").absolute().top_0().left_0().bottom_0().w(px(6.)).cursor(CursorStyle::ResizeLeftRight).on_mouse_down(MouseButton::Left, start(true, false))))
+                .child(deferred(div().id("mini-resize-right").absolute().top_0().right_0().bottom_0().w(px(6.)).cursor(CursorStyle::ResizeLeftRight).on_mouse_down(MouseButton::Left, start(true, true))))
+                .child(deferred(div().id("mini-resize-corner").absolute().top_0().left_0().size(px(12.)).cursor(CursorStyle::ResizeUpLeftDownRight).on_mouse_down(MouseButton::Left, start(true, false))))
                 .into_any_element(),
         )
     }
@@ -4592,7 +4593,7 @@ impl AppView {
                 .absolute()
                 .inset_0()
                 .occlude()
-                .cursor(if self.mini_drag.as_ref().is_some_and(|d| d.resize) { CursorStyle::ResizeUpLeftDownRight } else { CursorStyle::ClosedHand })
+                .cursor(self.mini_drag.as_ref().map(|d| if d.resize_right { CursorStyle::ResizeLeftRight } else if d.resize { CursorStyle::ResizeUpLeftDownRight } else { CursorStyle::ClosedHand }).unwrap_or(CursorStyle::ClosedHand))
                 .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| {
                     let Some(d) = this.mini_drag.as_mut() else { return };
                     if ev.pressed_button != Some(MouseButton::Left) {
@@ -4606,8 +4607,10 @@ impl AppView {
                     }
                     let vp = window.viewport_size();
                     let (vw, vh): (f32, f32) = (vp.width.into(), vp.height.into());
-                    let (right, bottom, w) = if d.resize {
-                        // the edge moved furthest decides (the top edge in width units)
+                    let (right, bottom, w) = if d.resize_right {
+                        resize_mini_from_right((d.right, d.bottom, d.w), dx, vw, vh)
+                    } else if d.resize {
+                        // The top and left edges retain their existing bottom-right anchor.
                         let delta = if dx.abs() >= (dy * 16.0 / 9.0).abs() { dx } else { dy * 16.0 / 9.0 };
                         let w = (d.w - delta).clamp(MINI_MIN_W, (vw - d.right - 8.0).max(MINI_MIN_W).min(MINI_MAX_W));
                         (d.right, d.bottom, w)
@@ -5631,6 +5634,8 @@ fn window_minimized(window: &Window) -> bool {
 
 struct MiniDrag {
     resize: bool,
+    /// The right edge grows outward while the mini-player's left edge stays anchored.
+    resize_right: bool,
     start: Point<Pixels>,
     right: f32,
     bottom: f32,
@@ -5642,6 +5647,15 @@ struct MiniDrag {
 
 const MINI_MIN_W: f32 = 260.0;
 const MINI_MAX_W: f32 = 960.0;
+
+/// Resize from the right edge while keeping the left edge anchored.
+fn resize_mini_from_right((right, bottom, width): (f32, f32, f32), dx: f32, vw: f32, vh: f32) -> (f32, f32, f32) {
+    let left = vw - right - width;
+    let max_width = (vw - left - 8.0).max(MINI_MIN_W).min(MINI_MAX_W);
+    let width = (width + dx).clamp(MINI_MIN_W, max_width);
+    let right = vw - left - width;
+    clamp_mini((right, bottom, width), vw, vh)
+}
 
 /// Keeps the mini player (right, bottom, width) inside a vw x vh window.
 fn clamp_mini((right, bottom, w): (f32, f32, f32), vw: f32, vh: f32) -> (f32, f32, f32) {
@@ -5864,4 +5878,21 @@ fn menu_checkbox(on: bool) -> impl IntoElement {
                 .bg(if on { hsla(0., 0., 1., 1.) } else { hsla(0., 0., 0.75, 1.) })
                 .shadow_sm(),
         )
+}
+
+#[cfg(test)]
+mod mini_player_resize_tests {
+    use super::resize_mini_from_right;
+    #[test]
+    fn right_edge_resize_keeps_left_edge_fixed_when_growing() {
+        let (right, _, width) = resize_mini_from_right((100.0, 20.0, 400.0), 50.0, 1280.0, 800.0);
+        assert!((width - 450.0).abs() < 0.01);
+        assert!((1280.0 - right - width - 780.0).abs() < 0.01);
+    }
+    #[test]
+    fn right_edge_resize_keeps_left_edge_fixed_when_shrinking() {
+        let (right, _, width) = resize_mini_from_right((100.0, 20.0, 400.0), -100.0, 1280.0, 800.0);
+        assert!((width - 300.0).abs() < 0.01);
+        assert!((1280.0 - right - width - 780.0).abs() < 0.01);
+    }
 }
