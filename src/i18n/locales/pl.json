@@ -1135,5 +1135,7 @@
   "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.",
   "Copy link with timestamp": "Kopiuj link z sygnaturą czasową",
   "Readable timestamp links": "Czytelne linki ze znacznikiem czasu",
-  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Podczas kopiowania linków ze znacznikiem czasu używaj krótkiego formatu, np. 2m05s, zamiast łącznej liczby sekund."
+  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Podczas kopiowania linków ze znacznikiem czasu używaj krótkiego formatu, np. 2m05s, zamiast łącznej liczby sekund.",
+  "Keep PiP window aspect ratio": "Zachowaj proporcje okna PiP",
+  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Podczas zmiany rozmiaru zachowaj proporcje bieżącego filmu w pływającym oknie PiP. Wyłącz, aby swobodnie zmieniać rozmiar."
 }

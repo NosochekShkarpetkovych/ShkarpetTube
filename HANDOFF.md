@@ -1,3 +1,7 @@
+## PiP localization batch 2/3 (21.12.2026)
+
+- Added the same aspect-lock preference keys to Japanese, Kazakh, Polish, Portuguese and Russian catalogs. Russian remains present as a translation catalog, but the UI language availability policy remains as previously documented.
+
 ## PiP localization batch 1/3 (21.12.2026)
 
 - Added the aspect-lock preference label and description to Arabic, Azerbaijani, German, Latin American Spanish and French catalogs. The same two English source keys are used across all 15 catalogs; final catalog parity target is 1,139 keys per locale.

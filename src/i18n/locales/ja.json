@@ -1135,5 +1135,7 @@
   "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.",
   "Copy link with timestamp": "タイムスタンプ付きリンクをコピー",
   "Readable timestamp links": "読みやすいタイムスタンプ付きリンク",
-  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "タイムスタンプ付きリンクをコピーするとき、秒数の合計ではなく2m05sのような短い形式を使います。"
+  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "タイムスタンプ付きリンクをコピーするとき、秒数の合計ではなく2m05sのような短い形式を使います。",
+  "Keep PiP window aspect ratio": "PiP ウィンドウの縦横比を固定",
+  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "サイズ変更時に、フローティング PiP ウィンドウを現在の動画の縦横比に合わせます。オフにすると自由にサイズ変更できます。"
 }
