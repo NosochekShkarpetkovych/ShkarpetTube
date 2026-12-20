@@ -1135,5 +1135,7 @@
   "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.",
   "Copy link with timestamp": "Sao chép liên kết kèm dấu thời gian",
   "Readable timestamp links": "Liên kết có dấu thời gian dễ đọc",
-  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Khi sao chép liên kết có dấu thời gian, dùng định dạng ngắn như 2m05s thay vì tổng số giây."
+  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Khi sao chép liên kết có dấu thời gian, dùng định dạng ngắn như 2m05s thay vì tổng số giây.",
+  "Keep PiP window aspect ratio": "Giữ tỷ lệ khung hình cửa sổ PiP",
+  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Khi đổi kích thước, giữ cửa sổ PiP nổi theo tỷ lệ của video hiện tại. Tắt tùy chọn này để tự do thay đổi kích thước."
 }

@@ -1135,5 +1135,7 @@
   "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.",
   "Copy link with timestamp": "複製含時間戳的連結",
   "Readable timestamp links": "易讀的時間戳連結",
-  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "複製含時間戳的連結時，使用2m05s這樣的簡潔格式，而非總秒數。"
+  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "複製含時間戳的連結時，使用2m05s這樣的簡潔格式，而非總秒數。",
+  "Keep PiP window aspect ratio": "保持子母畫面視窗長寬比",
+  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "調整大小時，讓浮動子母畫面視窗保持目前影片的長寬比。關閉後即可自由調整視窗大小。"
 }

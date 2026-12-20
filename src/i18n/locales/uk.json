@@ -1135,5 +1135,7 @@
   "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Збережений вхід у браузері для {0}. Підключіться, щоб використати його, або змініть акаунт.",
   "Copy link with timestamp": "Скопіювати посилання з таймкодом",
   "Readable timestamp links": "Читабельні посилання з таймкодом",
-  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Під час копіювання посилань із таймкодом використовувати короткий формат, наприклад 2m05s, замість загальної кількості секунд."
+  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Під час копіювання посилань із таймкодом використовувати короткий формат, наприклад 2m05s, замість загальної кількості секунд.",
+  "Keep PiP window aspect ratio": "Зберігати пропорції вікна PiP",
+  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Під час зміни розміру плаваюче вікно PiP зберігатиме пропорції поточного відео. Вимкніть параметр, щоб вільно змінювати форму вікна."
 }

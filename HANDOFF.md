@@ -1,3 +1,7 @@
+## PiP localization batch 3/3 (21.12.2026)
+
+- Added the final aspect-lock preference translations to Turkish, Ukrainian, Vietnamese, Simplified Chinese and Traditional Chinese. All 15 locale catalogs should now have the same 1,139 keys; verify with a JSON/key-parity CI script before declaring localization complete.
+
 ## PiP localization batch 2/3 (21.12.2026)
 
 - Added the same aspect-lock preference keys to Japanese, Kazakh, Polish, Portuguese and Russian catalogs. Russian remains present as a translation catalog, but the UI language availability policy remains as previously documented.

@@ -1135,5 +1135,7 @@
   "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.": "Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.",
   "Copy link with timestamp": "Zaman damgalı bağlantıyı kopyala",
   "Readable timestamp links": "Okunabilir zaman damgalı bağlantılar",
-  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Zaman damgalı bağlantıları kopyalarken toplam saniye yerine 2m05s gibi kısa bir biçim kullan."
+  "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Zaman damgalı bağlantıları kopyalarken toplam saniye yerine 2m05s gibi kısa bir biçim kullan.",
+  "Keep PiP window aspect ratio": "PiP penceresinin en-boy oranını koru",
+  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Yeniden boyutlandırırken kayan PiP penceresini geçerli videonun oranına uydurur. Serbestçe boyutlandırmak için kapatın."
 }
