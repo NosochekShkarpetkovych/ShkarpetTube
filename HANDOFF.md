@@ -1,3 +1,11 @@
+## PiP aspect-ratio lock implementation update (21.12.2026)
+
+- Settings field pip_lock_aspect_ratio defaults to true and is backward compatible because Settings uses serde(default).
+- Settings > Player now includes Keep PiP window aspect ratio; OFF is the explicit opt-out for free resizing.
+- Floating PiP correction reads the actual mpv display size through Player.video_size (dwidth/dheight). The embedded PlayerView invokes the correction while in PiP mode so aspect changes on subsequent videos are picked up too.
+- Aspect helper tests cover 16:9, 4:3, portrait, invalid dimensions, and display bounds. Windows runtime testing is still required to confirm that native OS resize events and the UI do not visibly fight during drag.
+- Internal mini-player right-edge resize implementation is in preceding commit e53f9ce7377e865f058c166761f7727a055a4e4f; its two geometry tests preserve the left edge on grow/shrink.
+
 ## FINAL RELEASE TRACK — Mini-player resizing and floating PiP aspect ratio (21.12.2026)
 
 - User reports that Windows system-wide RAM/commit stayed nearly flat during the heaviest scenarios: screenshot showed about 5.0 GB physically used (510 MB compressed), 2.7 GB available, 10.0/23.8 GB committed, 2.6 GB cached, paged pool 366 MB and nonpaged pool 308 MB. This is user-reported system-level context, not process-specific proof that every memory incident is resolved.

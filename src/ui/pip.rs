@@ -33,6 +33,65 @@ const BOUNDS_KEY: &str = "pip_window";
 const DEFAULT_SIZE: Size<Pixels> = Size { width: px(480.), height: px(270.) };
 const MIN_SIZE: Size<Pixels> = Size { width: px(256.), height: px(144.) };
 
+/// Return a valid video display ratio, falling back to widescreen before mpv reports dimensions.
+fn pip_video_aspect_ratio(video_size: (f64, f64)) -> f64 {
+    let (width, height) = video_size;
+    if width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0 {
+        (width / height).clamp(0.1, 10.0)
+    } else {
+        16.0 / 9.0
+    }
+}
+
+/// Fit a PiP window to the current video without allowing either axis to stretch independently.
+fn locked_pip_size(width: f32, _height: f32, ratio: f64, max_width: f32, max_height: f32) -> (f32, f32) {
+    let ratio = if ratio.is_finite() && ratio > 0.0 { ratio as f32 } else { 16.0 / 9.0 };
+    let min_width = f32::from(MIN_SIZE.width);
+    let min_height = f32::from(MIN_SIZE.height);
+    let max_width = max_width.max(min_width);
+    let max_height = max_height.max(min_height);
+    let mut width = width.clamp(min_width, max_width);
+    let mut height = width / ratio;
+    if height < min_height {
+        height = min_height;
+        width = height * ratio;
+    }
+    if height > max_height {
+        height = max_height;
+        width = height * ratio;
+    }
+    if width > max_width {
+        width = max_width;
+        height = width / ratio;
+    }
+    if width < min_width {
+        width = min_width;
+        height = width / ratio;
+    }
+    (width.min(max_width), height.min(max_height))
+}
+
+/// Correct the native PiP client size after a user resize or a video aspect change.
+/// Window::resize preserves the window position; the tolerance prevents resize-event loops.
+pub(crate) fn sync_aspect_ratio(window: &mut Window, player: &Entity<Player>, cx: &App) {
+    if !crate::store::settings_snapshot().pip_lock_aspect_ratio {
+        return;
+    }
+    let ratio = pip_video_aspect_ratio(player.read(cx).video_size);
+    let current = window.viewport_size();
+    let display_size = window.display(cx).map(|display| display.bounds().size).unwrap_or(current);
+    let (width, height) = locked_pip_size(
+        current.width.into(),
+        current.height.into(),
+        ratio,
+        display_size.width.into(),
+        display_size.height.into(),
+    );
+    if (f32::from(current.width) - width).abs() > 1.0 || (f32::from(current.height) - height).abs() > 1.0 {
+        window.resize(size(px(width.round()), px(height.round())));
+    }
+}
+
 fn save_bounds(window: &Window, cx: &App) {
     let b = window.bounds();
     if b.size.width < MIN_SIZE.width || b.size.height < MIN_SIZE.height {
@@ -188,6 +247,7 @@ fn open_pip(cx: &mut App, take_focus: bool) {
         Ok((h, _)) => {
             cx.set_global(PipWindow(Some((h, active.clone()))));
             let _ = h.update(cx, |_, window, cx| {
+                sync_aspect_ratio(window, &active, cx);
                 crate::idle_inhibit::set_pip_window(cx, Some(window));
             });
             active.update(cx, |p, cx| p.set_in_pip(true, cx));
@@ -412,5 +472,30 @@ impl Render for PipView {
                     ),
             )
             .children(menu)
+    }
+}
+
+#[cfg(test)]
+mod aspect_ratio_tests {
+    use super::{locked_pip_size, pip_video_aspect_ratio};
+    fn close(a: f32, b: f32) -> bool { (a - b).abs() < 0.1 }
+    #[test]
+    fn video_ratio_uses_actual_display_dimensions() {
+        assert!(close(pip_video_aspect_ratio((1920.0,1080.0)) as f32,16.0/9.0));
+        assert!(close(pip_video_aspect_ratio((1440.0,1080.0)) as f32,4.0/3.0));
+        assert!(close(pip_video_aspect_ratio((1080.0,1920.0)) as f32,9.0/16.0));
+    }
+    #[test]
+    fn invalid_video_dimensions_fall_back_to_widescreen() {
+        assert!(close(pip_video_aspect_ratio((0.0,0.0)) as f32,16.0/9.0));
+        assert!(close(pip_video_aspect_ratio((f64::NAN,1080.0)) as f32,16.0/9.0));
+    }
+    #[test]
+    fn resizing_tracks_video_ratio_and_respects_display_bounds() {
+        let (w,h)=locked_pip_size(600.0,300.0,16.0/9.0,1600.0,900.0);
+        assert!(close(w/h,16.0/9.0));
+        let (w,h)=locked_pip_size(600.0,1200.0,9.0/16.0,1600.0,900.0);
+        assert!(close(w/h,9.0/16.0));
+        assert!(h<=900.0);
     }
 }

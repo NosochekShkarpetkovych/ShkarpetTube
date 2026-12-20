@@ -1022,6 +1022,12 @@ impl SettingsPage {
                 switch("auto-pip", s.auto_pip, |s, v| s.auto_pip = v, cx),
                 cx,
             ))
+            .child(row(
+                "Keep PiP window aspect ratio",
+                "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.",
+                switch("pip-aspect-lock", s.pip_lock_aspect_ratio, |s, v| s.pip_lock_aspect_ratio = v, cx),
+                cx,
+            ))
             .child(row("Show video title in player", "Display the title in the upper-left corner of the player", switch("spt", s.show_player_title, |s, v| s.show_player_title = v, cx), cx))
             .child(row("Readable timestamp links", "Use a compact format such as 2m05s instead of total seconds when copying timestamp links", switch("readable-share-timestamps", s.readable_share_timestamps, |s, v| s.readable_share_timestamps = v, cx), cx))
             .child(row(

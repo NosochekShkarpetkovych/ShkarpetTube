@@ -624,6 +624,9 @@ pub(crate) fn mini_player_radius() -> Rems {
 
 impl Render for PlayerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.pip {
+            crate::ui::pip::sync_aspect_ratio(window, &self.player, cx);
+        }
         crate::perf::add(&crate::perf::VIEW_RENDERS, 1);
         let p = pal(cx);
         let pl = self.player.read(cx);
