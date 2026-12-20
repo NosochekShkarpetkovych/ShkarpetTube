@@ -1,3 +1,9 @@
+## README and release notes preparation (21.12.2026)
+
+- README.md has been rewritten in Ukrainian with the existing repository logo and six real screenshots from docs/screenshots/ (Home, Search, Live, Settings, SponsorBlock, Stats). It documents current features, Windows/Linux install paths, local data, separate Chromium sign-in profile, updater provenance, source build, limitations, upstream attribution and MIT license. Review factual details against the final package before public release.
+- Added docs/RELEASE_NOTES_v1.0.7.md as a draft only. Do not tag or publish until user manually tests the final artifact. Current Cargo.toml version remains 1.0.7.
+- PiP lock preference is translated in all 15 locales; expected key parity is 1,139 keys per locale. Validate before final acceptance.
+
 ## PiP localization batch 3/3 (21.12.2026)
 
 - Added the final aspect-lock preference translations to Turkish, Ukrainian, Vietnamese, Simplified Chinese and Traditional Chinese. All 15 locale catalogs should now have the same 1,139 keys; verify with a JSON/key-parity CI script before declaring localization complete.
