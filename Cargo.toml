@@ -1,7 +1,3 @@
-[workspace]
-members = ["vendor/gpui-pre-windows"]
-resolver = "3"
-
 [package]
 name = "streamtube"
 version = "1.0.7"

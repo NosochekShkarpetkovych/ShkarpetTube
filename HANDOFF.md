@@ -1,3 +1,9 @@
+## Windows backend test execution without changing the main lockfile (21.12.2026)
+
+- The attempted workspace-member route made the root `cargo test --locked` require a Cargo.lock change, so it was reverted before any package was built. Root Cargo.toml remains a single package and the repository Cargo.lock is unchanged.
+- The Windows workflow instead runs the vendored gpui-pre-windows lib unit-test target as a standalone manifest with an explicit local gpui-pre patch. Its standalone test resolution may create a vendor-local Cargo.lock on the ephemeral runner, but does not mutate the root lockfile used by the application build.
+- This backend-specific test command runs the WM_SIZING aspect-locked geometry test module on Windows after the normal application test suite.
+
 ## Current locale/catalog status and CI concurrency (21.12.2026)
 
 - Current catalogs have 1,150 keys each across all 15 locales. Earlier 1,139-key references in historical notes describe the prior state before video metadata labels were added.
