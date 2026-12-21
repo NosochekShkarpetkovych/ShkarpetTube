@@ -868,3 +868,13 @@ git ls-files
 - Windows Build #455 on SHA `d505db28f46025fb4b7f91ae8106f574415f346d` reported E0596 and E0521 in `subscriptions.rs`: `SubscriptionRow` lacked `Clone`, so cloning the row vector cloned only its borrowed reference; that borrowed reference then escaped into the `'static` list renderer closure.
 - Added `Clone` to `SubscriptionRow`. Now `self.rows.as_ref().clone()` owns the vector and the lazy list closure captures owned rows, avoiding both errors. The previous `unused_mut` warning is resolved by the same type-bound correction.
 - The next exact-HEAD Windows workflow must complete Build, Test, native PiP geometry tests, Package and upload of both installer EXE and portable ZIP. Linux CI is ignored per user instruction.
+
+
+## 21.12.2026 — Windows validation and packaged build completed
+
+- This entry supersedes the earlier “in progress / not yet validated” status notes in the sections immediately above. The implementation is complete; it is not awaiting validation.
+- Windows workflow #456 (run `50853417006`) completed SUCCESS on application commit `8b81e90fa46dbdebe84c81ce87b7c659bd3d124c`. Build succeeded; root tests: **385 passed, 0 failed, 41 ignored**; native Windows PiP resize geometry: **2 passed, 0 failed**.
+- Runtime packaging checks also succeeded: checksum-pinned libmpv download, Vulkan loader build, bundled-loader/libmpv load check, Inno Setup installer creation, portable ZIP creation and artifact upload.
+- Exact package outputs: `ShkarpetTube-1.0.7-setup.exe` (48,768,044 bytes) and `ShkarpetTube-1.0.7-windows-x64.zip` (69,254,415 bytes).
+- Combined GitHub artifact: `windows-x64`, ID `17460718029`, size 117,412,113 bytes, SHA-256 `aff3ebc161c621772aad0532b441d6ba95cfbae592aa4994a726befee1a4a356`. Download page: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50853417006/artifacts/17460718029
+- The application code is unchanged by this documentation-only validation note. Still run Windows Build/Test on the final PR HEAD before merge; Linux CI is intentionally ignored per the user's standing instruction.
