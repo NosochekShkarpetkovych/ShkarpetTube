@@ -20,6 +20,11 @@ on:
         type: boolean
         default: false
 
+# Keep the latest PR HEAD as the only active Windows build; superseded revisions are obsolete.
+concurrency:
+  group: windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

@@ -1,3 +1,8 @@
+## Current locale/catalog status and CI concurrency (21.12.2026)
+
+- Current catalogs have 1,150 keys each across all 15 locales. Earlier 1,139-key references in historical notes describe the prior state before video metadata labels were added.
+- Windows workflow now uses concurrency group windows-PR-number/ref with cancel-in-progress enabled, so new PR commits cancel obsolete Windows runs instead of queueing many stale builds. Validate the newest run only.
+
 ## Native Windows resize tests are now part of the Cargo workspace (21.12.2026)
 
 - Added vendor/gpui-pre-windows as a workspace member using resolver 3 (matching the root edition 2024 resolver) so its library unit tests can be invoked from the repository root with the existing Cargo.lock.
