@@ -878,3 +878,13 @@ git ls-files
 - Exact package outputs: `ShkarpetTube-1.0.7-setup.exe` (48,768,044 bytes) and `ShkarpetTube-1.0.7-windows-x64.zip` (69,254,415 bytes).
 - Combined GitHub artifact: `windows-x64`, ID `17460718029`, size 117,412,113 bytes, SHA-256 `aff3ebc161c621772aad0532b441d6ba95cfbae592aa4994a726befee1a4a356`. Download page: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50853417006/artifacts/17460718029
 - The application code is unchanged by this documentation-only validation note. Still run Windows Build/Test on the final PR HEAD before merge; Linux CI is intentionally ignored per the user's standing instruction.
+
+
+## 21.12.2026 — PR #4 merged into main
+
+- PR #4, **Improve Watch caching, comments and feed endings**, was merged into `main` with merge commit `22d1f12bdab37f2b3b76f20c691fdad43886bb4d` (20:12 Europe/Kyiv). All 16 changed files are now part of the main branch.
+- The original `HANDOFF.md` from `main` was preserved verbatim as the prefix of this file. The PR's implementation notes and this validation/merge record were appended; no existing main handoff text was discarded.
+- Windows workflow #456 passed on application SHA `8b81e90fa46dbdebe84c81ce87b7c659bd3d124c`: Build; **385 passed, 0 failed, 41 ignored** root tests; **2 passed** native Windows PiP geometry tests; libmpv/Vulkan runtime checks; installer and portable ZIP packaging; artifact upload.
+- Verified package names: `ShkarpetTube-1.0.7-setup.exe` and `ShkarpetTube-1.0.7-windows-x64.zip`. Artifact `windows-x64`, ID `17460718029`, SHA-256 `aff3ebc161c621772aad0532b441d6ba95cfbae592aa4994a726befee1a4a356`. Download page: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50853417006/artifacts/17460718029
+- Windows workflow #458 was triggered by the push of merge commit `22d1f12bdab37f2b3b76f20c691fdad43886bb4d`. At the time of this note it is still running; check the exact run before claiming post-merge main CI is green. Its event is `push`, so package steps are skipped by workflow design; the successful PR artifact above is the already-created installer/portable package for the same application source tree.
+- This section supersedes older statements in the appended PR notes saying merge or final validation is still pending. Linux CI remains intentionally excluded per the user's standing instruction.
