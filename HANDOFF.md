@@ -1,3 +1,12 @@
+## ВАЖЛИВО: відображення переглядів і компактного часу для карток відео (21.12.2026)
+
+- Користувач повторно повідомив про відсутність кількості переглядів у вкладці «Відео» на сторінках каналів. Це must-fix до першого публічного релізу, а не побажання на потім.
+- Усі поверхні відеокарток (Home, канал > Відео, пошук, списки/черга) мають брати metadata через спільний cards::meta_line: кількість переглядів і вік публікації в одному рядку через розділювач, а не на двох рядках. Повага до налаштування Hide view counts зберігається.
+- Розширено parsing для старих videoRenderer/gridVideoRenderer та нових lockupViewModel: count text шукається також у вкладених полях; локалізовані підписи типу «125 тис. переглядів» і «1,2 млн переглядів» розпізнаються незалежно від того, чи містять вони англійське слово view.
+- Views formatting централізовано локалізується (одиничне число, перегляди, тис./млн/млрд). Compact publication age використовує короткі локалізовані одиниці: хв, год, дн, тиж, міс, р.
+- Required automated tests: localized parse_count forms (K/M/B, comma decimals, grouped thousands, Ukrainian/Russian/German labels); gridVideoRenderer direct and nested metadata; existing lockup metadata test; Ukrainian/English view formatting; compact relative age localization. Final acceptance also requires visually verifying that Home and channel Videos show views plus publication age in one line, including continuation pages and cache hits.
+- Avoid adding a network request per card. Counts must come from the already-fetched channel/home item payload or the existing response model. If YouTube truly supplies no count in a given response, don't fabricate one; record the renderer shape in a bounded test fixture and keep the field absent.
+
 ## README and release notes preparation (21.12.2026)
 
 - README.md has been rewritten in Ukrainian with the existing repository logo and six real screenshots from docs/screenshots/ (Home, Search, Live, Settings, SponsorBlock, Stats). It documents current features, Windows/Linux install paths, local data, separate Chromium sign-in profile, updater provenance, source build, limitations, upstream attribution and MIT license. Review factual details against the final package before public release.

@@ -167,7 +167,12 @@ pub fn apply_component_locale() {
 }
 
 pub fn format(source: &str, args: &[&dyn Display]) -> String {
-    format_template(t(source), args)
+    format_for(language(), source, args)
+}
+
+/// Format a translated message for an explicit interface language.
+pub fn format_for(language: AppLanguage, source: &str, args: &[&dyn Display]) -> String {
+    format_template(language.translate(source), args)
 }
 
 fn format_template(template: &str, args: &[&dyn Display]) -> String {
