@@ -839,3 +839,9 @@ git ls-files
 - If refreshing the first comments page fails, an already displayed cached comments page stays visible instead of being replaced by a blank/error state. Fresh tokens still replace the display-only cache whenever YouTube responds successfully.
 - Corrected the compact renderer regression fixture to use nested `videoViewCountText` and `publishedAtText` aliases actually consumed by the parser.
 - The current full PR head must still pass Windows Build/Test, native PiP geometry and Package/artifact upload before it is considered ready.
+
+
+## 21.12.2026 — Shorts comment translation parity
+
+- Added the same on-demand Ukrainian translation to the Shorts comments panel and all reply levels, using the shared InnerTube translation function. Original/translated text toggles per comment; translation state is capped at 160 entries per Shorts page.
+- This keeps the comment translation action consistent between standard Watch pages and Shorts. Windows validation on the latest PR SHA remains required; Linux CI remains excluded.
