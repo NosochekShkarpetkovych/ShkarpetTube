@@ -1137,5 +1137,16 @@
   "Readable timestamp links": "Читабельні посилання з таймкодом",
   "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Під час копіювання посилань із таймкодом використовувати короткий формат, наприклад 2m05s, замість загальної кількості секунд.",
   "Keep PiP window aspect ratio": "Зберігати пропорції вікна PiP",
-  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Під час зміни розміру плаваюче вікно PiP зберігатиме пропорції поточного відео. Вимкніть параметр, щоб вільно змінювати форму вікна."
+  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Під час зміни розміру плаваюче вікно PiP зберігатиме пропорції поточного відео. Вимкніть параметр, щоб вільно змінювати форму вікна.",
+  "{0} view": "{0} перегляд",
+  "{0} views": "{0} переглядів",
+  "{0} thousand views": "{0} тис. переглядів",
+  "{0} million views": "{0} млн переглядів",
+  "{0} billion views": "{0} млрд переглядів",
+  "{0} min ago": "{0} хв тому",
+  "{0} h ago": "{0} год тому",
+  "{0} d ago": "{0} дн тому",
+  "{0} wk ago": "{0} тиж тому",
+  "{0} mo ago": "{0} міс тому",
+  "{0} yr ago": "{0} р тому"
 }

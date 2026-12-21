@@ -1137,5 +1137,16 @@
   "Readable timestamp links": "易读的时间戳链接",
   "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "复制带时间戳的链接时，使用2m05s这样的简洁格式，而不是总秒数。",
   "Keep PiP window aspect ratio": "保持画中画窗口宽高比",
-  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "调整大小时，让悬浮画中画窗口保持当前视频的宽高比。关闭后可自由调整窗口大小。"
+  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "调整大小时，让悬浮画中画窗口保持当前视频的宽高比。关闭后可自由调整窗口大小。",
+  "{0} view": "{0} 次观看",
+  "{0} views": "{0} 次观看",
+  "{0} thousand views": "{0} 千次观看",
+  "{0} million views": "{0} 百万次观看",
+  "{0} billion views": "{0} 十亿次观看",
+  "{0} min ago": "{0} 分钟前",
+  "{0} h ago": "{0} 小时前",
+  "{0} d ago": "{0} 天前",
+  "{0} wk ago": "{0} 周前",
+  "{0} mo ago": "{0} 个月前",
+  "{0} yr ago": "{0} 年前"
 }

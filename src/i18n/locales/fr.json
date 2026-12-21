@@ -1137,5 +1137,16 @@
   "Readable timestamp links": "Liens avec horodatage lisible",
   "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Utiliser un format compact comme 2m05s au lieu du nombre total de secondes lors de la copie des liens horodatés.",
   "Keep PiP window aspect ratio": "Conserver les proportions de la fenêtre PiP",
-  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Lors du redimensionnement, conserver les proportions de la vidéo actuelle dans la fenêtre PiP flottante. Désactivez cette option pour redimensionner librement."
+  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Lors du redimensionnement, conserver les proportions de la vidéo actuelle dans la fenêtre PiP flottante. Désactivez cette option pour redimensionner librement.",
+  "{0} view": "{0} vue",
+  "{0} views": "{0} vues",
+  "{0} thousand views": "{0} k vues",
+  "{0} million views": "{0} M de vues",
+  "{0} billion views": "{0} Md de vues",
+  "{0} min ago": "il y a {0} min",
+  "{0} h ago": "il y a {0} h",
+  "{0} d ago": "il y a {0} j",
+  "{0} wk ago": "il y a {0} sem",
+  "{0} mo ago": "il y a {0} mois",
+  "{0} yr ago": "il y a {0} an"
 }

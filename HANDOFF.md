@@ -1,3 +1,9 @@
+## View-count and compact-age locale batch completed (21.12.2026)
+
+- All 15 locale catalogs now contain 11 new metadata keys: singular/plural views, K/M/B view abbreviations and compact relative-age units (min/h/d/wk/mo/yr).
+- Expected locale key count is 1,150 for every catalog. The i18n test suite verifies identical keys and valid placeholders.
+- The English source strings intentionally use K/M/B, while localized catalogs translate those units. Ukrainian forms are «тис. переглядів», «млн переглядів», «млрд переглядів» and «хв/год/дн/тиж/міс/р тому».
+
 ## ВАЖЛИВО: відображення переглядів і компактного часу для карток відео (21.12.2026)
 
 - Користувач повторно повідомив про відсутність кількості переглядів у вкладці «Відео» на сторінках каналів. Це must-fix до першого публічного релізу, а не побажання на потім.

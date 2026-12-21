@@ -91,11 +91,11 @@ fn format_views_text_for_language(raw: &str, language: crate::i18n::AppLanguage)
         return raw.to_string();
     };
     let (number, key, divisor) = if count >= 1_000_000_000 {
-        (count, "{0} billion views", 1_000_000_000u64)
+        (count, "{0}B views", 1_000_000_000u64)
     } else if count >= 1_000_000 {
-        (count, "{0} million views", 1_000_000u64)
+        (count, "{0}M views", 1_000_000u64)
     } else if count >= 1_000 {
-        (count, "{0} thousand views", 1_000u64)
+        (count, "{0}K views", 1_000u64)
     } else if count == 1 {
         (count, "{0} view", 1u64)
     } else {

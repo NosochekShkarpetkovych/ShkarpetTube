@@ -1137,5 +1137,16 @@
   "Readable timestamp links": "Оқуға ыңғайлы уақыт белгісі бар сілтемелер",
   "Use a compact format such as 2m05s instead of total seconds when copying timestamp links": "Уақыт белгісі бар сілтемелерді көшіргенде жалпы секунд санының орнына 2m05s сияқты ықшам пішімді пайдалану.",
   "Keep PiP window aspect ratio": "PiP терезесінің арақатынасын сақтау",
-  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Өлшемін өзгерткенде қалқымалы PiP терезесі ағымдағы бейненің арақатынасын сақтайды. Терезені еркін өлшемдеу үшін өшіріңіз."
+  "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Өлшемін өзгерткенде қалқымалы PiP терезесі ағымдағы бейненің арақатынасын сақтайды. Терезені еркін өлшемдеу үшін өшіріңіз.",
+  "{0} view": "{0} қаралым",
+  "{0} views": "{0} қаралым",
+  "{0} thousand views": "{0} мың қаралым",
+  "{0} million views": "{0} млн қаралым",
+  "{0} billion views": "{0} млрд қаралым",
+  "{0} min ago": "{0} мин бұрын",
+  "{0} h ago": "{0} сағ бұрын",
+  "{0} d ago": "{0} күн бұрын",
+  "{0} wk ago": "{0} апта бұрын",
+  "{0} mo ago": "{0} ай бұрын",
+  "{0} yr ago": "{0} жыл бұрын"
 }
