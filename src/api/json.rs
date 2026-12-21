@@ -626,13 +626,13 @@ pub fn parse_count(s: &str) -> Option<u64> {
         }
     }
     let number: f64 = normalized.parse().ok()?;
-    let multiplier = if ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "十億", "십억"]
+    let multiplier = if ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "億", "亿", "억", "十億", "십억"]
         .iter().any(|unit| suffix.contains(unit)) || suffix.starts_with('b') {
         1e9
     } else if ["млн", "мільйон", "million", "millón", "millones", "milhão", "milhões", "mio", "mln", "百万", "百萬", "백만", "triệu"]
         .iter().any(|unit| suffix.contains(unit)) || suffix.starts_with('m') {
         1e6
-    } else if ["тис", "тыс", "thousand", "тысяч", "千", "천", "nghìn", "mil "]
+    } else if ["тис", "тыс", "thousand", "тысяч", "千", "천", "nghìn", "mil ", "tsd", "tys", "min "]
         .iter().any(|unit| suffix.contains(unit)) || suffix.starts_with('k') {
         1e3
     } else {

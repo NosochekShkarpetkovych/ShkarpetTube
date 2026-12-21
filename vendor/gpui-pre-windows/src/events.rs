@@ -31,6 +31,110 @@ pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_USER + 10;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
 
+/// WMSZ_* values from WM_SIZING.
+const SIZE_EDGE_LEFT: usize = 1;
+const SIZE_EDGE_RIGHT: usize = 2;
+const SIZE_EDGE_TOP: usize = 3;
+const SIZE_EDGE_TOPLEFT: usize = 4;
+const SIZE_EDGE_TOPRIGHT: usize = 5;
+const SIZE_EDGE_BOTTOM: usize = 6;
+const SIZE_EDGE_BOTTOMLEFT: usize = 7;
+const SIZE_EDGE_BOTTOMRIGHT: usize = 8;
+
+/// Constrain the client area to ratio while preserving the opposite edge/corner.
+/// The RECT is the outer window; border offsets are removed before applying the ratio.
+fn constrain_sizing_rect(
+    rect: &mut RECT,
+    edge: usize,
+    ratio: f32,
+    min_content_width: i32,
+    min_content_height: i32,
+    border_width: i32,
+    border_height: i32,
+) -> bool {
+    if !ratio.is_finite() || !(0.1..=10.0).contains(&ratio) {
+        return false;
+    }
+
+    let left = rect.left;
+    let top = rect.top;
+    let right = rect.right;
+    let bottom = rect.bottom;
+    let current_width = (right - left - border_width).max(1) as f32;
+    let current_height = (bottom - top - border_height).max(1) as f32;
+    let min_width = min_content_width.max(1) as f32;
+    let min_height = min_content_height.max(1) as f32;
+
+    let (mut width, mut height) = match edge {
+        SIZE_EDGE_LEFT | SIZE_EDGE_RIGHT => {
+            let width = current_width.max(min_width);
+            (width, width / ratio)
+        }
+        SIZE_EDGE_TOP | SIZE_EDGE_BOTTOM => {
+            let height = current_height.max(min_height);
+            (height * ratio, height)
+        }
+        SIZE_EDGE_TOPLEFT | SIZE_EDGE_TOPRIGHT | SIZE_EDGE_BOTTOMLEFT | SIZE_EDGE_BOTTOMRIGHT => {
+            // Project the pointer-proposed rectangle onto the aspect-ratio line,
+            // using both axes so corner dragging feels natural in every direction.
+            let height = (ratio * current_width + current_height) / (ratio * ratio + 1.0);
+            (height * ratio, height)
+        }
+        _ => return false,
+    };
+
+    let minimum_scale = (min_width / width).max(min_height / height).max(1.0);
+    width *= minimum_scale;
+    height *= minimum_scale;
+
+    let outer_width = width.round() as i32 + border_width;
+    let outer_height = height.round() as i32 + border_height;
+    let center_x = (i64::from(left) + i64::from(right)) / 2;
+    let center_y = (i64::from(top) + i64::from(bottom)) / 2;
+
+    match edge {
+        SIZE_EDGE_LEFT => {
+            rect.left = right - outer_width;
+            rect.top = center_y as i32 - outer_height / 2;
+            rect.bottom = rect.top + outer_height;
+        }
+        SIZE_EDGE_RIGHT => {
+            rect.right = left + outer_width;
+            rect.top = center_y as i32 - outer_height / 2;
+            rect.bottom = rect.top + outer_height;
+        }
+        SIZE_EDGE_TOP => {
+            rect.top = bottom - outer_height;
+            rect.left = center_x as i32 - outer_width / 2;
+            rect.right = rect.left + outer_width;
+        }
+        SIZE_EDGE_BOTTOM => {
+            rect.bottom = top + outer_height;
+            rect.left = center_x as i32 - outer_width / 2;
+            rect.right = rect.left + outer_width;
+        }
+        SIZE_EDGE_TOPLEFT => {
+            rect.left = right - outer_width;
+            rect.top = bottom - outer_height;
+        }
+        SIZE_EDGE_TOPRIGHT => {
+            rect.right = left + outer_width;
+            rect.top = bottom - outer_height;
+        }
+        SIZE_EDGE_BOTTOMLEFT => {
+            rect.left = right - outer_width;
+            rect.bottom = top + outer_height;
+        }
+        SIZE_EDGE_BOTTOMRIGHT => {
+            rect.right = left + outer_width;
+            rect.bottom = top + outer_height;
+        }
+        _ => return false,
+    }
+    true
+}
+
+
 /// Coordinates window draws on the UI thread. Owned by the platform and
 /// shared with every window (like `WindowsPlatformState::cursor_visible`),
 /// because the coordination is inherently cross-window: while window A is
@@ -98,6 +202,7 @@ impl WindowsWindowInner {
             WM_MOVE => self.handle_move_msg(handle, lparam),
             WM_SIZE => self.handle_size_msg(wparam, lparam),
             WM_GETMINMAXINFO => self.handle_get_min_max_info_msg(lparam),
+            WM_SIZING => self.handle_sizing_msg(wparam, lparam),
             WM_ENTERSIZEMOVE | WM_ENTERMENULOOP => self.handle_size_move_loop(handle),
             WM_EXITSIZEMOVE | WM_EXITMENULOOP => self.handle_size_move_loop_exit(handle),
             WM_TIMER => self.handle_timer_msg(handle, wparam),
@@ -204,6 +309,33 @@ impl WindowsWindowInner {
             self.state.callbacks.moved.set(Some(callback));
         }
         Some(0)
+    }
+
+    fn handle_sizing_msg(&self, edge: WPARAM, lparam: LPARAM) -> Option<isize> {
+        let ratio = self.state.resize_aspect_ratio.get()?;
+        if lparam.0 == 0 || !ratio.is_finite() || !(0.1..=10.0).contains(&ratio) {
+            return None;
+        }
+
+        let scale_factor = self.state.scale_factor.get();
+        let (base_min_width, base_min_height) = self.state.min_size
+            .map(|min| (f32::from(min.width), f32::from(min.height)))
+            .unwrap_or((1.0, 1.0));
+        let min_content_width =
+            (base_min_width.max(base_min_height * ratio) * scale_factor).ceil() as i32;
+        let min_content_height =
+            (base_min_height.max(base_min_width / ratio) * scale_factor).ceil() as i32;
+        let border = &self.state.border_offset;
+        let rect = unsafe { &mut *(lparam.0 as *mut RECT) };
+        constrain_sizing_rect(
+            rect,
+            edge.0,
+            ratio,
+            min_content_width,
+            min_content_height,
+            border.width_offset.get(),
+            border.height_offset.get(),
+        ).then_some(1)
     }
 
     fn handle_get_min_max_info_msg(&self, lparam: LPARAM) -> Option<isize> {
@@ -1909,5 +2041,72 @@ fn notify_frame_changed(handle: HWND) {
                 | SWP_NOZORDER,
         )
         .log_err();
+    }
+}
+
+
+#[cfg(test)]
+mod aspect_locked_resize_tests {
+    use super::*;
+
+    fn ratio(rect: &RECT) -> f32 {
+        (rect.right - rect.left) as f32 / (rect.bottom - rect.top) as f32
+    }
+
+    #[test]
+    fn all_edges_and_corners_keep_video_ratio_and_opposite_anchor() {
+        for edge in SIZE_EDGE_LEFT..=SIZE_EDGE_BOTTOMRIGHT {
+            let mut rect = RECT { left: 100, top: 120, right: 600, bottom: 420 };
+            let old_left = rect.left;
+            let old_top = rect.top;
+            let old_right = rect.right;
+            let old_bottom = rect.bottom;
+            assert!(constrain_sizing_rect(&mut rect, edge, 16.0 / 9.0, 120, 68, 0, 0));
+            assert!((ratio(&rect) - 16.0 / 9.0).abs() < 0.01, "edge {edge}");
+            match edge {
+                SIZE_EDGE_LEFT => {
+                    assert_eq!(rect.right, old_right);
+                    assert_eq!(rect.top + rect.bottom, old_top + old_bottom);
+                }
+                SIZE_EDGE_RIGHT => {
+                    assert_eq!(rect.left, old_left);
+                    assert_eq!(rect.top + rect.bottom, old_top + old_bottom);
+                }
+                SIZE_EDGE_TOP => {
+                    assert_eq!(rect.bottom, old_bottom);
+                    assert_eq!(rect.left + rect.right, old_left + old_right);
+                }
+                SIZE_EDGE_BOTTOM => {
+                    assert_eq!(rect.top, old_top);
+                    assert_eq!(rect.left + rect.right, old_left + old_right);
+                }
+                SIZE_EDGE_TOPLEFT => {
+                    assert_eq!(rect.right, old_right);
+                    assert_eq!(rect.bottom, old_bottom);
+                }
+                SIZE_EDGE_TOPRIGHT => {
+                    assert_eq!(rect.left, old_left);
+                    assert_eq!(rect.bottom, old_bottom);
+                }
+                SIZE_EDGE_BOTTOMLEFT => {
+                    assert_eq!(rect.right, old_right);
+                    assert_eq!(rect.top, old_top);
+                }
+                SIZE_EDGE_BOTTOMRIGHT => {
+                    assert_eq!(rect.left, old_left);
+                    assert_eq!(rect.top, old_top);
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+
+    #[test]
+    fn minimum_dimensions_do_not_break_the_video_ratio() {
+        let mut rect = RECT { left: 0, top: 0, right: 40, bottom: 30 };
+        assert!(constrain_sizing_rect(&mut rect, SIZE_EDGE_BOTTOMRIGHT, 9.0 / 16.0, 256, 456, 0, 0));
+        assert!(rect.right - rect.left >= 256);
+        assert!(rect.bottom - rect.top >= 456);
+        assert!((ratio(&rect) - 9.0 / 16.0).abs() < 0.01);
     }
 }

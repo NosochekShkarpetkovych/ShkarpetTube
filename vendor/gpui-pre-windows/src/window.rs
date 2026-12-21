@@ -46,6 +46,8 @@ pub struct WindowsWindowState {
     pub origin: Cell<Point<Pixels>>,
     pub logical_size: Cell<Size<Pixels>>,
     pub min_size: Option<Size<Pixels>>,
+    /// Optional content width/height ratio enforced synchronously during WM_SIZING.
+    pub resize_aspect_ratio: Cell<Option<f32>>,
     pub fullscreen_restore_bounds: Cell<Bounds<Pixels>>,
     pub border_offset: WindowBorderOffset,
     pub appearance: Cell<WindowAppearance>,
@@ -174,6 +176,7 @@ impl WindowsWindowState {
             scale_factor: Cell::new(scale_factor),
             restore_from_minimized: Cell::new(restore_from_minimized),
             min_size,
+            resize_aspect_ratio: Cell::new(None),
             callbacks,
             frame_signal: Arc::new(PlatformFrameSignal::new()),
             input_handler: Cell::new(input_handler),
@@ -696,6 +699,10 @@ impl PlatformWindow for WindowsWindow {
                 }
             })
             .detach();
+    }
+
+    fn set_resize_aspect_ratio(&self, ratio: Option<f32>) {
+        self.state.resize_aspect_ratio.set(ratio);
     }
 
     fn scale_factor(&self) -> f32 {

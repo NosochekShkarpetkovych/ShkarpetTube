@@ -1,3 +1,15 @@
+## PiP jitter fix: native WM_SIZING and video metadata follow-up (21.12.2026)
+
+- The user tested the post-render PiP ratio correction and reported that it visibly jittered: Windows accepted free-form sizes, then GPUI resized the window back after render. The post-render sync implementation is now removed.
+- New mechanism: GPUI has an optional PlatformWindow aspect-ratio constraint. Windows stores the active ratio and adjusts the proposed RECT synchronously in WM_SIZING, before Windows accepts the drag frame. All 8 edge/corner directions are covered. The opposite edge/corner remains anchored, while side drags preserve the perpendicular center. This produces scale-only behavior like the in-app mini-player; disabling the preference removes the native constraint.
+- PiP now fits once when opened, when the setting changes, or when the current stream's dwidth/dheight ratio changes. It does not repeatedly call Window::resize during drag. Manual test is still required to confirm native Windows feel and monitor/DPI behavior.
+- Added Windows geometry tests for every edge/corner, opposite anchors, minimum dimensions, and 16:9/portrait ratios. PiP fit tests cover wide, portrait, 4:3 and ultrawide ratios.
+- User also reiterated that view counts were missing from channel > Videos. The metadata parser now examines nested fields for viewCountText / shortViewCountText and uses numeric parsing across localized renderer labels. Card metadata is shared across Home, channel videos, search and compact rows, and displays localized counts and publication age inline.
+- All 15 locales now have 1,150 keys: compact view labels plus short relative-age units (min, hour, day, week, month, year). The UI should show one line such as "1,2 млн переглядів · 9 год тому" in Ukrainian. The "Hide view counts" setting still suppresses the count.
+- Required CI acceptance on exact final HEAD: Windows Build, Test, Get libmpv, Vulkan loader, bundled loader check, Package and artifact upload. Linux CI is ignored forever by user instruction.
+- Required manual acceptance: channel Videos counts appear on first page and continuation/cache pages; Home count/date share one line; localized abbreviations are compact; Hide view counts still works; PiP can be increased/reduced from all four edges and all four corners without independent width/height stretch or post-drag snap; off switch restores free-form resize; changing to portrait/ultrawide videos fits once.
+- Previous verified base artifact (before these changes) was Windows run #424 / SHA 3a0bf3b27454790de77df9ffd141c84e0da9e367, artifact 17393248743, digest sha256:081f63c610dd85428618277f212acad4df2767fc7edea869ceeb6cd2909ddc7e. Do not give this obsolete build to the user.
+
 ## Compact count source-key alignment (21.12.2026)
 
 - The translated catalogs now use the exact source keys used by the UI: {0}K views, {0}M views and {0}B views. This avoids English long-form fallback and ensures each catalog translation is selected.

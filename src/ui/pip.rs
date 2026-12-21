@@ -25,6 +25,8 @@ pub struct PipView {
     focus: FocusHandle,
     _bounds: Subscription,
     save_bounds: Option<Task<()>>,
+    /// Ratio last fitted to the native window; unchanged during interactive resizing.
+    resize_aspect_ratio: Option<f32>,
 }
 
 /// Where the window was last: its bounds as GPUI gives them and its display, kept
@@ -34,62 +36,29 @@ const DEFAULT_SIZE: Size<Pixels> = Size { width: px(480.), height: px(270.) };
 const MIN_SIZE: Size<Pixels> = Size { width: px(256.), height: px(144.) };
 
 /// Return a valid video display ratio, falling back to widescreen before mpv reports dimensions.
-fn pip_video_aspect_ratio(video_size: (f64, f64)) -> f64 {
+fn pip_video_aspect_ratio(video_size: (f64, f64)) -> f32 {
     let (width, height) = video_size;
     if width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0 {
-        (width / height).clamp(0.1, 10.0)
+        (width / height).clamp(0.1, 10.0) as f32
     } else {
         16.0 / 9.0
     }
 }
 
-/// Fit a PiP window to the current video without allowing either axis to stretch independently.
-fn locked_pip_size(width: f32, _height: f32, ratio: f64, max_width: f32, max_height: f32) -> (f32, f32) {
-    let ratio = if ratio.is_finite() && ratio > 0.0 { ratio as f32 } else { 16.0 / 9.0 };
-    let min_width = f32::from(MIN_SIZE.width);
-    let min_height = f32::from(MIN_SIZE.height);
+/// Fit the window once when PiP opens or the video aspect changes. Dragging is
+/// constrained synchronously by Windows WM_SIZING and never corrected after render.
+fn locked_pip_size(width: f32, ratio: f32, max_width: f32, max_height: f32) -> (f32, f32) {
+    let min_width = f32::from(MIN_SIZE.width).max(f32::from(MIN_SIZE.height) * ratio);
+    let min_height = f32::from(MIN_SIZE.height).max(f32::from(MIN_SIZE.width) / ratio);
     let max_width = max_width.max(min_width);
     let max_height = max_height.max(min_height);
     let mut width = width.clamp(min_width, max_width);
     let mut height = width / ratio;
-    if height < min_height {
-        height = min_height;
-        width = height * ratio;
-    }
     if height > max_height {
         height = max_height;
         width = height * ratio;
     }
-    if width > max_width {
-        width = max_width;
-        height = width / ratio;
-    }
-    if width < min_width {
-        width = min_width;
-        height = width / ratio;
-    }
     (width.min(max_width), height.min(max_height))
-}
-
-/// Correct the native PiP client size after a user resize or a video aspect change.
-/// Window::resize preserves the window position; the tolerance prevents resize-event loops.
-pub(crate) fn sync_aspect_ratio(window: &mut Window, player: &Entity<Player>, cx: &App) {
-    if !crate::store::settings_snapshot().pip_lock_aspect_ratio {
-        return;
-    }
-    let ratio = pip_video_aspect_ratio(player.read(cx).video_size);
-    let current = window.viewport_size();
-    let display_size = window.display(cx).map(|display| display.bounds().size).unwrap_or(current);
-    let (width, height) = locked_pip_size(
-        current.width.into(),
-        current.height.into(),
-        ratio,
-        display_size.width.into(),
-        display_size.height.into(),
-    );
-    if (f32::from(current.width) - width).abs() > 1.0 || (f32::from(current.height) - height).abs() > 1.0 {
-        window.resize(size(px(width.round()), px(height.round())));
-    }
 }
 
 fn save_bounds(window: &Window, cx: &App) {
@@ -240,14 +209,13 @@ fn open_pip(cx: &mut App, take_focus: bool) {
                     let _ = cx.update(|window, cx| save_bounds(window, cx));
                 }));
             });
-            PipView { view, player: pl, focus, _bounds, save_bounds: None }
+            PipView { view, player: pl, focus, _bounds, save_bounds: None, resize_aspect_ratio: None }
         })
     });
     match res {
         Ok((h, _)) => {
             cx.set_global(PipWindow(Some((h, active.clone()))));
             let _ = h.update(cx, |_, window, cx| {
-                sync_aspect_ratio(window, &active, cx);
                 crate::idle_inhibit::set_pip_window(cx, Some(window));
             });
             active.update(cx, |p, cx| p.set_in_pip(true, cx));
@@ -417,6 +385,38 @@ impl PipView {
 
 impl Render for PipView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let locked = crate::store::settings_snapshot().pip_lock_aspect_ratio;
+        let desired_ratio = locked.then(|| pip_video_aspect_ratio(self.player.read(cx).video_size));
+        // Windows enforces this ratio before each native resize frame is accepted.
+        window.set_resize_aspect_ratio(desired_ratio);
+        let ratio_changed = match (self.resize_aspect_ratio, desired_ratio) {
+            (None, None) => false,
+            (Some(old), Some(new)) => (old - new).abs() > 0.001,
+            _ => true,
+        };
+        if ratio_changed {
+            if let Some(ratio) = desired_ratio {
+                let bounds = window.bounds();
+                let display_size = window.display(cx).map(|display| display.bounds().size).unwrap_or(bounds.size);
+                let max_width = (f32::from(display_size.width) - 32.0).max(f32::from(MIN_SIZE.width));
+                let max_height = (f32::from(display_size.height) - 64.0).max(f32::from(MIN_SIZE.height));
+                let (width, height) = locked_pip_size(
+                    f32::from(bounds.size.width),
+                    ratio,
+                    max_width,
+                    max_height,
+                );
+                if (f32::from(bounds.size.width) - width).abs() > 1.0
+                    || (f32::from(bounds.size.height) - height).abs() > 1.0
+                {
+                    // A single deliberate fit for a new stream or setting change, never
+                    // a correction loop while the pointer is moving.
+                    window.resize(size(px(width.round()), px(height.round())));
+                }
+            }
+            self.resize_aspect_ratio = desired_ratio;
+        }
+
         // the player's right-click menu opens here, at the pointer (#280)
         let menu = crate::ui::app::menu_element(window, cx);
         div()
@@ -478,24 +478,28 @@ impl Render for PipView {
 #[cfg(test)]
 mod aspect_ratio_tests {
     use super::{locked_pip_size, pip_video_aspect_ratio};
+
     fn close(a: f32, b: f32) -> bool { (a - b).abs() < 0.1 }
+
     #[test]
     fn video_ratio_uses_actual_display_dimensions() {
-        assert!(close(pip_video_aspect_ratio((1920.0,1080.0)) as f32,16.0/9.0));
-        assert!(close(pip_video_aspect_ratio((1440.0,1080.0)) as f32,4.0/3.0));
-        assert!(close(pip_video_aspect_ratio((1080.0,1920.0)) as f32,9.0/16.0));
+        assert!(close(pip_video_aspect_ratio((1920.0,1080.0)),16.0/9.0));
+        assert!(close(pip_video_aspect_ratio((1440.0,1080.0)),4.0/3.0));
+        assert!(close(pip_video_aspect_ratio((1080.0,1920.0)),9.0/16.0));
     }
+
     #[test]
-    fn invalid_video_dimensions_fall_back_to_widescreen() {
-        assert!(close(pip_video_aspect_ratio((0.0,0.0)) as f32,16.0/9.0));
-        assert!(close(pip_video_aspect_ratio((f64::NAN,1080.0)) as f32,16.0/9.0));
+    fn invalid_dimensions_fall_back_to_widescreen() {
+        assert!(close(pip_video_aspect_ratio((0.0,0.0)),16.0/9.0));
+        assert!(close(pip_video_aspect_ratio((f64::NAN,1080.0)),16.0/9.0));
     }
+
     #[test]
-    fn resizing_tracks_video_ratio_and_respects_display_bounds() {
-        let (w,h)=locked_pip_size(600.0,300.0,16.0/9.0,1600.0,900.0);
-        assert!(close(w/h,16.0/9.0));
-        let (w,h)=locked_pip_size(600.0,1200.0,9.0/16.0,1600.0,900.0);
-        assert!(close(w/h,9.0/16.0));
-        assert!(h<=900.0);
+    fn one_time_fit_matches_wide_portrait_and_ultrawide_video() {
+        for ratio in [16.0/9.0, 9.0/16.0, 21.0/9.0, 4.0/3.0] {
+            let (width,height)=locked_pip_size(600.0,ratio,1600.0,900.0);
+            assert!(close(width/height,ratio));
+            assert!(width<=1600.0 && height<=900.0);
+        }
     }
 }
