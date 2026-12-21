@@ -55,7 +55,7 @@ impl AppLanguage {
         (Self::German, "Deutsch"),
         (Self::Polish, "Polski"),
         (Self::PortugueseBrazil, "Português (Brasil)"),
-        (Self::Russian, "Р̶у̶с̶с̶к̶и̶й̶"),
+        (Self::Russian, "Русский"),
         (Self::Turkish, "Türkçe"),
         (Self::Ukrainian, "Українська"),
         (Self::French, "Français"),

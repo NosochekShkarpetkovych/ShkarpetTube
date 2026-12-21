@@ -21,26 +21,22 @@
   <img src="docs/screenshots/readme-hero.jpg" alt="ShkarpetTube home screen" width="100%">
 </p>
 
-## Що змінено порівняно з оригінальним Stream Tube Desktop
+## Що змінилося у ShkarpetTube
 
-ShkarpetTube розвивається на основі [Stream Tube Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop). Нижче — зміни й доповнення саме цього форку, а не перелік усіх можливостей, успадкованих від оригіналу.
+Форк [Stream Tube Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop) із власним брендингом і окремим каналом випусків.
 
-- **Власна ідентичність і оновлення.** Назва ShkarpetTube, власні посилання, брендинг і GitHub-канал збірок. Оригінальний стандартний знак YouTube використовується в заголовку цього README; назва проєкту залишається ShkarpetTube.
-- **Кешування сторінок.** Home і Subscriptions відновлюють обмежені кешовані стрічки після навігації. Кеші враховують сесію/обліковий запис, мову й регіон; приватний режим обходить постійний кеш. Сторінки каналів також повторно використовують кеш вкладок та інформації About.
-- **Кеш рекомендацій Watch.** Права колонка Up next кешується окремо для відео та контексту плейлиста. Знімки мають обмеження за кількістю записів, розміром і часом актуальності; вони ізольовані між сесіями та не використовуються в Incognito.
-- **Менше непотрібних витрат пам’яті.** Довгі списки й плейлисти використовують компактні метадані та віртуалізацію видимих карток. Завантаження зображень обмежене кількістю працівників, чергою, LRU-кешем і бюджетом декодованих даних.
-- **Локалізовані картки відео.** Кількість переглядів і компактний час публікації показуються в одному рядку на Home, у відео каналу та в Search. Скорочення чисел і часу локалізовані для 15 мов інтерфейсу.
-- **Плаваючий PiP у Windows.** Додано необов’язкове блокування співвідношення сторін за поточним відео. Розмір змінюється нативно під час перетягування всіх чотирьох країв і чотирьох кутів; вимкнення параметра повертає вільне масштабування.
-- **Керування сесією входу.** Для Google-входу використовується окремий постійний профіль Chromium, яким керує застосунок. Є перемикання облікового запису, від’єднання та забування профілю; звичайний профіль Chrome/Edge не читається.
-- **Додаткові інструменти інтерфейсу.** Quick Comments із групами й шаблонами, додаткові налаштування видимості елементів керування та локалізовані метадані сторінок.
+- **Продуктивність і кеші:** Home, Subscriptions, сторінки каналів і Up next зберігають обмежені кеші; довгі списки, вкладки, зображення та відеоплейлисти мають ліміти пам’яті й очищення.
+- **Український інтерфейс:** пріоритет української локалізації, виправлення перекладів і форматів дат/переглядів у 15 мовах; російська мова та регіон заблоковані.
+- **StopRU:** приховування російськомовних відео, а за бажанням — надсилання YouTube сигналів «Не цікавить» і «Не рекомендувати канал».
+- **Плеєр:** плаваючий PiP із нативним збереженням пропорцій у Windows, налаштовувані кнопки, керування чергою та копіювання посилання з таймкодом.
+- **Коментарі:** Quick Comments, керування власними коментарями, часові коментарі й переклад українською.
+- **Перегляд без зайвого:** SponsorBlock, DeArrow, Return YouTube Dislike, покращене завантаження зображень і зменшення непотрібних мережевих запитів.
+- **Вхід і приватність:** окремий профіль Chromium для YouTube, керування сесією, ізоляція персональних кешів і обхід кешування в Incognito.
 
+Нижче залишено короткий опис застосунку та документацію; первинний перелік можливостей оригінального проєкту згорнуто в окремий розділ.
 ## About
 
-**ShkarpetTube** is an independent native YouTube client for Windows and Linux. It brings feeds, search, channels, playlists, Shorts, comments and a full video player into a desktop application.
-
-The interface is written in Rust with GPUI, and video playback is powered by libmpv. This is a native application, not a website wrapped in Electron.
-
-This repository is a fork of [Stream Tube Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop). The upstream project and its contributors are credited below; this repository maintains its own desktop branding, changes, documentation and release channel.
+ShkarpetTube is an independent native YouTube client for Windows and Linux, written in Rust/GPUI with libmpv playback. It is a fork of [Stream Tube Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop); upstream authorship is credited below.
 
 <p align="center">
   <a href="#about">About</a> ·
@@ -50,6 +46,9 @@ This repository is a fork of [Stream Tube Desktop](https://github.com/Avaneesh-I
   <a href="#building">Building</a> ·
   <a href="#credits">Credits</a>
 </p>
+
+<details>
+<summary>Original Stream Tube Desktop feature description</summary>
 
 ## What it does
 
@@ -165,6 +164,7 @@ This repository is a fork of [Stream Tube Desktop](https://github.com/Avaneesh-I
 **Keeps itself up to date**
 - Checks for new releases at startup and installs them in one click, and can update yt-dlp for you. Every download is checked against its SHA-256 before it is used
 
+</details>
 ## Screenshots
 
 <table>

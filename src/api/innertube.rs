@@ -273,7 +273,10 @@ fn renderer_text(r: &Value, keys: &[&str]) -> Option<String> {
 }
 
 fn renderer_view_count_text(r: &Value) -> Option<String> {
-    for key in ["shortViewCountText", "viewCountText", "viewCount"] {
+    // YouTube has moved these labels between renderer generations several times.
+    // Search nested shapes and accept the common aliases, but only when they parse
+    // as a count so a publication date is never mistaken for views.
+    for key in ["shortViewCountText", "viewCountText", "videoViewCountText", "shortViewCountLabel", "viewCount"] {
         if let Some(value) = renderer_text(r, &[key]) {
             if crate::api::json::parse_count(&value).is_some() {
                 return Some(value);
@@ -289,14 +292,17 @@ fn parse_video_renderer(r: &Value) -> Option<VideoItem> {
     }
     let id = r.get("videoId")?.as_str()?.to_string();
     let title = opt_text(r.get("title")).or_else(|| opt_text(r.get("headline"))).unwrap_or_default();
-    let owner = r
-        .get("ownerText")
-        .or_else(|| r.get("longBylineText"))
-        .or_else(|| r.get("shortBylineText"));
-    let channel_name = owner.map(text).unwrap_or_default();
-    let channel_id = owner
-        .and_then(|o| o.pointer("/runs/0/navigationEndpoint/browseEndpoint/browseId"))
-        .and_then(Value::as_str)
+    let channel_name = renderer_text(
+        r,
+        &["ownerText", "longBylineText", "shortBylineText", "channelName", "channelText"],
+    ).unwrap_or_default();
+    // The channel link is not always the first run (and some renderers put it
+    // outside the byline entirely). Only accept UC browse IDs from this card.
+    let mut channel_endpoints = Vec::new();
+    find_all(r, "browseEndpoint", &mut channel_endpoints);
+    let channel_id = channel_endpoints.iter()
+        .filter_map(|endpoint| endpoint.get("browseId").and_then(Value::as_str))
+        .find(|id| id.starts_with("UC"))
         .map(str::to_string);
     let mut duration_text = opt_text(r.get("lengthText"));
     if duration_text.is_none() {
@@ -311,7 +317,10 @@ fn parse_video_renderer(r: &Value) -> Option<VideoItem> {
         || duration_text.as_deref().map(|d| d.eq_ignore_ascii_case("live")).unwrap_or(false);
     let is_upcoming = r.get("upcomingEventData").is_some();
     let duration_secs = duration_text.as_deref().and_then(parse_duration);
-    let published_text = renderer_text(r, &["publishedTimeText", "publishedText"]);
+    let published_text = renderer_text(
+        r,
+        &["publishedTimeText", "publishedText", "publishedAtText", "relativeDateText", "dateText"],
+    );
     let views_text = renderer_view_count_text(r);
     let snippet = r
         .pointer("/detailedMetadataSnippets/0/snippetText")
@@ -398,7 +407,8 @@ fn parse_lockup(l: &Value) -> Option<Item> {
     }
     let id = l.get("contentId")?.as_str()?.to_string();
     let ctype = l.get("contentType").and_then(Value::as_str).unwrap_or("");
-    let meta = l.pointer("/metadata/lockupMetadataViewModel")?;
+    let meta = l.pointer("/metadata/lockupMetadataViewModel")
+        .or_else(|| find(l, "lockupMetadataViewModel"))?;
     let title = meta.pointer("/title/content").and_then(Value::as_str).unwrap_or("").to_string();
     let thumb_vm = l
         .pointer("/contentImage/thumbnailViewModel")
@@ -422,13 +432,12 @@ fn parse_lockup(l: &Value) -> Option<Item> {
     let mut views = None;
     let mut published = None;
     let mut others = Vec::new();
-    if let Some(rows) = meta
-        .pointer("/metadata/contentMetadataViewModel/metadataRows")
-        .and_then(Value::as_array)
-    {
+    let mut row_groups = Vec::new();
+    find_all(meta, "metadataRows", &mut row_groups);
+    for rows in row_groups.iter().filter_map(|rows| rows.as_array()) {
         for row in rows {
             for part in row.get("metadataParts").and_then(Value::as_array).into_iter().flatten() {
-                let Some(tx) = part.pointer("/text/content").and_then(Value::as_str) else { continue };
+                let Some(tx) = part.get("text").map(text) else { continue };
                 let tx = tx.trim().to_string();
                 if tx.is_empty() {
                     continue;
@@ -478,8 +487,17 @@ fn parse_lockup(l: &Value) -> Option<Item> {
             .map(str::to_string);
     }
     if channel_name.is_none() {
-        channel_name = others.first().cloned();
+        channel_name = others.first().cloned().or_else(|| {
+            renderer_text(l, &["ownerText", "longBylineText", "shortBylineText", "channelName", "channelText"])
+        });
     }
+    // In some compact lockups the metadata rows are absent and the labels live
+    // directly on the view model. Reuse the renderer readers instead of issuing
+    // one extra request per card.
+    published = published.or_else(|| renderer_text(l, &[
+        "publishedTimeText", "publishedText", "publishedAtText", "relativeDateText", "dateText",
+    ]));
+    views = views.or_else(|| renderer_view_count_text(l));
     match ctype {
         "LOCKUP_CONTENT_TYPE_VIDEO" | "LOCKUP_CONTENT_TYPE_MUSIC" | "LOCKUP_CONTENT_TYPE_SHORT" => {
             let is_short = ctype == "LOCKUP_CONTENT_TYPE_SHORT";
@@ -2946,3 +2964,29 @@ mod video_renderer_metadata_tests {
         assert!(video.published_ts.is_some());
     }
 }
+
+    #[test]
+    fn compact_renderer_recovers_nested_counts_dates_and_channel_link() {
+        let renderer = json!({
+            "videoId": "compact-video-789",
+            "title": { "simpleText": "Compact upload" },
+            "shortBylineText": { "runs": [
+                { "text": "Channel name" },
+                { "text": " • " },
+                { "text": "handle", "navigationEndpoint": {
+                    "browseEndpoint": { "browseId": "UCcompact123" }
+                }}
+            ]},
+            "metadataRows": [{
+                "metadataParts": [
+                    { "text": { "simpleText": "2,4 млн переглядів" } },
+                    { "text": { "content": "3 дні тому" } }
+                ]
+            }]
+        });
+        let video = parse_video_renderer(&renderer).unwrap();
+        assert_eq!(video.channel_name, "Channel name handle");
+        assert_eq!(video.channel_id.as_deref(), Some("UCcompact123"));
+        assert_eq!(video.views_text.as_deref(), Some("2,4 млн переглядів"));
+        assert!(video.published_ts.is_some());
+    }

@@ -793,3 +793,13 @@ git ls-files
 - 20.12.2026: Added the readable timestamp preference label and explanation to locale catalogs: ja, kk, pl, pt, ru. Locale key-count parity is maintained as the remaining catalogs are updated.
 
 - 20.12.2026: Completed readable timestamp preference translations in all 15 locale catalogs. Every locale now contains both setting strings; Windows Build/Test/Package must validate the exact final branch HEAD before a portable build is offered. Linux CI remains excluded.
+
+
+## 21.12.2026 — Watch metadata, language restrictions and README follow-up (in progress)
+
+- New working branch: `watch-cache-feed-ui-translation`, based on main `49e6d33f346d6dac0af0b68adcfb4cb9ce58f8f2`. Application changes are kept off main until Windows validation and PR review.
+- Watch recommendation parsing now checks additional nested aliases for view counts and publication dates. Channel IDs are recovered from any UC browse endpoint in the card instead of assuming the first byline run contains the link. Lockup metadata rows are traversed recursively, and missing row metadata falls back to the renderer's nested fields without per-card network requests.
+- Added deterministic regression coverage for compact renderer cards containing nested view/date metadata and a channel link in a later byline run.
+- Russian is visibly struck through and strongly dimmed in the interface-language dropdown. The only detail beside the locked Russian item is `нє.`; translator handles are removed from every other interface language. Russian is disabled in YouTube language and region dropdowns too. Caption-language options remain unchanged because the request specifically concerns YouTube content language and region.
+- README fork summary is shorter and now explicitly names StopRU, SponsorBlock, DeArrow, Return YouTube Dislike, timestamped links, Ukrainian localization and performance work. The inherited upstream feature catalogue is retained in a collapsed section; the upstream credit remains.
+- This branch has not yet been validated. Require Windows Build, Test, native PiP geometry tests, Package and artifact upload on the exact PR HEAD. Linux CI remains excluded.
