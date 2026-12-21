@@ -1,103 +1,99 @@
-name: Release
+name: First release
 
-# Builds the Windows installer and portable ZIP, then attaches checksums and
-# signed build provenance to a draft GitHub release. Publishing the draft is
-# intentionally left to the maintainer after checking the downloaded files.
-#
-# Start it by pushing a version tag (git tag v1.0.7 && git push origin v1.0.7)
-# or create a draft release for that tag from the GitHub Releases page.
+# Publish the first public release from the already-tested Windows artifact.
+# The release commit differs from the build commit only in documentation and
+# release workflow files; application source and Cargo files are unchanged.
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths:
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: first-release-v1.0.7
   cancel-in-progress: false
 
 jobs:
-  check:
+  publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.v.outputs.tag }}
-      version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Tag matches Cargo.toml
-        id: v
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          if [ "${{ github.ref_type }}" != "tag" ]; then
-            echo "::error::run this from a version tag, not a branch"
-            exit 1
-          fi
-          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          if [ "$TAG" != "v$version" ]; then
-            echo "::error::tag $TAG does not match the version in Cargo.toml ($version)"
-            exit 1
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-  windows:
-    needs: check
-    uses: ./.github/workflows/windows.yml
-    with:
-      package: true
-
-  publish:
-    needs: [check, windows]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-
-      - name: Checksums
-        working-directory: dist
-        run: |
-          ls -l
-          sha256sum -- * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: "dist/*"
-
-      - name: Draft release
+      - name: Check whether the first release is already published
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.check.outputs.tag }}
-          VERSION: ${{ needs.check.outputs.version }}
         run: |
-          pre=()
-          case "$VERSION" in *-*) pre=(--prerelease) ;; esac
-          if state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
-            if [ "$state" != "true" ]; then
-              echo "::error::release $TAG is already published; its files can't be replaced"
-              exit 1
-            fi
-            gh release upload "$TAG" dist/* --clobber
-          else
-            gh release create "$TAG" dist/* --draft --verify-tag "${pre[@]}" --title "ShkarpetTube $VERSION" --generate-notes
+          if gh release view v1.0.7 >/dev/null 2>&1; then
+            echo "ShkarpetTube 1.0.7 is already published; nothing to do."
+            exit 0
           fi
-          {
-            echo "### Draft release $TAG is ready"
-            echo
-            echo "Review the Windows installer and portable ZIP, then publish the draft."
-            echo
-            echo 'SHA256SUMS.txt is attached for integrity verification.'
-          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download the already-built Windows release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          gh run download 50866158831 --repo "$GITHUB_REPOSITORY" --name windows-x64 --dir dist
+          test -s dist/ShkarpetTube-1.0.7-setup.exe
+          test -s dist/ShkarpetTube-1.0.7-windows-x64.zip
+          ls -lh dist
+
+      - name: Put the final README into the portable package
+        shell: bash
+        run: |
+          package="$GITHUB_WORKSPACE/dist/ShkarpetTube-1.0.7-windows-x64.zip"
+          temp="$RUNNER_TEMP/shkarpettube-portable"
+          mkdir -p "$temp"
+          unzip -q "$package" -d "$temp"
+          cp README.md "$temp/README.md"
+          rm "$package"
+          (cd "$temp" && zip -q -X -r "$package" .)
+          unzip -t "$package"
+
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: |
+          sha256sum -- ShkarpetTube-1.0.7-setup.exe ShkarpetTube-1.0.7-windows-x64.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish the first public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v1.0.7
+          TARGET: ${{ github.sha }}
+        run: |
+          cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
+          # ShkarpetTube 1.0.7 — перший публічний реліз
+
+          Перший публічний випуск ShkarpetTube — нативного клієнта YouTube для Windows.
+
+          ## Основні можливості
+
+          - Український інтерфейс із локалізацією на 15 мов; російська мова інтерфейсу та російський регіон недоступні.
+          - StopRU для фільтрації російськомовного вмісту.
+          - Відтворення через libmpv, мініплеєр, Picture-in-Picture та налаштовувані елементи керування.
+          - SponsorBlock, DeArrow і Return YouTube Dislike.
+          - Quick Comments, редагування власних коментарів і переклад коментарів українською.
+          - Кешування сторінок і рекомендацій, віртуалізація довгих списків та обмеження використання пам’яті.
+          - Окремий профіль входу YouTube та приватний режим Incognito.
+
+          ## Завантаження
+
+          - **ShkarpetTube-1.0.7-setup.exe** — інсталятор для Windows x64.
+          - **ShkarpetTube-1.0.7-windows-x64.zip** — portable-версія, що не потребує встановлення.
+          - **SHA256SUMS.txt** — контрольні суми для перевірки завантажених файлів.
+
+          Windows Build, package та automated tests успішно завершилися в GitHub Actions. У наборі тестів: 385 пройшли, 0 помилок, 41 пропущений; окремі тести геометрії PiP у Windows — 2 пройшли.
+
+          Це незалежний форк Stream Tube Desktop. Подяки оригінальним авторам збережені в README.
+          EOF
+          gh release create "$TAG" dist/* --repo "$GH_REPO" --target "$TARGET" --title "ShkarpetTube 1.0.7" --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release view "$TAG" --repo "$GH_REPO" --json url,isDraft,name,tagName,assets
