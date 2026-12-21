@@ -1,3 +1,7 @@
+## Watch cache module path resolution (21.12.2026)
+
+- `watch.rs` imports its sibling cache module explicitly through `super::watch_related_cache`, avoiding reliance on parent-module name lookup. This is a source-organization correction only; cache semantics and bounds are unchanged.
+
 ## Localized view-count parser final edge cases (21.12.2026)
 
 - Added Polish, Arabic, Kazakh and Chinese character markers to the relative-time exclusion list so count labels with a `min` unit are never parsed as minutes.

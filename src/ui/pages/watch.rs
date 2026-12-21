@@ -1,3 +1,4 @@
+use super::watch_related_cache;
 use crate::api::innertube;
 use crate::i18n::{t as translate, tf};
 use crate::api::json::compact_number;
