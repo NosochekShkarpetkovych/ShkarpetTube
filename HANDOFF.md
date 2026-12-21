@@ -803,3 +803,14 @@ git ls-files
 - Russian is visibly struck through and strongly dimmed in the interface-language dropdown. The only detail beside the locked Russian item is `нє.`; translator handles are removed from every other interface language. Russian is disabled in YouTube language and region dropdowns too. Caption-language options remain unchanged because the request specifically concerns YouTube content language and region.
 - README fork summary is shorter and now explicitly names StopRU, SponsorBlock, DeArrow, Return YouTube Dislike, timestamped links, Ukrainian localization and performance work. The inherited upstream feature catalogue is retained in a collapsed section; the upstream credit remains.
 - This branch has not yet been validated. Require Windows Build, Test, native PiP geometry tests, Package and artifact upload on the exact PR HEAD. Linux CI remains excluded.
+
+
+## 21.12.2026 — Watch-page warm cache and Ukrainian comment translation (in progress)
+
+- Added an in-memory Watch snapshot keyed by the same hashed account/session + YouTube language/region identity as the Up Next cache, plus video ID and playlist context. Incognito bypasses the cache.
+- On Watch-page teardown, retain only the display metadata, RYD counts, up to 80 top-level comments (comment text capped at 2,000 Unicode characters), and translations for those comments. The existing Up Next SQLite cache remains the only retained copy of the related list. Playlist item models are not duplicated.
+- Cached comments have continuation, reply, reaction, create-comment and account-action tokens stripped; the next live response restores fresh interactive tokens. A single lightweight expiry worker removes Watch snapshots after 60 seconds; at most four snapshots are retained.
+- Re-entering Watch immediately displays a matching snapshot while fresh video details/comments are requested in the background. A refresh no longer blanks cached comments; the latest response replaces them when available.
+- Added per-comment and per-reply **Translate to Ukrainian** action using YouTube InnerTube operation 22. The translated text toggles with the original. Emoji/symbol characters that YouTube rejects are stripped before encoding; translation state is bounded to 160 entries and follows the same 60-second cache lifetime.
+- Added focused translation encoder and UI localization tests. New UI strings are provided through a built-in 15-language override table to preserve exact JSON catalog key parity.
+- This code is not yet validated. Require Windows Build/Test, native PiP geometry tests, Package and artifact upload on the exact final PR HEAD. Linux CI remains excluded.

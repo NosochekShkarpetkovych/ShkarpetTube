@@ -14,7 +14,8 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::tooltip::Tooltip;
 use rand::Rng;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 /// Live chat of a running stream, polled while the page is open.
 struct LiveChat {
@@ -37,6 +38,120 @@ const REPLY_THREAD_LIMIT: usize = 20;
 const REPLIES_PER_THREAD_LIMIT: usize = 100;
 /// Prevent long Watch sessions from retaining an unbounded Up Next list.
 const RELATED_KEEP: usize = 500;
+const WATCH_WARM_TTL: Duration = Duration::from_secs(60);
+const WATCH_WARM_ENTRIES: usize = 4;
+const WATCH_WARM_COMMENTS: usize = 80;
+const WATCH_WARM_COMMENT_CHARS: usize = 2_000;
+
+#[derive(Clone)]
+struct WatchWarmSnapshot {
+    info: WatchInfo,
+    comments: Option<CommentPage>,
+    votes: Option<Votes>,
+    translated_comments: HashMap<String, String>,
+    show_original_comments: HashSet<String>,
+}
+
+struct WatchWarmEntry {
+    key: String,
+    saved_at: Instant,
+    snapshot: WatchWarmSnapshot,
+}
+
+static WATCH_WARM_CACHE: OnceLock<parking_lot::Mutex<VecDeque<WatchWarmEntry>>> = OnceLock::new();
+static WATCH_WARM_CLEANER: OnceLock<()> = OnceLock::new();
+
+fn watch_warm_cache() -> &'static parking_lot::Mutex<VecDeque<WatchWarmEntry>> {
+    let cache = WATCH_WARM_CACHE.get_or_init(|| parking_lot::Mutex::new(VecDeque::new()));
+    WATCH_WARM_CLEANER.get_or_init(|| {
+        let _ = std::thread::Builder::new()
+            .name("watch-cache-expiry".into())
+            .spawn(|| loop {
+                std::thread::sleep(Duration::from_secs(5));
+                if let Some(cache) = WATCH_WARM_CACHE.get() {
+                    cache.lock().retain(|entry| entry.saved_at.elapsed() < WATCH_WARM_TTL);
+                }
+            });
+    });
+    cache
+}
+
+fn watch_warm_key(video_id: &str, playlist_id: Option<&str>) -> Option<String> {
+    if video_id.is_empty() { return None; }
+    let identity = watch_related_cache::identity_key()?;
+    Some(format!("{identity}:{video_id}:{}", playlist_id.unwrap_or_default()))
+}
+
+fn load_watch_warm_snapshot(video_id: &str, playlist_id: Option<&str>) -> Option<WatchWarmSnapshot> {
+    let key = watch_warm_key(video_id, playlist_id)?;
+    let mut cache = watch_warm_cache().lock();
+    cache.retain(|entry| entry.saved_at.elapsed() < WATCH_WARM_TTL);
+    let index = cache.iter().position(|entry| entry.key == key)?;
+    let entry = cache.remove(index)?;
+    let snapshot = entry.snapshot.clone();
+    cache.push_front(entry);
+    Some(snapshot)
+}
+
+fn compact_watch_warm_snapshot(page: &WatchPage) -> Option<(String, WatchWarmSnapshot)> {
+    let key = watch_warm_key(&page.id, page.playlist_id.as_deref())?;
+    let mut info = page.info.ready()?.clone();
+    // Up Next already has its own 48-entry / 500-row persistent cache.
+    // Keeping a second copy here would defeat that memory bound.
+    info.related.clear();
+    info.related_continuation = None;
+    if let Some(playlist) = info.playlist.as_mut() {
+        playlist.items.clear();
+    }
+    info.description = info.description.chars().take(12_000).collect();
+
+    let mut comments = page.comments.as_ref().and_then(|state| state.ready()).cloned();
+    if let Some(data) = comments.as_mut() {
+        data.comments.truncate(WATCH_WARM_COMMENTS);
+        data.continuation = None;
+        data.sort_top_token = None;
+        data.sort_new_token = None;
+        data.create_params = None;
+        data.account = None;
+        for comment in &mut data.comments {
+            comment.text = comment.text.chars().take(WATCH_WARM_COMMENT_CHARS).collect();
+            comment.replies_token = None;
+            comment.actions.like.clear();
+            comment.actions.unlike.clear();
+            comment.actions.reply = None;
+        }
+    }
+
+    let keep_ids: HashSet<_> = comments.as_ref()
+        .into_iter()
+        .flat_map(|data| data.comments.iter().map(|comment| comment.id.as_str()))
+        .collect();
+    let translated_comments = page.translated_comments.iter()
+        .filter_map(|(id, text)| keep_ids.contains(id.as_str()).then(|| {
+            (id.clone(), text.chars().take(WATCH_WARM_COMMENT_CHARS).collect())
+        }))
+        .take(WATCH_WARM_COMMENTS)
+        .collect();
+    let show_original_comments = page.show_original_comments.iter()
+        .filter(|id| keep_ids.contains(id.as_str()))
+        .cloned()
+        .collect();
+    Some((key, WatchWarmSnapshot {
+        info,
+        comments,
+        votes: page.votes.clone(),
+        translated_comments,
+        show_original_comments,
+    }))
+}
+
+fn save_watch_warm_snapshot(page: &WatchPage) {
+    let Some((key, snapshot)) = compact_watch_warm_snapshot(page) else { return };
+    let mut cache = watch_warm_cache().lock();
+    cache.retain(|entry| entry.key != key && entry.saved_at.elapsed() < WATCH_WARM_TTL);
+    cache.push_front(WatchWarmEntry { key, saved_at: Instant::now(), snapshot });
+    cache.truncate(WATCH_WARM_ENTRIES);
+}
 
 fn compact_related_item(item: Item) -> Item {
     match item {
@@ -85,6 +200,9 @@ pub struct WatchPage {
     /// How many timed comments were last shown (repaint only when it changes)
     timed_shown: usize,
     replies: HashMap<String, Load<(Vec<Comment>, Option<String>)>>,
+    translated_comments: HashMap<String, String>,
+    show_original_comments: HashSet<String>,
+    translation_loading: HashSet<String>,
     /// Least-recently-used order for expanded reply threads.
     reply_order: VecDeque<String>,
     /// Monotonic request IDs prevent stale reply pages reopening collapsed threads.
@@ -297,20 +415,36 @@ impl WatchPage {
             }
         };
         let related_preview = watch_related_cache::load(&id, playlist_id.as_deref());
+        let warm_preview = load_watch_warm_snapshot(&id, playlist_id.as_deref());
+        let warm_info = warm_preview.as_ref().map(|snapshot| {
+            let mut info = snapshot.info.clone();
+            if let Some(related) = related_preview.as_ref() {
+                info.related = related.items.clone();
+                info.related_continuation = related.continuation.clone();
+            }
+            Load::Ready(info)
+        }).unwrap_or(Load::Loading);
+        let warm_comments = warm_preview.as_ref()
+            .and_then(|snapshot| snapshot.comments.clone())
+            .map(Load::Ready);
         let mut s = Self {
             id,
             player: pl,
             playlist_id,
-            info: Load::Loading,
-            votes: None,
+            info: warm_info,
+            votes: warm_preview.as_ref().and_then(|snapshot| snapshot.votes.clone())
+                .filter(|_| store::settings_snapshot().ryd),
             counted_rating: 0,
             rating_pop: (0, 0),
             desc_expanded: false,
-            comments: None,
+            comments: warm_comments,
             comments_more_loading: false,
             comments_generation: 0,
             comment_draft: None,
             sending_reactions: HashSet::new(),
+            translated_comments: warm_preview.as_ref().map(|snapshot| snapshot.translated_comments.clone()).unwrap_or_default(),
+            show_original_comments: warm_preview.as_ref().map(|snapshot| snapshot.show_original_comments.clone()).unwrap_or_default(),
+            translation_loading: HashSet::new(),
             comment_sort_new: false,
             comment_timed: false,
             comments_open: false,
@@ -630,6 +764,7 @@ impl WatchPage {
                 let _ = this.update(cx, |this, cx| {
                     if store::settings_snapshot().ryd {
                         this.votes = votes;
+                        save_watch_warm_snapshot(this);
                         cx.notify();
                     }
                 });
@@ -741,12 +876,15 @@ impl WatchPage {
                         }
                         this.related_preview = None;
                         this.info = Load::Ready(w);
+                        save_watch_warm_snapshot(this);
                         if has_chat {
                             this.start_chat(cx);
                         }
                         if !s.hide_comments {
                             if let Some(t) = comments_token {
                                 this.load_comments(t, false, cx);
+                            } else {
+                                this.comments = None;
                             }
                         }
                     }
@@ -847,7 +985,9 @@ impl WatchPage {
     fn load_comments(&mut self, token: String, append: bool, cx: &mut Context<Self>) {
         if !append {
             self.comments_generation += 1;
-            self.comments = Some(Load::Loading);
+            if !matches!(&self.comments, Some(Load::Ready(_))) {
+                self.comments = Some(Load::Loading);
+            }
             // Replies belong to the previous top-level comment ordering.
             self.replies.clear();
             self.reply_order.clear();
@@ -886,6 +1026,7 @@ impl WatchPage {
                         }
                     }
                 }
+                save_watch_warm_snapshot(this);
                 cx.notify();
             });
         })
@@ -1515,6 +1656,32 @@ impl WatchPage {
             ).into_any_element())
     }
 
+    fn translate_comment(&mut self, id: String, original: String, cx: &mut Context<Self>) {
+        if self.translated_comments.contains_key(&id) || !self.translation_loading.insert(id.clone()) {
+            return;
+        }
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = blocking(move || innertube::translate_comment(&original, "uk")).await;
+            let _ = this.update(cx, |this, cx| {
+                this.translation_loading.remove(&id);
+                match result {
+                    Ok(text) if !text.trim().is_empty() => {
+                        if this.translated_comments.len() >= WATCH_WARM_COMMENTS * 2 {
+                            if let Some(oldest) = this.translated_comments.keys().next().cloned() {
+                                this.translated_comments.remove(&oldest);
+                                this.show_original_comments.remove(&oldest);
+                            }
+                        }
+                        this.translated_comments.insert(id, text);
+                    }
+                    _ => toast(cx, translate("Could not translate this comment")),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
     fn toggle_comment_like(&mut self, comment: Comment, cx: &mut Context<Self>) {
         let Some(account) = self.comment_account() else { return; };
         let id = comment.id;
@@ -1574,6 +1741,12 @@ impl WatchPage {
         let token = c.replies_token.clone();
         let replies = self.replies.get(&c.id);
         let author_id = c.author_id.clone();
+        let translated_text = self.translated_comments.get(&c.id).cloned();
+        let showing_original = self.show_original_comments.contains(&c.id);
+        let mut displayed_comment = c.clone();
+        if let Some(text) = translated_text.as_ref().filter(|_| !showing_original) {
+            displayed_comment.text = text.clone();
+        }
         let mut el = div()
             .flex()
             .gap_4()
@@ -1646,7 +1819,7 @@ impl WatchPage {
                                     .on_click(move |ev, window, app| crate::ui::app::open_menu(ev.position(), items.clone(), window, app)))
                             }),
                     )
-                    .child(div().text_sm().text_color(p.text).child(comment_body(format!("ct-{}", c.id), c, cx)))
+                    .child(div().text_sm().text_color(p.text).child(comment_body(format!("ct-{}", c.id), &displayed_comment, cx)))
                     .child(
                         div()
                             .flex()
@@ -1672,7 +1845,41 @@ impl WatchPage {
                                 d.child(pill(SharedString::from(format!("comment-reply-{}", id)), None, "Reply", cx)
                                     .on_click(cx.listener(move |this, _, window, cx| this.compose_comment(Some(id.clone()), params.clone(), window, cx))))
                             })
-                            .when(c.hearted, |d| d.child(icon("heart").size_4().text_color(rgb(0xff0033)))),
+                            .when(c.hearted, |d| d.child(icon("heart").size_4().text_color(rgb(0xff0033))))
+                            .child({
+                                let id = c.id.clone();
+                                let original = c.text.clone();
+                                let loading = self.translation_loading.contains(&c.id);
+                                let has_translation = translated_text.is_some();
+                                let label = if loading {
+                                    "Translating…"
+                                } else if has_translation && !showing_original {
+                                    "Show original"
+                                } else if has_translation {
+                                    "Show translation"
+                                } else {
+                                    "Translate to Ukrainian"
+                                };
+                                div()
+                                    .id(SharedString::from(format!("comment-translate-{id}")))
+                                    .px_1()
+                                    .text_xs()
+                                    .text_color(p.link)
+                                    .child(translate(label))
+                                    .when(!loading, |button| button.cursor_pointer().hover(move |s| s.bg(p.hover))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if has_translation {
+                                                if showing_original {
+                                                    this.show_original_comments.remove(&id);
+                                                } else {
+                                                    this.show_original_comments.insert(id.clone());
+                                                }
+                                                cx.notify();
+                                            } else {
+                                                this.translate_comment(id.clone(), original.clone(), cx);
+                                            }
+                                        })))
+                            }),
                     )
                     .children(self.comment_editor(Some(&c.id), cx))
                     .when_some(token.filter(|_| !is_reply), |d, tok| {
@@ -3113,5 +3320,12 @@ mod share_timestamp_tests {
     #[test]
     fn readable_timestamp_includes_hours_when_needed() {
         assert_eq!(format_share_timestamp(3725, true), "1h02m05s");
+    }
+}
+
+
+impl Drop for WatchPage {
+    fn drop(&mut self) {
+        save_watch_warm_snapshot(self);
     }
 }
