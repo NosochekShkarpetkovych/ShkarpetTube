@@ -152,9 +152,13 @@
 
 ## README and release notes preparation (21.12.2026)
 
-- README.md has been rewritten in Ukrainian with the existing repository logo and six real screenshots from docs/screenshots/ (Home, Search, Live, Settings, SponsorBlock, Stats). It documents current features, Windows/Linux install paths, local data, separate Chromium sign-in profile, updater provenance, source build, limitations, upstream attribution and MIT license. Review factual details against the final package before public release.
+- README.md now has a Ukrainian-only opening section that lists ShkarpetTube-specific differences from upstream, followed by the detailed English description, feature guide, install/build instructions and project notes adapted from the upstream README.
+- The top branding uses the classic YouTube play-mark asset already tracked at `assets/brand/icon-1.png`, while the project name, badges and repository links use ShkarpetTube. The source project is explicitly credited; the MIT license and original copyright notice are preserved.
+- Desktop package names and links point to this repository. The Android companion section accurately states that the Android source remains under its upstream package/application identifiers and that an APK is not yet published here. The unofficial upstream-only macOS download instructions were removed.
+- The previous full-width Home screenshot was removed from the README header. The user-selected replacement photo was visible inline in chat but no raw image file or reusable URL was exposed to the GitHub/file tools; do not use a substitute or add a broken image reference. The normal screenshot gallery remains. Add the user's exact photo at the top once its image file is provided in an accessible form.
+- This README/HANDOFF documentation update was explicitly requested directly on `main`; no application source or workflow code was changed. Parent SHA before this change: `54a4a8f7f7ec39e9e5fae71eae8b2fe5a3005270`.
 - Added docs/RELEASE_NOTES_v1.0.7.md as a draft only. Do not tag or publish until user manually tests the final artifact. Current Cargo.toml version remains 1.0.7.
-- PiP lock preference is translated in all 15 locales; expected key parity is 1,139 keys per locale. Validate before final acceptance.
+- PiP lock preference is translated in all 15 locales; current catalog parity is 1,150 keys per locale.
 
 ## PiP localization batch 3/3 (21.12.2026)
 
