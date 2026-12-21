@@ -305,6 +305,14 @@ fn relative_secs(s: &str) -> Option<i64> {
     if u.is_empty() || u == "k" {
         return None;
     }
+    // Our compact Ukrainian labels intentionally use "год" for hours and "р"
+    // for years. Both are ambiguous without the Ukrainian "тому" suffix.
+    if u == "год" && lower.contains("тому") {
+        return Some(n * 3600);
+    }
+    if u == "р" && lower.contains("тому") {
+        return Some(n * 365 * 86400);
+    }
     if u == "m" {
         return if attached {
             Some(n * 60)
@@ -377,6 +385,8 @@ mod relative_time_tests {
         assert_eq!(super::relative_secs("125 min baxış"), None);
         assert_eq!(super::relative_secs("125 min wyświetleń"), None);
         assert_eq!(super::relative_secs("125 min مشاهدة"), None);
+        assert_eq!(super::relative_secs("9 год тому"), Some(9 * 3600));
+        assert_eq!(super::relative_secs("3 р тому"), Some(3 * 365 * 86400));
         for (s, want) in [
             ("3 days ago", 3 * day),
             ("Streamed 2 weeks ago", 14 * day),

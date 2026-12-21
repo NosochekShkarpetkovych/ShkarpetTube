@@ -1,3 +1,8 @@
+## Ukrainian compact relative-time round-trip fix (21.12.2026)
+
+- The compact UI format uses `год` for hours and `р` for years. The general relative-time parser already treats Russian `год` as a year, so it now recognizes the Ukrainian `тому` suffix as the disambiguator: `9 год тому` = 9 hours; `3 р тому` = 3 years.
+- Added parser regression tests for both abbreviations. This prevents the compact Home/channel metadata text from being interpreted as the wrong age if parsed again.
+
 ## Arabic digit normalization correction (21.12.2026)
 
 - Rust `char::to_digit(10)` does not cover Arabic Unicode decimal digit blocks, so replaced it with explicit Arabic-Indic U+0660–U+0669 and Eastern Arabic-Indic U+06F0–U+06F9 mappings.
