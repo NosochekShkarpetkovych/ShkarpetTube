@@ -694,6 +694,7 @@ mod count_tests {
         assert_eq!(parse_count("125 Tsd. Aufrufe"), Some(125_000));
         assert_eq!(parse_count("125 tys. wyświetleń"), Some(125_000));
         assert_eq!(parse_count("125 min baxış"), Some(125_000));
+        assert_eq!(parse_count("125 baxış"), Some(125));
         assert_eq!(parse_count("1,2 Mn görüntüleme"), Some(1_200_000));
         assert_eq!(parse_count("1,2 Mr görüntüleme"), Some(1_200_000_000));
         assert_eq!(parse_count("1,2 mil millones de visualizaciones"), Some(1_200_000_000));

@@ -1,3 +1,9 @@
+## CI: explicitly execute native PiP resize geometry tests (21.12.2026)
+
+- The Windows resize geometry tests are in the vendored gpui-pre-windows dependency. Root cargo test does not run unit tests in dependencies, so the Windows workflow now explicitly invokes that crate's lib test target with the local gpui-pre patch. This ensures WM_SIZING edge/corner tests actually execute.
+- Side-edge centering assertions allow at most one physical pixel of integer-RECT rounding drift; exact opposite edge/corner anchors and aspect ratio tolerance remain asserted.
+- Windows workflow now requires both app tests and native backend geometry tests before packaging.
+
 ## Native PiP sizing test rounding tolerance (21.12.2026)
 
 - Side-edge resize tests allow at most 1 physical pixel of center drift because the constrained native RECT is integer-pixel geometry. Exact opposite-edge/corner anchoring is still asserted, and the aspect ratio is still checked within 0.01.

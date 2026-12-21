@@ -70,6 +70,15 @@ jobs:
       - name: Test
         run: cargo test --locked
 
+      # The Win32 WM_SIZING geometry tests live in the vendored backend dependency,
+      # so run that crate's unit-test target explicitly instead of silently skipping it.
+      - name: Test native Windows PiP resize geometry
+        shell: pwsh
+        run: |
+          cargo test --manifest-path vendor/gpui-pre-windows/Cargo.toml --lib aspect_locked_resize_tests `
+            --config 'patch.crates-io.gpui-pre.path="vendor/gpui-pre"' -- --nocapture
+          if ($LASTEXITCODE -ne 0) { throw "Native PiP resize geometry tests failed" }
+
       - name: Get libmpv
         if: inputs.package || github.event_name == 'pull_request'
         shell: pwsh
