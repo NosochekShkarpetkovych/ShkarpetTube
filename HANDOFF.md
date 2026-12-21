@@ -1,3 +1,9 @@
+## Watch related-cache implementation review (21.12.2026)
+
+- Tightened the SHA-256 hex formatter to use a fixed-capacity output string; no per-byte temporary String allocation.
+- Removed the unused 3-day age constant: the actual cache policy is precisely 45-minute freshness plus a 48-entry LRU bound. Expired entries are ignored and are removed naturally by LRU eviction/replacement, not by a scheduled cleanup pass.
+- Corrected the cache module test name so it describes what it really tests (empty video IDs are rejected); incognito bypass is enforced by the identity_key implementation.
+
 ## Watch-page Up Next cache (21.12.2026)
 
 - User requested the right-side Watch page recommendation list be cached just like Home/Subscriptions, so leaving a video for Home and returning does not visually replace the Up Next list each time.

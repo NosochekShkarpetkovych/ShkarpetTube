@@ -10,7 +10,6 @@ const MAX_ENTRIES: usize = 48;
 const MAX_ITEMS: usize = 500;
 const MAX_ENTRY_BYTES: usize = 1024 * 1024;
 const FRESH_SECS: i64 = 45 * 60;
-const MAX_AGE_SECS: i64 = 3 * 24 * 60 * 60;
 
 #[derive(Clone, Debug)]
 pub(super) struct Snapshot {
@@ -28,8 +27,13 @@ struct StoredSnapshot {
 }
 
 fn digest(input: &str) -> String {
+    use std::fmt::Write as _;
     let digest = Sha256::digest(input.as_bytes());
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    let mut output = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(&mut output, "{byte:02x}");
+    }
+    output
 }
 
 /// Use exactly the same source precedence as Home (dedicated browser, YouTube
@@ -66,7 +70,7 @@ fn cache_key(video_id: &str, playlist_id: Option<&str>) -> Option<String> {
 
 fn cache_is_fresh(cached_at: i64, now: i64) -> bool {
     let age = now.saturating_sub(cached_at);
-    (0..=FRESH_SECS.min(MAX_AGE_SECS)).contains(&age)
+    (0..=FRESH_SECS).contains(&age)
 }
 
 /// Load only a recent snapshot. Incognito and unidentified private sessions fail closed.
@@ -144,9 +148,7 @@ mod tests {
     }
 
     #[test]
-    fn incognito_never_generates_a_persistent_cache_identity() {
-        // The identity helper is coupled to global app state, so this test focuses
-        // on its fail-closed input contract through the public key constructor.
+    fn empty_video_id_never_generates_a_cache_key() {
         assert!(cache_key("", None).is_none());
     }
 }
