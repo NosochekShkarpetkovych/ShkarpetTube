@@ -1,3 +1,9 @@
+## Windows compile fix for Watch related-cache worker (21.12.2026)
+
+- Windows Build #444 exposed E0282 in `WatchPage::load`: after wrapping `watch_page` in a worker closure and appending cache logic, the `Ok(w)` return no longer constrained the closure's error type. The closure now declares `-> anyhow::Result<WatchInfo>` explicitly.
+- Removed an unrelated `unused_mut` warning in the account feed cache loader (`subscriptions.rs`).
+- The prior run failed at application Build before Test/Package; this compile fix must be revalidated on a new exact SHA.
+
 ## Ukrainian compact relative-time round-trip fix (21.12.2026)
 
 - The compact UI format uses `год` for hours and `р` for years. The general relative-time parser already treats Russian `год` as a year, so it now recognizes the Ukrainian `тому` suffix as the disambiguator: `9 год тому` = 9 hours; `3 р тому` = 3 years.

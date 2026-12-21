@@ -637,7 +637,7 @@ impl WatchPage {
         }
         let cached_related = self.related_preview.clone();
         cx.spawn(async move |this, cx| {
-            let info = blocking(move || {
+            let info = blocking(move || -> anyhow::Result<WatchInfo> {
                 let mut w = innertube::watch_page(&id, pid.as_deref())?;
                 if let Some(cached) = cached_related {
                     // A fresh identity-matched cache keeps the Up Next list stable when
