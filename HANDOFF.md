@@ -793,3 +793,88 @@ git ls-files
 - 20.12.2026: Added the readable timestamp preference label and explanation to locale catalogs: ja, kk, pl, pt, ru. Locale key-count parity is maintained as the remaining catalogs are updated.
 
 - 20.12.2026: Completed readable timestamp preference translations in all 15 locale catalogs. Every locale now contains both setting strings; Windows Build/Test/Package must validate the exact final branch HEAD before a portable build is offered. Linux CI remains excluded.
+
+
+## 21.12.2026 — Watch metadata, language restrictions and README follow-up (in progress)
+
+- New working branch: `watch-cache-feed-ui-translation`, based on main `49e6d33f346d6dac0af0b68adcfb4cb9ce58f8f2`. Application changes are kept off main until Windows validation and PR review.
+- Watch recommendation parsing now checks additional nested aliases for view counts and publication dates. Channel IDs are recovered from any UC browse endpoint in the card instead of assuming the first byline run contains the link. Lockup metadata rows are traversed recursively, and missing row metadata falls back to the renderer's nested fields without per-card network requests.
+- Added deterministic regression coverage for compact renderer cards containing nested view/date metadata and a channel link in a later byline run.
+- Russian is visibly struck through and strongly dimmed in the interface-language dropdown. The only detail beside the locked Russian item is `нє.`; translator handles are removed from every other interface language. Russian is disabled in YouTube language and region dropdowns too. Caption-language options remain unchanged because the request specifically concerns YouTube content language and region.
+- README fork summary is shorter and now explicitly names StopRU, SponsorBlock, DeArrow, Return YouTube Dislike, timestamped links, Ukrainian localization and performance work. The inherited upstream feature catalogue is retained in a collapsed section; the upstream credit remains.
+- This branch has not yet been validated. Require Windows Build, Test, native PiP geometry tests, Package and artifact upload on the exact PR HEAD. Linux CI remains excluded.
+
+
+## 21.12.2026 — Watch-page warm cache and Ukrainian comment translation (in progress)
+
+- Added an in-memory Watch snapshot keyed by the hashed account/session + YouTube language/region identity captured when the page is created, plus video ID and playlist context. Incognito bypasses the cache; page teardown skips saving if the active identity has changed, so old-account comments can never be stored under a newly selected account.
+- On Watch-page teardown, retain only the display metadata, RYD counts, up to 80 top-level comments (comment text capped at 2,000 Unicode characters), and translations for those comments. The existing Up Next SQLite cache remains the only retained copy of the related list. Playlist item models are not duplicated.
+- Cached comments have continuation, reply, reaction, create-comment and account-action tokens stripped; the session-scoped initial comments token is retained in memory for at most 60 seconds so the cached panel can still open before the fresh Watch response arrives. The next live response restores fresh interactive tokens. A single lightweight expiry worker removes Watch snapshots after 60 seconds; at most four snapshots are retained.
+- Re-entering Watch immediately displays a matching snapshot while fresh video details/comments are requested in the background. A refresh no longer blanks cached comments; the latest response replaces them when available.
+- Added per-comment and per-reply **Translate to Ukrainian** action using YouTube InnerTube operation 22. The translated text toggles with the original. Emoji/symbol characters that YouTube rejects are stripped before encoding; translation state is bounded to 160 entries and follows the same 60-second cache lifetime.
+- Added focused translation encoder and UI localization tests. New UI strings are provided through a built-in 15-language override table to preserve exact JSON catalog key parity.
+- This code is not yet validated. Require Windows Build/Test, native PiP geometry tests, Package and artifact upload on the exact final PR HEAD. Linux CI remains excluded.
+
+
+## 21.12.2026 — End-of-feed UX (in progress)
+
+- Added one shared, subdued end-of-feed footer: “That's all for now. Take a little break from YouTube.” It is shown only after a non-empty result list has no usable continuation (or the page has reached its explicit result bound), not while loading and not for an empty/error state.
+- Integrated it into Home (including local recommendation/category feeds), Search, Channel tabs, Subscriptions, and remote/local Playlists. Existing continuation-based auto-loading and retry controls remain unchanged.
+- This is an honest finite-source state, not a fake infinite-scroll implementation. When YouTube provides a continuation, the pages keep loading it; when a source is local/finite, YouTube gives no next token, or the protective result cap is reached, the footer explains that the current list has ended.
+- End-of-feed wording has a localized override for all 15 interface languages without changing locale JSON key parity.
+- Still require exact-HEAD Windows Build/Test + native PiP geometry tests + Package + uploaded portable ZIP/installer artifacts. Linux CI remains excluded.
+
+
+## 21.12.2026 — Cache lifetime and legacy Russian settings follow-up
+
+- The one-minute Watch warm-cache lifetime is now measured from explicit mini-player stop when a matching snapshot exists. Closing the player resets that snapshot's expiry; the single cleaner thread releases it after 60 seconds. If the Watch page is still active at stop, its later teardown saves the already compacted snapshot and starts the same 60-second retention window.
+- Watch warm snapshots now strip old Watch/comments/live-chat request tokens and trim description links to the retained text boundary, preventing stale commands or invalid rich-text ranges while still showing title, description, channel, view/date/like metadata and cached comments.
+- Settings normalization also migrates pre-existing `app_language=Russian`, YouTube `language=ru`, and `region=RU` values to Ukrainian (`uk` / `UA`), so a previous selection cannot remain active after updating.
+- Added regression tests for the 60-second expiry boundary and legacy Russian preference migration. Exact Windows Build/Test/PiP/Package/artifact validation remains required; Linux CI stays excluded.
+
+
+## 21.12.2026 — README ordering and cache refresh resilience
+
+- The Ukrainian fork summary links directly to HANDOFF.md for the full technical change history, while remaining a short overview. The original Stream Tube Desktop feature description is preserved verbatim in a collapsed section at the bottom, immediately before Credits; the original author and upstream contributors remain credited.
+- If refreshing the first comments page fails, an already displayed cached comments page stays visible instead of being replaced by a blank/error state. Fresh tokens still replace the display-only cache whenever YouTube responds successfully.
+- Corrected the compact renderer regression fixture to use nested `videoViewCountText` and `publishedAtText` aliases actually consumed by the parser.
+- The current full PR head must still pass Windows Build/Test, native PiP geometry and Package/artifact upload before it is considered ready.
+
+
+## 21.12.2026 — Shorts comment translation parity
+
+- Added the same on-demand Ukrainian translation to the Shorts comments panel and all reply levels, using the shared InnerTube translation function. Original/translated text toggles per comment; translation state is capped at 160 entries per Shorts page.
+- This keeps the comment translation action consistent between standard Watch pages and Shorts. Windows validation on the latest PR SHA remains required; Linux CI remains excluded.
+
+
+## 21.12.2026 — Warm comment panel token continuity
+
+- Retain only the short-lived, identity-scoped comments-page request token in the in-memory Watch snapshot. It is needed to open the cached comments panel immediately while Watch details refresh; cached reply, reaction, sort, create-comment and account action tokens remain stripped. The fresh Watch response replaces this token and restores current actions.
+
+
+## 21.12.2026 — Watch cache identity isolation
+
+- Capture the Watch page's hashed session identity at construction. Cached page restore and teardown use that identity; teardown refuses to save when the active identity differs. This prevents account-switch/sign-out paths from storing previously loaded comments under another user's identity.
+- The cached initial comments request token is retained only when there is no cached comments page to display. Once comments themselves are cached, the request token is discarded; reply/reaction/sort/create tokens are always stripped.
+
+
+## 21.12.2026 — Feed footer test exhaustiveness
+
+- Updated the Subscriptions row-group regression helper to explicitly ignore the new end-of-feed footer row. This keeps grouping assertions focused on content rows and makes the test match exhaustive.
+
+
+## 21.12.2026 — Windows build fix: Subscriptions end row ownership
+
+- Windows Build #455 on SHA `d505db28f46025fb4b7f91ae8106f574415f346d` reported E0596 and E0521 in `subscriptions.rs`: `SubscriptionRow` lacked `Clone`, so cloning the row vector cloned only its borrowed reference; that borrowed reference then escaped into the `'static` list renderer closure.
+- Added `Clone` to `SubscriptionRow`. Now `self.rows.as_ref().clone()` owns the vector and the lazy list closure captures owned rows, avoiding both errors. The previous `unused_mut` warning is resolved by the same type-bound correction.
+- The next exact-HEAD Windows workflow must complete Build, Test, native PiP geometry tests, Package and upload of both installer EXE and portable ZIP. Linux CI is ignored per user instruction.
+
+
+## 21.12.2026 — Windows validation and packaged build completed
+
+- This entry supersedes the earlier “in progress / not yet validated” status notes in the sections immediately above. The implementation is complete; it is not awaiting validation.
+- Windows workflow #456 (run `50853417006`) completed SUCCESS on application commit `8b81e90fa46dbdebe84c81ce87b7c659bd3d124c`. Build succeeded; root tests: **385 passed, 0 failed, 41 ignored**; native Windows PiP resize geometry: **2 passed, 0 failed**.
+- Runtime packaging checks also succeeded: checksum-pinned libmpv download, Vulkan loader build, bundled-loader/libmpv load check, Inno Setup installer creation, portable ZIP creation and artifact upload.
+- Exact package outputs: `ShkarpetTube-1.0.7-setup.exe` (48,768,044 bytes) and `ShkarpetTube-1.0.7-windows-x64.zip` (69,254,415 bytes).
+- Combined GitHub artifact: `windows-x64`, ID `17460718029`, size 117,412,113 bytes, SHA-256 `aff3ebc161c621772aad0532b441d6ba95cfbae592aa4994a726befee1a4a356`. Download page: https://github.com/NosochekShkarpetkovych/ShkarpetTube/actions/runs/50853417006/artifacts/17460718029
+- The application code is unchanged by this documentation-only validation note. Still run Windows Build/Test on the final PR HEAD before merge; Linux CI is intentionally ignored per the user's standing instruction.

@@ -920,3 +920,24 @@ mod scroll_tests {
         assert!(super::GLIDES.with(|g| g.borrow().is_empty()));
     }
 }
+
+
+/// A low-emphasis footer for finite feeds or sources without another continuation.
+pub fn end_of_feed_note(cx: &App) -> AnyElement {
+    let p = pal(cx);
+    div()
+        .w_full()
+        .flex()
+        .justify_center()
+        .px_4()
+        .py_6()
+        .child(
+            div()
+                .max_w(px(460.))
+                .text_center()
+                .text_sm()
+                .text_color(p.text3)
+                .child(t("That's all for now. Take a little break from YouTube.")),
+        )
+        .into_any_element()
+}

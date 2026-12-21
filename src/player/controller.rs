@@ -2555,6 +2555,9 @@ impl Player {
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
+        if let Some(video) = self.video.as_ref() {
+            crate::ui::pages::watch::player_stopped(&video.id);
+        }
         self.playback_timing = None;
         self.keyboard_feedback = None;
         self.preloaded_until = 0.0;

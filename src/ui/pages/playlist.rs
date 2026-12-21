@@ -963,7 +963,16 @@ impl Render for PlaylistPage {
                 col.into_any_element()
             }
         };
-        page_scroll("pl-scroll", &self.scroll).child(div().flex().items_start().gap_6().px_6().pt_6().pb_24().child(header).child(list))
+        page_scroll("pl-scroll", &self.scroll).child(
+            div().flex().items_start().gap_6().px_6().pt_6().pb_24()
+                .child(header)
+                .child(
+                    div().w_full().flex().flex_col().child(list)
+                        .when(self.continuation.is_none() && !self.loading_more && !self.load_failed && count_entries > 0, |d| {
+                            d.child(end_of_feed_note(cx))
+                        }),
+                ),
+        )
     }
 }
 

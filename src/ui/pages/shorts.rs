@@ -54,6 +54,9 @@ pub struct ShortsPage {
     comments_more: bool,
     /// opened reply threads, by comment id
     replies: HashMap<String, Load<(Vec<Comment>, Option<String>)>>,
+    translated_comments: HashMap<String, String>,
+    show_original_comments: HashSet<String>,
+    translation_loading: HashSet<String>,
     reply_order: VecDeque<String>,
     reply_request_serial: u64,
     reply_requests: HashMap<String, u64>,
@@ -113,6 +116,9 @@ impl ShortsPage {
             comments_for: String::new(),
             comments_more: false,
             replies: HashMap::new(),
+            translated_comments: HashMap::new(),
+            show_original_comments: HashSet::new(),
+            translation_loading: HashSet::new(),
             reply_order: VecDeque::new(),
             reply_request_serial: 0,
             reply_requests: HashMap::new(),
@@ -743,6 +749,32 @@ impl ShortsPage {
         )
     }
 
+    fn translate_comment(&mut self, id: String, original: String, cx: &mut Context<Self>) {
+        if self.translated_comments.contains_key(&id) || !self.translation_loading.insert(id.clone()) {
+            return;
+        }
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = blocking(move || innertube::translate_comment(&original, "uk")).await;
+            let _ = this.update(cx, |this, cx| {
+                this.translation_loading.remove(&id);
+                match result {
+                    Ok(text) if !text.trim().is_empty() => {
+                        if this.translated_comments.len() >= 160 {
+                            if let Some(oldest) = this.translated_comments.keys().next().cloned() {
+                                this.translated_comments.remove(&oldest);
+                                this.show_original_comments.remove(&oldest);
+                            }
+                        }
+                        this.translated_comments.insert(id, text);
+                    }
+                    _ => toast(cx, t("Could not translate this comment")),
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
     fn toggle_comment_like(&mut self, comment: Comment, cx: &mut Context<Self>) {
         let Some(account) = self.comment_account() else { return };
         let id = comment.id;
@@ -798,6 +830,12 @@ impl ShortsPage {
     fn comment_row(&mut self, c: &Comment, is_reply: bool, thread: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
         let cid = c.id.clone();
+        let translated_text = self.translated_comments.get(&c.id).cloned();
+        let showing_original = self.show_original_comments.contains(&c.id);
+        let mut displayed_comment = c.clone();
+        if let Some(text) = translated_text.as_ref().filter(|_| !showing_original) {
+            displayed_comment.text = text.clone();
+        }
         let open = self.replies.contains_key(&c.id);
         let size = if is_reply { 24. } else { 32. };
         let a = avatar(c.author_avatar.as_deref(), px(size), &c.author, cx).into_any_element();
@@ -874,7 +912,7 @@ impl ShortsPage {
                                     .on_click(move |ev, window, app| crate::ui::app::open_menu(ev.position(), items.clone(), window, app)))
                             }),
                     )
-                    .child(div().text_sm().text_color(p.text).child(comment_body(format!("sct-{}", c.id), c, cx)))
+                    .child(div().text_sm().text_color(p.text).child(comment_body(format!("sct-{}", c.id), &displayed_comment, cx)))
                     .child(
                         div()
                             .flex()
@@ -921,6 +959,40 @@ impl ShortsPage {
                                 )
                             })
                             .when(c.hearted, |d| d.child(icon("heart").size_4().text_color(rgb(0xff0033))))
+                            .child({
+                                let id = c.id.clone();
+                                let original = c.text.clone();
+                                let loading = self.translation_loading.contains(&c.id);
+                                let has_translation = translated_text.is_some();
+                                let label = if loading {
+                                    "Translating…"
+                                } else if has_translation && !showing_original {
+                                    "Show original"
+                                } else if has_translation {
+                                    "Show translation"
+                                } else {
+                                    "Translate to Ukrainian"
+                                };
+                                div()
+                                    .id(SharedString::from(format!("sh-comment-translate-{id}")))
+                                    .px_1()
+                                    .text_xs()
+                                    .text_color(p.link)
+                                    .child(t(label))
+                                    .when(!loading, |button| button.cursor_pointer().hover(move |s| s.bg(p.hover))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if has_translation {
+                                                if showing_original {
+                                                    this.show_original_comments.remove(&id);
+                                                } else {
+                                                    this.show_original_comments.insert(id.clone());
+                                                }
+                                                cx.notify();
+                                            } else {
+                                                this.translate_comment(id.clone(), original.clone(), cx);
+                                            }
+                                        })))
+                            })
                             .children(toggle),
                     )
                     .children(self.comment_editor(Some(&c.id), cx)),

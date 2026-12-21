@@ -21,26 +21,23 @@
   <img src="docs/screenshots/readme-hero.jpg" alt="ShkarpetTube home screen" width="100%">
 </p>
 
-## Що змінено порівняно з оригінальним Stream Tube Desktop
+## Що змінилося у ShkarpetTube
 
-ShkarpetTube розвивається на основі [Stream Tube Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop). Нижче — зміни й доповнення саме цього форку, а не перелік усіх можливостей, успадкованих від оригіналу.
+Форк [Stream Tube Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop) із власним брендингом і окремим каналом випусків.
 
-- **Власна ідентичність і оновлення.** Назва ShkarpetTube, власні посилання, брендинг і GitHub-канал збірок. Оригінальний стандартний знак YouTube використовується в заголовку цього README; назва проєкту залишається ShkarpetTube.
-- **Кешування сторінок.** Home і Subscriptions відновлюють обмежені кешовані стрічки після навігації. Кеші враховують сесію/обліковий запис, мову й регіон; приватний режим обходить постійний кеш. Сторінки каналів також повторно використовують кеш вкладок та інформації About.
-- **Кеш рекомендацій Watch.** Права колонка Up next кешується окремо для відео та контексту плейлиста. Знімки мають обмеження за кількістю записів, розміром і часом актуальності; вони ізольовані між сесіями та не використовуються в Incognito.
-- **Менше непотрібних витрат пам’яті.** Довгі списки й плейлисти використовують компактні метадані та віртуалізацію видимих карток. Завантаження зображень обмежене кількістю працівників, чергою, LRU-кешем і бюджетом декодованих даних.
-- **Локалізовані картки відео.** Кількість переглядів і компактний час публікації показуються в одному рядку на Home, у відео каналу та в Search. Скорочення чисел і часу локалізовані для 15 мов інтерфейсу.
-- **Плаваючий PiP у Windows.** Додано необов’язкове блокування співвідношення сторін за поточним відео. Розмір змінюється нативно під час перетягування всіх чотирьох країв і чотирьох кутів; вимкнення параметра повертає вільне масштабування.
-- **Керування сесією входу.** Для Google-входу використовується окремий постійний профіль Chromium, яким керує застосунок. Є перемикання облікового запису, від’єднання та забування профілю; звичайний профіль Chrome/Edge не читається.
-- **Додаткові інструменти інтерфейсу.** Quick Comments із групами й шаблонами, додаткові налаштування видимості елементів керування та локалізовані метадані сторінок.
+- **Продуктивність і кеші:** Home, Subscriptions, сторінки каналів і Up next зберігають обмежені кеші; довгі списки, вкладки, зображення та відеоплейлисти мають ліміти пам’яті й очищення.
+- **Український інтерфейс:** пріоритет української локалізації, виправлення перекладів і форматів дат/переглядів у 15 мовах; російська мова та регіон заблоковані.
+- **StopRU:** приховування російськомовних відео, а за бажанням — надсилання YouTube сигналів «Не цікавить» і «Не рекомендувати канал».
+- **Плеєр:** плаваючий PiP із нативним збереженням пропорцій у Windows, налаштовувані кнопки, керування чергою та копіювання посилання з таймкодом.
+- **Коментарі:** Quick Comments, керування власними коментарями, часові коментарі й переклад українською.
+- **Перегляд без зайвого:** SponsorBlock, DeArrow, Return YouTube Dislike, покращене завантаження зображень і зменшення непотрібних мережевих запитів.
+- **Вхід і приватність:** окремий профіль Chromium для YouTube, керування сесією, ізоляція персональних кешів і обхід кешування в Incognito.
+
+Повний технічний журнал змін — у [HANDOFF.md](HANDOFF.md). Оригінальний опис програми та слова автора збережені внизу README.
 
 ## About
 
-**ShkarpetTube** is an independent native YouTube client for Windows and Linux. It brings feeds, search, channels, playlists, Shorts, comments and a full video player into a desktop application.
-
-The interface is written in Rust with GPUI, and video playback is powered by libmpv. This is a native application, not a website wrapped in Electron.
-
-This repository is a fork of [Stream Tube Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop). The upstream project and its contributors are credited below; this repository maintains its own desktop branding, changes, documentation and release channel.
+ShkarpetTube is an independent native YouTube client for Windows and Linux, written in Rust/GPUI with libmpv playback. It is a fork of [Stream Tube Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop); upstream authorship is credited below.
 
 <p align="center">
   <a href="#about">About</a> ·
@@ -51,119 +48,6 @@ This repository is a fork of [Stream Tube Desktop](https://github.com/Avaneesh-I
   <a href="#credits">Credits</a>
 </p>
 
-## What it does
-
-**No ads, anywhere**
-- No pre-roll, mid-roll or overlay ads: the app plays the video stream directly, so YouTube's ads are never loaded
-- No promoted videos, banners or sponsored cards in Home, search or Shorts
-- Sponsor reads inside videos are skipped too, with SponsorBlock (below)
-- Nothing to install or keep updated: it isn't an ad blocker that YouTube can break, ads simply aren't part of how the app plays video
-
-**Watching**
-- Localized view counts and compact publication ages appear together on Home, channel video lists and Search cards. The labels are localized across the 15 interface languages.
-- Home and Subscriptions restore bounded cached feed snapshots when you navigate away and return, rather than rebuilding the same feed on every page switch.
-- Channel pages cache their tabs and About information to avoid unnecessary repeat requests.
-- The Watch page caches the right-hand Up next recommendations per video and playlist context, with bounded storage and session/account isolation.
-- Home, Shorts, Subscriptions, Explore categories, channels (including their courses and shows), and playlists
-- Search with filters, suggestions, recent searches and more results as you scroll
-- A personal Home without an account: "For you" recommends videos related to what you've watched and searched in the app, mixed with new uploads from your subscriptions. Signed in, Home is your own YouTube Home feed
-- A *Recently uploaded* chip on Home, like youtube.com's: videos from your Home feed and subscriptions uploaded in the last two weeks, newest first
-- Hover a video title in a grid or list to read the full title
-- Ctrl+click a link, or middle-click a video or a sidebar item, to open it in a background tab. A video's menu also has *Open in new tab*. Switch with Ctrl+Tab, Ctrl+1…9 or a click. Ctrl+T or the + button in the top bar opens a new tab. Ctrl+W or a middle click on the tab closes it.
-- Back and Forward buttons in the top bar, and your mouse's back and forward buttons work too
-- Videos made for kids (YouTube Kids) play and download like any other video
-- Old video annotations are back: notes, speech bubbles and clickable links from YouTube's annotation archive, drawn over the video where they used to be (turn them off in *Settings → Premium features* or from the player's gear menu)
-- Arabic, Hebrew and other right-to-left text is shown in the right order
-- Shorts follow your account's recommendations when you're signed in, or start from the Shorts you watched last
-- Download the current Short from the vertical player's download button
-- libmpv player with hardware decoding, codec preference (AV1, VP9 or H.264), 360p up to 4K, enhanced bitrate, speed control with a slider (remembered per channel or across videos if you want), captions you can style (font, colour, opacity, background and edge, with a live preview), chapters and seek-bar preview thumbnails
-- A chapters panel beside the player, like youtube.com: click the chapter name in the player bar (or *View all* under the description) to list every chapter with its thumbnail, follow the one playing, and jump to any of them
-- Timestamps in descriptions and comments seek the video and bring the player back into view
-- Resumes where you left off, remembers your last quality, autoplays the next video or loops, and plays whole playlists as a queue
-- Turn on *Original video titles* in Settings to show the creator's title when opening a video.
-- Hover over the video to step through available resolutions or adjust playback speed in 0.5× increments. Click the speed to reset it to 1×.
-- The picture-in-picture button opens the draggable in-app miniplayer or a floating window above other apps. Choose the mode in *Settings → Player*. On Windows, the floating PiP window can lock to the current video's aspect ratio while resizing from its edges and corners; the setting can be disabled for free resizing. Theater mode and fullscreen are also available, and the app remembers your theater setting.
-- Keeps playing when minimized, or pauses and resumes when you come back. On Windows, active video playback keeps the display awake.
-- Windows media controls can pause playback, resume it and move through the video queue.
-- Music: signed in, *Explore → Music* shows YouTube's music picks for your account, and each song plays on as its mix. Music mode, offered when a mix starts or from the player's note button, works like YouTube Music: a player bar along the bottom of every page and a *Now playing* view with the cover art or the video beside what plays next. The player bar has a volume slider, and the mouse wheel over the bar changes the volume.
-- On Windows, *Settings → General → Minimize to tray* keeps ShkarpetTube in the notification area when you minimize or close the window. Use the tray icon to reopen or quit the app.
-- Start *Cast over LAN* in Settings and open the temporary link on a phone on the same trusted network. If the desktop has more than one local address, choose the one on your phone's network. Paste a YouTube video link to play it on the desktop.
-- Turn on *Independent tab playback* and restart ShkarpetTube to play up to three tabs at once. Each tab keeps its own queue. Background tabs play audio, and a tab with a floating picture-in-picture window keeps showing video there.
-- Live streams with live chat (Top chat or every message), and chatting when signed in
-- Shorts in a vertical player that moves to the next one by itself, or open them in the regular player. Shorts comments work like a video's: replies open as threads, and you can like, reply and post comments there too
-- Hold Space or press and hold the main video to play at 2x
-- Press `+` / `-` or `>` / `<` to move to the next or previous 0.25x playback speed step
-- Hover previews: rest the pointer on a thumbnail and it plays inside it, muted, with a seek bar to skip around
-- Most replayed graph with "jump ahead", ambient glow around the player (on or off from the player's gear menu), force original audio instead of auto-dubbing
-- Aspect ratio controls for ultrawide screens, like the Ultrawidify extension: *Auto* finds a film's black bars and crops them away so it fills a 21:9 or 32:9 monitor, or pick 21:9, 18:9 or 32:9, *Zoom to fill* or *Stretch*. Choose it from the player's gear menu or *Settings → Player*, or press *Z* to cycle
-- A screenshot button in the player bar
-- Step one frame at a time with `,` or `.` while paused, or with Previous frame and Next frame in the player's right-click menu
-- Comments sorted by Top, Timed or Newest. *Timed* works like youtube.com: comments that mention a moment of the video appear as playback reaches it
-- Comments show animated GIFs, stickers and channel emojis, and replies are drawn as threads, with answers to a reply nested under it. Long comments and channel descriptions are shortened with *Read more* / *Show more*
-- Post comments and replies, and like comments, under videos and in Shorts. This uses a connected browser session: the *Connect to post comments* button in the comments sets one up
-- Quick Comments provides reusable comment groups and templates, including quick like-and-comment actions
-- Keyboard shortcuts for playback, seek, volume, captions, fullscreen, theater, picture-in-picture and the queue. Z changes the aspect ratio and Ctrl+←/→ changes chapters. Playback letter keys also work with the Russian layout.
-- Shortcuts show what they did inside the video, like on youtube.com: a play or pause icon, the seconds skipped, the volume or the new playback speed
-- "Open in external player" with no setup: it uses VLC or mpv if one is installed, otherwise your default video player, and continues from where you were
-- Right-click the video for loop, copy link (optionally at the current time), screenshot and **Stats for nerds**: resolution, codecs, dropped frames, hardware decoding, bitrate, buffer health and connection speed, updated live (also *Shift+I*)
-
-**Saves data**
-- Playlist rendering uses bounded resident models and virtualized rows; the shared image pipeline also has fixed worker, queue, entry and decoded-image limits to prevent unbounded growth.
-- Audio only mode fetches just the audio stream, so podcasts, music and talks use a fraction of the data
-- Pick a lower default quality, and turn off hover previews or seek-bar thumbnails if you're on a metered connection
-
-**Premium features, free**
-- No ads, background play, picture-in-picture, downloads, jump ahead and enhanced bitrate all work without YouTube Premium and without signing in
-
-**Less noise**
-- SponsorBlock with per-category behaviour: skip automatically, ask, only mark it on the seek bar, or ignore. Segments show on the seek bar in their category's colour, and hovering the seek bar names the segment under the pointer
-- Use your own SponsorBlock private ID and see your contribution stats (segments, skips by others, time saved)
-- DeArrow titles and thumbnails, so you see what a video is actually about
-- Return YouTube Dislike counts
-- Hide Shorts, live streams, premieres, members-only videos, watched videos, comments, related videos, description, chapters, channel avatars, view counts and Explore
-- Block channels or keywords from every feed, and bring over the channels you blocked in FreeTube (*Settings → Content filters*)
-
-**Your data stays yours**
-- Subscriptions can live locally. The feed is built by fetching each channel directly, no account needed
-- Sign in with your Google account to get your own Home feed, subscriptions, playlists, likes and subscribe button. Sign-in uses an app-owned persistent Chromium profile, with explicit account switching, disconnect and forget-profile controls; the app does not inspect your normal Chrome or Edge profile or store your Google password. ShkarpetTube opens youtube.com/activate in your default browser with the sign-in code already filled in, so you only pick your account and allow access. ShkarpetTube imports your YouTube watch history and recent searches automatically after sign-in
-- **Local Favorites need no sign-in.** Open a video’s menu, choose **Save to playlist…**, then select **Favorites**. Open **Library → Favorites** to see the videos saved on this device.
-- **YouTube playlists are separate.** Sign in to open your account’s Watch later, Liked videos and any account Favorites playlist from the sidebar. Saving a local favorite does not add it to YouTube.
-- Signed in, a video that asks to confirm you're not a bot, or an age-restricted one, plays through YouTube's TV client as your account. Other videos start through the faster default client, and your views still reach the account. The JavaScript puzzles in YouTube's stream URLs are solved with the scripts from [yt-dlp/ejs](https://github.com/yt-dlp/ejs) in a built-in QuickJS engine, or in [Deno](https://deno.com) or [Node.js](https://nodejs.org) when one is installed, which is a few times faster
-- Videos you watch in ShkarpetTube and the positions you stop at go back to your YouTube account through the same sign-in, so other devices resume where you left off. If you prefer, connect a browser session instead under *Settings → General → YouTube watch history*: sign in with a fresh browser profile (Chrome, Edge, Brave or Chromium) that is deleted afterwards, or load a `cookies.txt` file
-- Your YouTube watch history refreshes in the background and when you return to ShkarpetTube
-- History, watch later, favourites and playlists are stored in a local SQLite database, and you can pause or clear history at any time
-- Import from YouTube Takeout, NewPipe, FreeTube or OPML. Export to NewPipe JSON, YouTube CSV, OPML or a full backup
-
-**Downloads**
-- Download video or audio in any quality through yt-dlp, with SponsorBlock chapters, from a download manager with progress
-- Pick *MP4 (H.264 + AAC, 1080p)* in the Download menu, or as the default in *Settings → Downloads*, for files that TVs and older players can open
-- Save a transcript as plain text (.txt) or timestamped subtitles (.srt) from the Download menu. A single caption track downloads immediately. If several tracks are available, choose the language; automatically generated tracks are labeled in the picker.
-- Without yt-dlp it falls back to the built-in downloader (360p/720p or audio)
-- yt-dlp and FFmpeg can be fetched from inside the app, on Windows and Linux (*Settings → Downloads*), with a progress bar, so nothing has to be installed by hand
-
-**Open from the browser**
-- The [ShkarpetTube userscript](userscript/stream-tube.user.js) adds an *Open in ShkarpetTube* button to youtube.com (or press Alt+S). The video continues in the app from where you were. Install it with Tampermonkey or Violentmonkey; it can also send every video to the app by itself
-- `streamtube://open?url=<YouTube link>` links open the app, which is set up when you install it (or the first time the portable build runs)
-
-**Network**
-- A proxy setting (HTTP or SOCKS) that covers browsing, playback, thumbnails, downloads and sign-in
-- On Linux, a choice of Wayland or X11, with an automatic switch to X11 if a Wayland window never shows up (ChromeOS)
-- IPv4-only mode applies to new requests as soon as you change it. You can also choose a playback client (TV, visionOS, Android VR or yt-dlp).
-
-**Looks the way you like**
-- The desktop fork has its own ShkarpetTube name, release/update channel and branded assets. Compatibility-sensitive executable and protocol identifiers remain unchanged.
-- Ukrainian is a first-class interface language. The desktop UI ships with 15 locale catalogs, kept in key parity.
-- Dark, light or follow Windows
-- Seven accent colours used across the app, and the app icon changes colour to match, on the taskbar and on your desktop shortcuts too
-- Interface scaling, density, thumbnail corner style, grid columns, start page, language and region
-- English, Arabic, Azerbaijani, French, German, Japanese, Kazakh, Russian, Spanish (Latin America), Turkish, Ukrainian, Vietnamese, Simplified Chinese and Traditional Chinese in *Settings → General → App language*. YouTube has a separate language setting.
-- Smooth page, dialog and menu transitions, and mouse-wheel scrolling that glides instead of jumping
-- Scrollbars you can drag (shown on hover, or always), and pages scroll from the keyboard too: Page Up/Down, Home/End, the arrow keys and Space
-- Optional middle-click autoscroll in Settings → General. Hold the middle button while moving the pointer and release to stop, or middle-click to start and click again to stop.
-- Fits narrow windows like youtube.com: the sidebar shrinks to icons and then opens as a slide-over menu, and Home's category chips scroll sideways with arrow buttons. The sidebar remembers whether you left it open
-
-**Keeps itself up to date**
-- Checks for new releases at startup and installs them in one click, and can update yt-dlp for you. Every download is checked against its SHA-256 before it is used
 
 ## Screenshots
 
@@ -355,6 +239,126 @@ src/
 
 Pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build,
 what makes a PR easy to merge, and what won't be accepted.
+
+
+<details>
+<summary>Original Stream Tube Desktop description — preserved from the original author's README</summary>
+
+## What it does
+
+**No ads, anywhere**
+- No pre-roll, mid-roll or overlay ads: the app plays the video stream directly, so YouTube's ads are never loaded
+- No promoted videos, banners or sponsored cards in Home, search or Shorts
+- Sponsor reads inside videos are skipped too, with SponsorBlock (below)
+- Nothing to install or keep updated: it isn't an ad blocker that YouTube can break, ads simply aren't part of how the app plays video
+
+**Watching**
+- Localized view counts and compact publication ages appear together on Home, channel video lists and Search cards. The labels are localized across the 15 interface languages.
+- Home and Subscriptions restore bounded cached feed snapshots when you navigate away and return, rather than rebuilding the same feed on every page switch.
+- Channel pages cache their tabs and About information to avoid unnecessary repeat requests.
+- The Watch page caches the right-hand Up next recommendations per video and playlist context, with bounded storage and session/account isolation.
+- Home, Shorts, Subscriptions, Explore categories, channels (including their courses and shows), and playlists
+- Search with filters, suggestions, recent searches and more results as you scroll
+- A personal Home without an account: "For you" recommends videos related to what you've watched and searched in the app, mixed with new uploads from your subscriptions. Signed in, Home is your own YouTube Home feed
+- A *Recently uploaded* chip on Home, like youtube.com's: videos from your Home feed and subscriptions uploaded in the last two weeks, newest first
+- Hover a video title in a grid or list to read the full title
+- Ctrl+click a link, or middle-click a video or a sidebar item, to open it in a background tab. A video's menu also has *Open in new tab*. Switch with Ctrl+Tab, Ctrl+1…9 or a click. Ctrl+T or the + button in the top bar opens a new tab. Ctrl+W or a middle click on the tab closes it.
+- Back and Forward buttons in the top bar, and your mouse's back and forward buttons work too
+- Videos made for kids (YouTube Kids) play and download like any other video
+- Old video annotations are back: notes, speech bubbles and clickable links from YouTube's annotation archive, drawn over the video where they used to be (turn them off in *Settings → Premium features* or from the player's gear menu)
+- Arabic, Hebrew and other right-to-left text is shown in the right order
+- Shorts follow your account's recommendations when you're signed in, or start from the Shorts you watched last
+- Download the current Short from the vertical player's download button
+- libmpv player with hardware decoding, codec preference (AV1, VP9 or H.264), 360p up to 4K, enhanced bitrate, speed control with a slider (remembered per channel or across videos if you want), captions you can style (font, colour, opacity, background and edge, with a live preview), chapters and seek-bar preview thumbnails
+- A chapters panel beside the player, like youtube.com: click the chapter name in the player bar (or *View all* under the description) to list every chapter with its thumbnail, follow the one playing, and jump to any of them
+- Timestamps in descriptions and comments seek the video and bring the player back into view
+- Resumes where you left off, remembers your last quality, autoplays the next video or loops, and plays whole playlists as a queue
+- Turn on *Original video titles* in Settings to show the creator's title when opening a video.
+- Hover over the video to step through available resolutions or adjust playback speed in 0.5× increments. Click the speed to reset it to 1×.
+- The picture-in-picture button opens the draggable in-app miniplayer or a floating window above other apps. Choose the mode in *Settings → Player*. On Windows, the floating PiP window can lock to the current video's aspect ratio while resizing from its edges and corners; the setting can be disabled for free resizing. Theater mode and fullscreen are also available, and the app remembers your theater setting.
+- Keeps playing when minimized, or pauses and resumes when you come back. On Windows, active video playback keeps the display awake.
+- Windows media controls can pause playback, resume it and move through the video queue.
+- Music: signed in, *Explore → Music* shows YouTube's music picks for your account, and each song plays on as its mix. Music mode, offered when a mix starts or from the player's note button, works like YouTube Music: a player bar along the bottom of every page and a *Now playing* view with the cover art or the video beside what plays next. The player bar has a volume slider, and the mouse wheel over the bar changes the volume.
+- On Windows, *Settings → General → Minimize to tray* keeps ShkarpetTube in the notification area when you minimize or close the window. Use the tray icon to reopen or quit the app.
+- Start *Cast over LAN* in Settings and open the temporary link on a phone on the same trusted network. If the desktop has more than one local address, choose the one on your phone's network. Paste a YouTube video link to play it on the desktop.
+- Turn on *Independent tab playback* and restart ShkarpetTube to play up to three tabs at once. Each tab keeps its own queue. Background tabs play audio, and a tab with a floating picture-in-picture window keeps showing video there.
+- Live streams with live chat (Top chat or every message), and chatting when signed in
+- Shorts in a vertical player that moves to the next one by itself, or open them in the regular player. Shorts comments work like a video's: replies open as threads, and you can like, reply and post comments there too
+- Hold Space or press and hold the main video to play at 2x
+- Press `+` / `-` or `>` / `<` to move to the next or previous 0.25x playback speed step
+- Hover previews: rest the pointer on a thumbnail and it plays inside it, muted, with a seek bar to skip around
+- Most replayed graph with "jump ahead", ambient glow around the player (on or off from the player's gear menu), force original audio instead of auto-dubbing
+- Aspect ratio controls for ultrawide screens, like the Ultrawidify extension: *Auto* finds a film's black bars and crops them away so it fills a 21:9 or 32:9 monitor, or pick 21:9, 18:9 or 32:9, *Zoom to fill* or *Stretch*. Choose it from the player's gear menu or *Settings → Player*, or press *Z* to cycle
+- A screenshot button in the player bar
+- Step one frame at a time with `,` or `.` while paused, or with Previous frame and Next frame in the player's right-click menu
+- Comments sorted by Top, Timed or Newest. *Timed* works like youtube.com: comments that mention a moment of the video appear as playback reaches it
+- Comments show animated GIFs, stickers and channel emojis, and replies are drawn as threads, with answers to a reply nested under it. Long comments and channel descriptions are shortened with *Read more* / *Show more*
+- Post comments and replies, and like comments, under videos and in Shorts. This uses a connected browser session: the *Connect to post comments* button in the comments sets one up
+- Quick Comments provides reusable comment groups and templates, including quick like-and-comment actions
+- Keyboard shortcuts for playback, seek, volume, captions, fullscreen, theater, picture-in-picture and the queue. Z changes the aspect ratio and Ctrl+←/→ changes chapters. Playback letter keys also work with the Russian layout.
+- Shortcuts show what they did inside the video, like on youtube.com: a play or pause icon, the seconds skipped, the volume or the new playback speed
+- "Open in external player" with no setup: it uses VLC or mpv if one is installed, otherwise your default video player, and continues from where you were
+- Right-click the video for loop, copy link (optionally at the current time), screenshot and **Stats for nerds**: resolution, codecs, dropped frames, hardware decoding, bitrate, buffer health and connection speed, updated live (also *Shift+I*)
+
+**Saves data**
+- Playlist rendering uses bounded resident models and virtualized rows; the shared image pipeline also has fixed worker, queue, entry and decoded-image limits to prevent unbounded growth.
+- Audio only mode fetches just the audio stream, so podcasts, music and talks use a fraction of the data
+- Pick a lower default quality, and turn off hover previews or seek-bar thumbnails if you're on a metered connection
+
+**Premium features, free**
+- No ads, background play, picture-in-picture, downloads, jump ahead and enhanced bitrate all work without YouTube Premium and without signing in
+
+**Less noise**
+- SponsorBlock with per-category behaviour: skip automatically, ask, only mark it on the seek bar, or ignore. Segments show on the seek bar in their category's colour, and hovering the seek bar names the segment under the pointer
+- Use your own SponsorBlock private ID and see your contribution stats (segments, skips by others, time saved)
+- DeArrow titles and thumbnails, so you see what a video is actually about
+- Return YouTube Dislike counts
+- Hide Shorts, live streams, premieres, members-only videos, watched videos, comments, related videos, description, chapters, channel avatars, view counts and Explore
+- Block channels or keywords from every feed, and bring over the channels you blocked in FreeTube (*Settings → Content filters*)
+
+**Your data stays yours**
+- Subscriptions can live locally. The feed is built by fetching each channel directly, no account needed
+- Sign in with your Google account to get your own Home feed, subscriptions, playlists, likes and subscribe button. Sign-in uses an app-owned persistent Chromium profile, with explicit account switching, disconnect and forget-profile controls; the app does not inspect your normal Chrome or Edge profile or store your Google password. ShkarpetTube opens youtube.com/activate in your default browser with the sign-in code already filled in, so you only pick your account and allow access. ShkarpetTube imports your YouTube watch history and recent searches automatically after sign-in
+- **Local Favorites need no sign-in.** Open a video’s menu, choose **Save to playlist…**, then select **Favorites**. Open **Library → Favorites** to see the videos saved on this device.
+- **YouTube playlists are separate.** Sign in to open your account’s Watch later, Liked videos and any account Favorites playlist from the sidebar. Saving a local favorite does not add it to YouTube.
+- Signed in, a video that asks to confirm you're not a bot, or an age-restricted one, plays through YouTube's TV client as your account. Other videos start through the faster default client, and your views still reach the account. The JavaScript puzzles in YouTube's stream URLs are solved with the scripts from [yt-dlp/ejs](https://github.com/yt-dlp/ejs) in a built-in QuickJS engine, or in [Deno](https://deno.com) or [Node.js](https://nodejs.org) when one is installed, which is a few times faster
+- Videos you watch in ShkarpetTube and the positions you stop at go back to your YouTube account through the same sign-in, so other devices resume where you left off. If you prefer, connect a browser session instead under *Settings → General → YouTube watch history*: sign in with a fresh browser profile (Chrome, Edge, Brave or Chromium) that is deleted afterwards, or load a `cookies.txt` file
+- Your YouTube watch history refreshes in the background and when you return to ShkarpetTube
+- History, watch later, favourites and playlists are stored in a local SQLite database, and you can pause or clear history at any time
+- Import from YouTube Takeout, NewPipe, FreeTube or OPML. Export to NewPipe JSON, YouTube CSV, OPML or a full backup
+
+**Downloads**
+- Download video or audio in any quality through yt-dlp, with SponsorBlock chapters, from a download manager with progress
+- Pick *MP4 (H.264 + AAC, 1080p)* in the Download menu, or as the default in *Settings → Downloads*, for files that TVs and older players can open
+- Save a transcript as plain text (.txt) or timestamped subtitles (.srt) from the Download menu. A single caption track downloads immediately. If several tracks are available, choose the language; automatically generated tracks are labeled in the picker.
+- Without yt-dlp it falls back to the built-in downloader (360p/720p or audio)
+- yt-dlp and FFmpeg can be fetched from inside the app, on Windows and Linux (*Settings → Downloads*), with a progress bar, so nothing has to be installed by hand
+
+**Open from the browser**
+- The [ShkarpetTube userscript](userscript/stream-tube.user.js) adds an *Open in ShkarpetTube* button to youtube.com (or press Alt+S). The video continues in the app from where you were. Install it with Tampermonkey or Violentmonkey; it can also send every video to the app by itself
+- `streamtube://open?url=<YouTube link>` links open the app, which is set up when you install it (or the first time the portable build runs)
+
+**Network**
+- A proxy setting (HTTP or SOCKS) that covers browsing, playback, thumbnails, downloads and sign-in
+- On Linux, a choice of Wayland or X11, with an automatic switch to X11 if a Wayland window never shows up (ChromeOS)
+- IPv4-only mode applies to new requests as soon as you change it. You can also choose a playback client (TV, visionOS, Android VR or yt-dlp).
+
+**Looks the way you like**
+- The desktop fork has its own ShkarpetTube name, release/update channel and branded assets. Compatibility-sensitive executable and protocol identifiers remain unchanged.
+- Ukrainian is a first-class interface language. The desktop UI ships with 15 locale catalogs, kept in key parity.
+- Dark, light or follow Windows
+- Seven accent colours used across the app, and the app icon changes colour to match, on the taskbar and on your desktop shortcuts too
+- Interface scaling, density, thumbnail corner style, grid columns, start page, language and region
+- English, Arabic, Azerbaijani, French, German, Japanese, Kazakh, Russian, Spanish (Latin America), Turkish, Ukrainian, Vietnamese, Simplified Chinese and Traditional Chinese in *Settings → General → App language*. YouTube has a separate language setting.
+- Smooth page, dialog and menu transitions, and mouse-wheel scrolling that glides instead of jumping
+- Scrollbars you can drag (shown on hover, or always), and pages scroll from the keyboard too: Page Up/Down, Home/End, the arrow keys and Space
+- Optional middle-click autoscroll in Settings → General. Hold the middle button while moving the pointer and release to stop, or middle-click to start and click again to stop.
+- Fits narrow windows like youtube.com: the sidebar shrinks to icons and then opens as a slide-over menu, and Home's category chips scroll sideways with arrow buttons. The sidebar remembers whether you left it open
+
+**Keeps itself up to date**
+- Checks for new releases at startup and installs them in one click, and can update yt-dlp for you. Every download is checked against its SHA-256 before it is used
+
+</details>
 
 ## Credits
 

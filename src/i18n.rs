@@ -55,7 +55,7 @@ impl AppLanguage {
         (Self::German, "Deutsch"),
         (Self::Polish, "Polski"),
         (Self::PortugueseBrazil, "Português (Brasil)"),
-        (Self::Russian, "Р̶у̶с̶с̶к̶и̶й̶"),
+        (Self::Russian, "Русский"),
         (Self::Turkish, "Türkçe"),
         (Self::Ukrainian, "Українська"),
         (Self::French, "Français"),
@@ -126,10 +126,105 @@ impl AppLanguage {
         })
     }
 
+    fn special_translation(self, source: &str) -> Option<&'static str> {
+        Some(match (self, source) {
+            (Self::Arabic, "Translate to Ukrainian") => "ترجمة إلى الأوكرانية",
+            (Self::Arabic, "Show original") => "عرض الأصل",
+            (Self::Arabic, "Show translation") => "عرض الترجمة",
+            (Self::Arabic, "Translating…") => "جارٍ الترجمة…",
+            (Self::Arabic, "Could not translate this comment") => "تعذرت ترجمة هذا التعليق",
+            (Self::Azerbaijani, "Translate to Ukrainian") => "Ukrayna dilinə tərcümə et",
+            (Self::Azerbaijani, "Show original") => "Orijinalı göstər",
+            (Self::Azerbaijani, "Show translation") => "Tərcüməni göstər",
+            (Self::Azerbaijani, "Translating…") => "Tərcümə edilir…",
+            (Self::Azerbaijani, "Could not translate this comment") => "Bu şərhi tərcümə etmək mümkün olmadı",
+            (Self::German, "Translate to Ukrainian") => "Ins Ukrainische übersetzen",
+            (Self::German, "Show original") => "Original anzeigen",
+            (Self::German, "Show translation") => "Übersetzung anzeigen",
+            (Self::German, "Translating…") => "Wird übersetzt…",
+            (Self::German, "Could not translate this comment") => "Dieser Kommentar konnte nicht übersetzt werden",
+            (Self::SpanishLatinAmerica, "Translate to Ukrainian") => "Traducir al ucraniano",
+            (Self::SpanishLatinAmerica, "Show original") => "Mostrar original",
+            (Self::SpanishLatinAmerica, "Show translation") => "Mostrar traducción",
+            (Self::SpanishLatinAmerica, "Translating…") => "Traduciendo…",
+            (Self::SpanishLatinAmerica, "Could not translate this comment") => "No se pudo traducir este comentario",
+            (Self::French, "Translate to Ukrainian") => "Traduire en ukrainien",
+            (Self::French, "Show original") => "Afficher l’original",
+            (Self::French, "Show translation") => "Afficher la traduction",
+            (Self::French, "Translating…") => "Traduction en cours…",
+            (Self::French, "Could not translate this comment") => "Impossible de traduire ce commentaire",
+            (Self::Japanese, "Translate to Ukrainian") => "ウクライナ語に翻訳",
+            (Self::Japanese, "Show original") => "原文を表示",
+            (Self::Japanese, "Show translation") => "翻訳を表示",
+            (Self::Japanese, "Translating…") => "翻訳中…",
+            (Self::Japanese, "Could not translate this comment") => "このコメントを翻訳できませんでした",
+            (Self::Kazakh, "Translate to Ukrainian") => "Украин тіліне аудару",
+            (Self::Kazakh, "Show original") => "Түпнұсқаны көрсету",
+            (Self::Kazakh, "Show translation") => "Аударманы көрсету",
+            (Self::Kazakh, "Translating…") => "Аударылуда…",
+            (Self::Kazakh, "Could not translate this comment") => "Бұл пікірді аудару мүмкін болмады",
+            (Self::Polish, "Translate to Ukrainian") => "Przetłumacz na ukraiński",
+            (Self::Polish, "Show original") => "Pokaż oryginał",
+            (Self::Polish, "Show translation") => "Pokaż tłumaczenie",
+            (Self::Polish, "Translating…") => "Tłumaczenie…",
+            (Self::Polish, "Could not translate this comment") => "Nie udało się przetłumaczyć tego komentarza",
+            (Self::PortugueseBrazil, "Translate to Ukrainian") => "Traduzir para ucraniano",
+            (Self::PortugueseBrazil, "Show original") => "Mostrar original",
+            (Self::PortugueseBrazil, "Show translation") => "Mostrar tradução",
+            (Self::PortugueseBrazil, "Translating…") => "Traduzindo…",
+            (Self::PortugueseBrazil, "Could not translate this comment") => "Não foi possível traduzir este comentário",
+            (Self::Russian, "Translate to Ukrainian") => "Перевести на украинский",
+            (Self::Russian, "Show original") => "Показать оригинал",
+            (Self::Russian, "Show translation") => "Показать перевод",
+            (Self::Russian, "Translating…") => "Перевод…",
+            (Self::Russian, "Could not translate this comment") => "Не удалось перевести этот комментарий",
+            (Self::Turkish, "Translate to Ukrainian") => "Ukraynacaya çevir",
+            (Self::Turkish, "Show original") => "Orijinali göster",
+            (Self::Turkish, "Show translation") => "Çeviriyi göster",
+            (Self::Turkish, "Translating…") => "Çevriliyor…",
+            (Self::Turkish, "Could not translate this comment") => "Bu yorum çevrilemedi",
+            (Self::Ukrainian, "Translate to Ukrainian") => "Перекласти українською",
+            (Self::Ukrainian, "Show original") => "Показати оригінал",
+            (Self::Ukrainian, "Show translation") => "Показати переклад",
+            (Self::Ukrainian, "Translating…") => "Перекладаємо…",
+            (Self::Ukrainian, "Could not translate this comment") => "Не вдалося перекласти цей коментар",
+            (Self::Vietnamese, "Translate to Ukrainian") => "Dịch sang tiếng Ukraina",
+            (Self::Vietnamese, "Show original") => "Hiện bản gốc",
+            (Self::Vietnamese, "Show translation") => "Hiện bản dịch",
+            (Self::Vietnamese, "Translating…") => "Đang dịch…",
+            (Self::Vietnamese, "Could not translate this comment") => "Không thể dịch bình luận này",
+            (Self::ChineseSimplified, "Translate to Ukrainian") => "翻译成乌克兰语",
+            (Self::ChineseSimplified, "Show original") => "显示原文",
+            (Self::ChineseSimplified, "Show translation") => "显示译文",
+            (Self::ChineseSimplified, "Translating…") => "正在翻译…",
+            (Self::ChineseSimplified, "Could not translate this comment") => "无法翻译此评论",
+            (Self::ChineseTraditional, "Translate to Ukrainian") => "翻譯成烏克蘭語",
+            (Self::ChineseTraditional, "Show original") => "顯示原文",
+            (Self::ChineseTraditional, "Show translation") => "顯示譯文",
+            (Self::ChineseTraditional, "Translating…") => "正在翻譯…",
+            (Self::ChineseTraditional, "Could not translate this comment") => "無法翻譯這則留言",
+            (Self::Arabic, "That's all for now. Take a little break from YouTube.") => "هذا كل شيء الآن. خذ استراحة قصيرة من YouTube.",
+            (Self::Azerbaijani, "That's all for now. Take a little break from YouTube.") => "Hələlik bu qədər. YouTube-dan bir az fasilə ver.",
+            (Self::German, "That's all for now. Take a little break from YouTube.") => "Das war's erst einmal. Mach eine kleine YouTube-Pause.",
+            (Self::SpanishLatinAmerica, "That's all for now. Take a little break from YouTube.") => "Eso es todo por ahora. Tómate un pequeño descanso de YouTube.",
+            (Self::French, "That's all for now. Take a little break from YouTube.") => "C’est tout pour le moment. Fais une petite pause de YouTube.",
+            (Self::Japanese, "That's all for now. Take a little break from YouTube.") => "今はここまでです。YouTubeを少し休憩しましょう。",
+            (Self::Kazakh, "That's all for now. Take a little break from YouTube.") => "Әзірге осы. YouTube-тен аздап үзіліс жаса.",
+            (Self::Polish, "That's all for now. Take a little break from YouTube.") => "Na razie to wszystko. Zrób sobie krótką przerwę od YouTube.",
+            (Self::PortugueseBrazil, "That's all for now. Take a little break from YouTube.") => "Por enquanto, é só. Faça uma pequena pausa do YouTube.",
+            (Self::Russian, "That's all for now. Take a little break from YouTube.") => "На этом пока всё. Сделайте небольшой перерыв от YouTube.",
+            (Self::Turkish, "That's all for now. Take a little break from YouTube.") => "Şimdilik bu kadar. YouTube'a biraz ara ver.",
+            (Self::Ukrainian, "That's all for now. Take a little break from YouTube.") => "Поки це все. Зроби невеличку перерву від YouTube.",
+            (Self::Vietnamese, "That's all for now. Take a little break from YouTube.") => "Tạm thời đến đây thôi. Hãy nghỉ YouTube một chút.",
+            (Self::ChineseSimplified, "That's all for now. Take a little break from YouTube.") => "暂时就到这里。休息一下，暂时离开 YouTube 吧。",
+            (Self::ChineseTraditional, "That's all for now. Take a little break from YouTube.") => "目前就到這裡。休息一下，暫時離開 YouTube 吧。",
+            _ => return None,
+        })
+    }
+
     fn translate(self, source: &str) -> &str {
-        self.catalog()
-            .and_then(|catalog| catalog.messages().get(source))
-            .map(String::as_str)
+        self.special_translation(source)
+            .or_else(|| self.catalog().and_then(|catalog| catalog.messages().get(source)).map(String::as_str))
             .unwrap_or(source)
     }
 }
@@ -242,6 +337,21 @@ mod tests {
             serde_json::to_value(settings).unwrap()["app_language"],
             "ru"
         );
+    }
+
+    #[test]
+    fn watch_comment_translation_controls_are_localized() {
+        assert_eq!(AppLanguage::Ukrainian.translate("Translate to Ukrainian"), "Перекласти українською");
+        assert_eq!(AppLanguage::Ukrainian.translate("Show original"), "Показати оригінал");
+        assert_eq!(AppLanguage::Ukrainian.translate("Show translation"), "Показати переклад");
+        assert_eq!(AppLanguage::Ukrainian.translate("Translating…"), "Перекладаємо…");
+        assert_eq!(AppLanguage::Ukrainian.translate("Could not translate this comment"), "Не вдалося перекласти цей коментар");
+        assert_eq!(AppLanguage::Ukrainian.translate("That's all for now. Take a little break from YouTube."), "Поки це все. Зроби невеличку перерву від YouTube.");
+        for language in AppLanguage::OPTIONS.iter().map(|(language, _)| *language) {
+            for source in ["Translate to Ukrainian", "Show original", "Show translation", "Translating…", "Could not translate this comment"] {
+                assert!(!language.translate(source).trim().is_empty());
+            }
+        }
     }
 
     #[test]

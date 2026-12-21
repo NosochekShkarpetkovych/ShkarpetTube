@@ -592,6 +592,7 @@ impl Render for ChannelPage {
                     let (_, w) = grid_columns(width, 200.0, window.rem_size());
                     let mut col = div().flex().flex_col().gap_6().child(grid(items.iter().filter_map(|i| i.as_video()).map(|v| shorts_card(v, w, cx)).collect(), width));
                     if at_limit { col = col.child(div().pt_3().text_sm().text_color(p.text2).child(t("Search results limit reached"))); }
+                    if !has_more && !self.loading_more { col = col.child(end_of_feed_note(cx)); }
                     col.into_any_element()
                 } else {
                     let (_, w) = grid_columns(width, 280.0, window.rem_size());
@@ -600,6 +601,7 @@ impl Render for ChannelPage {
                         col = col.child(spinner(cx));
                     }
                     if at_limit { col = col.child(div().text_sm().text_color(p.text2).child(t("Search results limit reached"))); }
+                    if !has_more && !self.loading_more { col = col.child(end_of_feed_note(cx)); }
                     col.into_any_element()
                 }
             }

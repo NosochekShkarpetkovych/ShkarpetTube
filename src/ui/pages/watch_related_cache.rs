@@ -38,7 +38,7 @@ fn digest(input: &str) -> String {
 
 /// Use exactly the same source precedence as Home (dedicated browser, YouTube
 /// account, or local recommendations), without putting account names/tokens in a key.
-fn identity_key() -> Option<String> {
+pub(super) fn identity_key() -> Option<String> {
     if crate::incognito::active() {
         return None;
     }

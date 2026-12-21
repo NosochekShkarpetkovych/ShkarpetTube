@@ -5,6 +5,20 @@ use crate::ui::widgets::*;
 use crate::ui::*;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 
+fn strike_through(value: &str) -> String {
+    let mut struck = String::with_capacity(value.len() * 3);
+    for ch in value.chars() {
+        struck.push(ch);
+        struck.push('\u{0336}');
+    }
+    struck
+}
+
+fn blocked_locale_option(id: &str, code: &str) -> bool {
+    (id == "dd-lang" && code.eq_ignore_ascii_case("ru"))
+        || (id == "dd-region" && code.eq_ignore_ascii_case("RU"))
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Section {
     General,
@@ -612,13 +626,9 @@ impl SettingsPage {
             if selected {
                 label = name.to_string();
             }
-            let credit = match language {
-                AppLanguage::Azerbaijani => "POMI (MrPOMIDOR4EK)",
-                AppLanguage::Russian => "Kushida",
-                AppLanguage::Vietnamese => "byocao",
-                AppLanguage::PortugueseBrazil => "reginaldosevero",
-                _ => "",
-            };
+            // Translator handles are intentionally omitted; Russian remains
+            // visible as a locked option with the short note requested by the user.
+            let credit = if language == AppLanguage::Russian { "нє." } else { "" };
             (name.to_string(), credit.to_string(), selected, language, !language.is_selectable())
         }).collect();
         self.select("app-language", label, 280., items, set_app_language, cx)
@@ -672,6 +682,7 @@ impl SettingsPage {
                     cx.notify();
                 }));
             for (i, (name, detail, active, v, disabled)) in items.into_iter().enumerate() {
+                let name = if disabled { strike_through(&name) } else { name };
                 list = list.child(
                     div()
                         .id(SharedString::from(format!("{id}-opt{i}")))
@@ -682,7 +693,7 @@ impl SettingsPage {
                         .py_1p5()
                         .when(!disabled, |d| d.cursor_pointer().hover(move |s| s.bg(p.hover)))
                         .text_sm()
-                        .text_color(if disabled { p.text2 } else { p.text })
+                        .text_color(if disabled { p.text2.opacity(0.48) } else { p.text })
                         .when(active, |d| d.bg(p.hover).font_weight(FontWeight::MEDIUM))
                         .child(div().w_4().child(if active { icon("check").size_4().text_color(p.accent).into_any_element() } else { div().into_any_element() }))
                         .child(div().flex_1().child(name))
@@ -721,7 +732,16 @@ impl SettingsPage {
     /// A dropdown listing `list` (code, name); picks are written with `set`.
     fn dropdown(&self, id: &'static str, list: &'static [(&'static str, &'static str)], cur: String, set: fn(&mut Settings, String), cx: &mut Context<Self>) -> AnyElement {
         let label = format!("{} ({cur})", t(crate::locale::name(list, &cur)));
-        let items = list.iter().map(|(code, name)| (t(name).to_string(), code.to_string(), code.eq_ignore_ascii_case(&cur), code.to_string(), false)).collect();
+        let items = list.iter().map(|(code, name)| {
+            let disabled = blocked_locale_option(id, code);
+            (
+                t(name).to_string(),
+                code.to_string(),
+                !disabled && code.eq_ignore_ascii_case(&cur),
+                code.to_string(),
+                disabled,
+            )
+        }).collect();
         self.select(id, label, 280., items, set, cx)
     }
 
@@ -2190,5 +2210,25 @@ mod app_language_tests {
         set_app_language(&mut s, AppLanguage::German);
         assert_eq!((s.language.as_str(), s.captions_lang.as_str()), ("de", "ja"));
         assert_eq!(s.app_language, AppLanguage::German);
+    }
+}
+
+
+#[cfg(test)]
+mod locale_option_tests {
+    use super::{blocked_locale_option, strike_through};
+
+    #[test]
+    fn russian_is_locked_only_in_youtube_language_and_region_lists() {
+        assert!(blocked_locale_option("dd-lang", "ru"));
+        assert!(blocked_locale_option("dd-region", "RU"));
+        assert!(!blocked_locale_option("dd-lang", "uk"));
+        assert!(!blocked_locale_option("dd-region", "UA"));
+        assert!(!blocked_locale_option("dd-cap", "ru"));
+    }
+
+    #[test]
+    fn unavailable_label_uses_a_strikethrough_overlay() {
+        assert_eq!(strike_through("Русский"), "Р̶у̶с̶с̶к̶и̶й̶");
     }
 }
