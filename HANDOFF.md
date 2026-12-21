@@ -1,3 +1,9 @@
+## Native Windows resize tests are now part of the Cargo workspace (21.12.2026)
+
+- Added vendor/gpui-pre-windows as a workspace member using resolver 3 (matching the root edition 2024 resolver) so its library unit tests can be invoked from the repository root with the existing Cargo.lock.
+- Windows CI runs `cargo test --locked -p gpui-pre-windows --lib aspect_locked_resize_tests -- --nocapture` after the app's regular test suite. This executes the WM_SIZING 8-edge/corner geometry tests rather than merely compiling the dependency.
+- README now explicitly documents that Home, channel Videos and Search cards display localized view counts and publication ages on a single compact line.
+
 ## Azerbaijani view-count ambiguity regression (21.12.2026)
 
 - Added localized count markers (Azerbaijani baxış, Turkish görüntüleme, Vietnamese lượt xem and East Asian view labels) to the relative-time parser's exclusion list. This prevents a numeric view count from being misclassified as a publication date when a localized unit overlaps with a time abbreviation.
