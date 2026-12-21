@@ -583,12 +583,16 @@ pub fn relative_from_ts(ts: i64) -> String {
 
 /// Parse full or compact video counts across YouTube's localized labels.
 pub fn parse_count(s: &str) -> Option<u64> {
-    let normalized_digits: String = s.chars().map(|ch| {
-        ch.to_digit(10).and_then(|digit| char::from_digit(digit, 10)).unwrap_or(ch)
+    let normalized_digits: String = s.chars().map(|ch| match ch {
+        '\u{0660}'..='\u{0669}' => char::from_u32('0' as u32 + (ch as u32 - '\u{0660}' as u32)).unwrap(),
+        '\u{06f0}'..='\u{06f9}' => char::from_u32('0' as u32 + (ch as u32 - '\u{06f0}' as u32)).unwrap(),
+        '\u{066b}' => '.',
+        '\u{066c}' => ',',
+        _ => ch,
     }).collect();
     let raw = normalized_digits.trim();
     let end = raw.char_indices()
-        .find(|(_, ch)| !(ch.is_ascii_digit() || matches!(*ch, ',' | '.' | '٫' | '٬' | ' ' | '\u{00a0}' | '\u{202f}' | '\'')))
+        .find(|(_, ch)| !(ch.is_ascii_digit() || matches!(*ch, ',' | '.' | ' ' | '\u{00a0}' | '\u{202f}' | '\'')))
         .map(|(index, _)| index)
         .unwrap_or(raw.len());
     let number = raw[..end].trim();
@@ -598,7 +602,7 @@ pub fn parse_count(s: &str) -> Option<u64> {
     }
 
     let compact: String = number.chars()
-        .filter(|ch| !ch.is_whitespace() && *ch != '\u{00a0}' && *ch != '\u{202f}' && *ch != '\'' && *ch != '٬')
+        .filter(|ch| !ch.is_whitespace() && *ch != '\u{00a0}' && *ch != '\u{202f}' && *ch != '\'')
         .collect();
     let commas = compact.matches(',').count();
     let dots = compact.matches('.').count();

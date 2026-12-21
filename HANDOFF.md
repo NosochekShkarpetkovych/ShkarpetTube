@@ -1,3 +1,9 @@
+## Arabic digit normalization correction (21.12.2026)
+
+- Rust `char::to_digit(10)` does not cover Arabic Unicode decimal digit blocks, so replaced it with explicit Arabic-Indic U+0660–U+0669 and Eastern Arabic-Indic U+06F0–U+06F9 mappings.
+- Arabic decimal separator U+066B maps to `.` and grouping separator U+066C maps to `,`, then the existing culture-agnostic grouping/decimal normalization runs.
+- Parser tests use Arabic-Indic numbers and separators to guard the real Unicode path.
+
 ## Arabic/Kazakh localized number parsing (21.12.2026)
 
 - Added Arabic thousand/million/billion word aliases and Kazakh `мың` to parse_count.
