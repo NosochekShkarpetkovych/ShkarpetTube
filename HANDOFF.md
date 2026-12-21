@@ -1,3 +1,9 @@
+## Arabic/Kazakh localized number parsing (21.12.2026)
+
+- Added Arabic thousand/million/billion word aliases and Kazakh `мың` to parse_count.
+- Arabic-Indic digits are normalized to ASCII decimal digits. Arabic decimal separator `٫` is accepted; Arabic thousands separator `٬` is discarded during normalization.
+- Regression tests cover 125 ألف, 1.2 مليون, 1.2 مليار and 125 мың view labels. This ensures Arabic/Kazakh count values are not truncated or left unscaled.
+
 ## Watch cache module path resolution (21.12.2026)
 
 - `watch.rs` imports its sibling cache module explicitly through `super::watch_related_cache`, avoiding reliance on parent-module name lookup. This is a source-organization correction only; cache semantics and bounds are unchanged.

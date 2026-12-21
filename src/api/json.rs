@@ -583,9 +583,12 @@ pub fn relative_from_ts(ts: i64) -> String {
 
 /// Parse full or compact video counts across YouTube's localized labels.
 pub fn parse_count(s: &str) -> Option<u64> {
-    let raw = s.trim();
+    let normalized_digits: String = s.chars().map(|ch| {
+        ch.to_digit(10).and_then(|digit| char::from_digit(digit, 10)).unwrap_or(ch)
+    }).collect();
+    let raw = normalized_digits.trim();
     let end = raw.char_indices()
-        .find(|(_, ch)| !(ch.is_ascii_digit() || matches!(*ch, ',' | '.' | ' ' | '\u{00a0}' | '\u{202f}' | '\'')))
+        .find(|(_, ch)| !(ch.is_ascii_digit() || matches!(*ch, ',' | '.' | '٫' | '٬' | ' ' | '\u{00a0}' | '\u{202f}' | '\'')))
         .map(|(index, _)| index)
         .unwrap_or(raw.len());
     let number = raw[..end].trim();
@@ -595,7 +598,7 @@ pub fn parse_count(s: &str) -> Option<u64> {
     }
 
     let compact: String = number.chars()
-        .filter(|ch| !ch.is_whitespace() && *ch != '\u{00a0}' && *ch != '\u{202f}' && *ch != '\'')
+        .filter(|ch| !ch.is_whitespace() && *ch != '\u{00a0}' && *ch != '\u{202f}' && *ch != '\'' && *ch != '٬')
         .collect();
     let commas = compact.matches(',').count();
     let dots = compact.matches('.').count();
@@ -632,11 +635,11 @@ pub fn parse_count(s: &str) -> Option<u64> {
     let number: f64 = normalized.parse().ok()?;
     let unit = suffix.split_whitespace().next().unwrap_or("").trim_matches(|ch: char| ch == '.' || ch == ',');
     let multiplier = if suffix.contains("mil millones") || suffix.contains("mil milhões")
-        || ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "md", "tỷ", "十億", "十亿", "십억"]
+        || ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "md", "tỷ", "مليار", "مليارات", "十億", "十亿", "십억"]
             .iter().any(|word| suffix.contains(word))
         || matches!(unit, "b" | "bn" | "mr" | "bi") {
         1e9
-    } else if ["млн", "мільйон", "million", "millón", "millones", "milhão", "milhões", "mio", "mln", "百万", "百萬", "백만", "triệu"]
+    } else if ["млн", "мільйон", "million", "millón", "millones", "milhão", "milhões", "mio", "mln", "مليون", "ملايين", "百万", "百萬", "백만", "triệu"]
         .iter().any(|word| suffix.contains(word))
         || matches!(unit, "m" | "mn" | "mi" | "tr") {
         1e6
@@ -644,7 +647,7 @@ pub fn parse_count(s: &str) -> Option<u64> {
         1e7
     } else if suffix.contains("億") || suffix.contains("亿") || suffix.contains("억") || suffix.contains("万") || suffix.contains("만") {
         if suffix.contains("億") || suffix.contains("亿") || suffix.contains("억") { 1e8 } else { 1e4 }
-    } else if ["тис", "тыс", "thousand", "тысяч", "千", "천", "nghìn", "mil ", "tsd", "tys", "min "]
+    } else if ["тис", "тыс", "thousand", "тысяч", "мың", "ألف", "آلاف", "千", "천", "nghìn", "mil ", "tsd", "tys", "min "]
         .iter().any(|word| suffix.contains(word))
         || matches!(unit, "k" | "tsd" | "tys" | "min") {
         1e3
@@ -711,6 +714,10 @@ mod count_tests {
         assert_eq!(parse_count("1十亿次观看"), Some(1_000_000_000));
         assert_eq!(parse_count("1.2千万回視聴"), Some(12_000_000));
         assert_eq!(parse_count("1,2 Md de vues"), Some(1_200_000_000));
+        assert_eq!(parse_count("١٢٥ ألف مشاهدة"), Some(125_000));
+        assert_eq!(parse_count("١٫٢ مليون مشاهدة"), Some(1_200_000));
+        assert_eq!(parse_count("١٫٢ مليار مشاهدة"), Some(1_200_000_000));
+        assert_eq!(parse_count("125 мың қаралым"), Some(125_000));
     }
 }
 
