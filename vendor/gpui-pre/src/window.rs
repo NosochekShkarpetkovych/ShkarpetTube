@@ -3124,6 +3124,13 @@ impl Window {
         self.platform_window.resize(size);
     }
 
+    /// Keep native edge and corner resizing at the supplied content aspect ratio.
+    /// Passing None restores ordinary free-form resizing.
+    pub fn set_resize_aspect_ratio(&mut self, ratio: Option<f32>) {
+        let ratio = ratio.filter(|value| value.is_finite() && *value >= 0.1 && *value <= 10.0);
+        self.platform_window.set_resize_aspect_ratio(ratio);
+    }
+
     /// Returns whether or not the window is currently fullscreen
     pub fn is_fullscreen(&self) -> bool {
         self.platform_window.is_fullscreen()

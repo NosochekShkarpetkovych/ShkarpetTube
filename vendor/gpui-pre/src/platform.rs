@@ -1269,6 +1269,8 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         false
     }
     fn resize(&mut self, size: Size<Pixels>);
+    /// Constrain native interactive resizing to a fixed content aspect ratio when supported.
+    fn set_resize_aspect_ratio(&self, _ratio: Option<f32>) {}
     fn scale_factor(&self) -> f32;
     fn appearance(&self) -> WindowAppearance;
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>>;

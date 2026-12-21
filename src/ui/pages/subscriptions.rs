@@ -92,7 +92,7 @@ fn load_account_feed(account_key: u64, session: Arc<()>) -> Option<AccountFeed> 
     {
         return None;
     }
-    let mut cache: CachedAccountFeed = serde_json::from_str(&raw).ok()?;
+    let cache: CachedAccountFeed = serde_json::from_str(&raw).ok()?;
     if !cached_account_feed_is_valid(
         &cache,
         account_key,

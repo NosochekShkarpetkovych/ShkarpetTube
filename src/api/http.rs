@@ -245,6 +245,40 @@ fn read_at_most(reader: impl Read, max_bytes: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Downloads a response with a hard byte limit and refuses all HTTP redirects.
+/// Use for signed, host-allowlisted URLs so a redirect cannot escape the validated origin.
+pub fn get_bytes_limited_no_redirect(
+    url: &str,
+    headers: &[(&str, &str)],
+    max_bytes: usize,
+) -> Result<Vec<u8>> {
+    let mut req = agent().get(url).config().max_redirects(0).build();
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let mut resp = req.call().with_context(|| format!("GET {url}"))?;
+    let status = resp.status().as_u16();
+    if status >= 300 {
+        anyhow::bail!("HTTP {status} for {url}; redirects are disabled");
+    }
+    if let Some(length) = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        if length > u64::try_from(max_bytes).unwrap_or(u64::MAX) {
+            anyhow::bail!("response exceeds the {max_bytes}-byte limit");
+        }
+    }
+    let reader = resp
+        .body_mut()
+        .with_config()
+        .limit(u64::try_from(max_bytes).unwrap_or(u64::MAX).saturating_add(1))
+        .reader();
+    read_at_most(reader, max_bytes)
+}
+
 /// Downloads a response with a caller-supplied hard byte limit.
 pub fn get_bytes_limited(url: &str, headers: &[(&str, &str)], max_bytes: usize) -> Result<Vec<u8>> {
     let mut req = agent().get(url);

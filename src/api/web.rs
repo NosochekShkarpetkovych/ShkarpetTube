@@ -26,14 +26,15 @@ pub(super) const WEB_VERSION: &str = "2.20261125.00.00";
 const ORIGIN: &str = "https://www.youtube.com";
 const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26next%3Dhttps%253A%252F%252Fwww.youtube.com%252F";
 const YOUTUBE_HOME_URL: &str = "https://www.youtube.com/";
+const GOOGLE_ACCOUNT_CHOOSER_URL: &str = "https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fwww.youtube.com%2F";
 const SIGN_IN_PROFILE_DIR: &str = "signin-browser-profile";
 
 fn sign_in_profile_path(data_dir: &std::path::Path) -> PathBuf {
     data_dir.join(SIGN_IN_PROFILE_DIR)
 }
 
-fn sign_in_start_url(has_existing_login: bool) -> &'static str {
-    if has_existing_login { YOUTUBE_HOME_URL } else { SIGN_IN_URL }
+fn sign_in_start_url(has_existing_login: bool, switch_account: bool) -> &'static str {
+    if switch_account { GOOGLE_ACCOUNT_CHOOSER_URL } else if has_existing_login { YOUTUBE_HOME_URL } else { SIGN_IN_URL }
 }
 
 fn prepare_sign_in_profile(profile: &std::path::Path) -> Result<()> {
@@ -127,6 +128,13 @@ pub(crate) fn cache_identity_key() -> Option<u64> {
 /// Whether the browser sign-in is connected.
 pub fn connected() -> bool {
     !crate::incognito::active() && has_stored_session()
+}
+
+/// Display name associated with the account remembered by the dedicated browser profile.
+/// Kept separately so it remains visible after a soft Disconnect.
+pub fn saved_profile_account_name() -> Option<String> {
+    crate::store::kv_get("web_saved_profile_account")
+        .filter(|name| !name.trim().is_empty())
 }
 
 /// The account name the browser session belongs to.
@@ -236,6 +244,44 @@ pub fn mark_expired() {
 /// Whether YouTube refused the stored browser session (see [`mark_expired`]).
 pub fn expired() -> bool {
     EXPIRED.load(std::sync::atomic::Ordering::SeqCst) && has_stored_session()
+}
+
+/// Whether the dedicated app-owned Chromium profile exists as a normal directory.
+pub fn has_saved_browser_profile() -> bool {
+    let profile = sign_in_profile_path(&crate::store::data_dir());
+    std::fs::symlink_metadata(profile)
+        .is_ok_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
+}
+
+/// Permanently forgets only ShkarpetTube's dedicated sign-in profile and saved cookies.
+/// The normal Chrome/Edge profile is never inspected or modified.
+pub fn forget_browser_profile() -> Result<()> {
+    let data_dir = crate::store::data_dir();
+    let profile = sign_in_profile_path(&data_dir);
+    anyhow::ensure!(
+        profile.parent() == Some(data_dir.as_path()),
+        "refusing to remove a profile outside the ShkarpetTube data directory"
+    );
+    match std::fs::symlink_metadata(&profile) {
+        Ok(metadata) => {
+            anyhow::ensure!(
+                metadata.is_dir() && !metadata.file_type().is_symlink(),
+                "refusing to remove an unexpected sign-in profile path"
+            );
+            anyhow::ensure!(
+                !profile_in_use(&profile),
+                "{}",
+                crate::i18n::t("Close the ShkarpetTube sign-in browser before forgetting its saved profile.")
+            );
+            std::fs::remove_dir_all(&profile)
+                .context("could not remove the saved ShkarpetTube browser profile")?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    disconnect();
+    crate::store::kv_set("web_saved_profile_account", "");
+    Ok(())
 }
 
 /// Whether a signed-in response says YouTube saw no signed-in account.
@@ -746,7 +792,7 @@ impl Cdp {
         Ok(v.pointer("/result/cookies").and_then(Value::as_array).cloned().unwrap_or_default())
     }
 
-    /// The selected channel comes from the YouTube page in this temporary profile.
+    /// The selected channel comes from the YouTube page in the dedicated app-owned profile.
     fn selected_page_id(&mut self) -> Result<Option<String>> {
         let tabs = self.call("Target.getTargets")?;
         let target = tabs.pointer("/result/targetInfos").and_then(Value::as_array)
@@ -798,25 +844,28 @@ fn youtube_cookies(list: &[Value]) -> BTreeMap<String, String> {
 ///
 /// Google refuses to sign in a browser that is controlled over DevTools ("This
 /// browser or app may not be secure"), so this is done in two steps on the same
-/// temporary profile: the user signs in in a plain browser window, and once that
-/// window is closed a hidden (headless) copy of the browser reads the cookies and
-/// the selected channel over the private DevTools pipes.
-pub fn browser_sign_in(cancel: Arc<AtomicBool>, ready: Arc<AtomicBool>, confirmed: Arc<AtomicBool>) -> Result<String> {
+/// persistent app-owned profile: the user signs in in a plain browser window, and
+/// once that window is closed a hidden (headless) copy reads the cookies and the
+/// selected channel over private DevTools pipes. This profile is kept for future
+/// sign-ins; it is never the user's normal Chrome/Edge profile.
+pub fn browser_sign_in(cancel: Arc<AtomicBool>, ready: Arc<AtomicBool>, confirmed: Arc<AtomicBool>, switch_account: bool) -> Result<String> {
     let (_, exe) = find_browser().ok_or_else(|| {
         anyhow!("No supported browser found. Install Google Chrome, Microsoft Edge, Brave, Vivaldi or Chromium, or import a cookies.txt file instead.")
     })?;
-    // Remove the one-time profile used by older versions, then reuse this
-    // app-owned profile for future connections. Google can remember the account,
+    // Remove the legacy temporary profile from older versions, then reuse this
+    // dedicated app-owned profile for future connections. Google can remember the account,
     // so subsequent sign-ins normally need only the channel confirmation.
     let _ = std::fs::remove_dir_all(crate::store::data_dir().join("signin-browser"));
     let profile = sign_in_profile_path(&crate::store::data_dir());
     prepare_sign_in_profile(&profile)?;
-    let start_url = sign_in_start_url(profile_has_login(&profile));
+    let start_url = sign_in_start_url(profile_has_login(&profile), switch_account);
     let result = sign_in_window(&exe, &profile, start_url, &cancel, &ready, &confirmed)
         .and_then(|()| read_signed_in_profile(&exe, &profile, &cancel));
     let (cookies, page_id) = result?;
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
-    connect(cookies, page_id)
+    let account = connect(cookies, page_id)?;
+    crate::store::kv_set("web_saved_profile_account", &account);
+    Ok(account)
 }
 
 fn sign_in_command(exe: &std::path::Path, profile: &std::path::Path) -> std::process::Command {
@@ -983,7 +1032,7 @@ fn wait_for_profile_login(profile: &std::path::Path) -> bool {
 
 /// Whether the temporary sign-in profile has landed on `https://www.youtube.com/`.
 ///
-/// The browser starts on `accounts.google.com/ServiceLogin` in an empty profile and only
+/// The browser starts on `accounts.google.com/ServiceLogin` in the dedicated profile and only
 /// navigates to `www.youtube.com` once sign-in redirects there. Unlike `Cookies`, these
 /// storage markers remain readable on Windows while the browser is open (#348).
 fn profile_reached_youtube(profile: &std::path::Path) -> bool {
@@ -1090,8 +1139,9 @@ mod sign_in_cookie_tests {
             super::sign_in_profile_path(data),
             data.join("signin-browser-profile")
         );
-        assert_eq!(super::sign_in_start_url(false), super::SIGN_IN_URL);
-        assert_eq!(super::sign_in_start_url(true), super::YOUTUBE_HOME_URL);
+        assert_eq!(super::sign_in_start_url(false, false), super::SIGN_IN_URL);
+        assert_eq!(super::sign_in_start_url(true, false), super::YOUTUBE_HOME_URL);
+        assert_eq!(super::sign_in_start_url(true, true), super::GOOGLE_ACCOUNT_CHOOSER_URL);
     }
 
     #[test]

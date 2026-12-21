@@ -61,6 +61,8 @@ while ($timer.Elapsed.TotalSeconds -lt $Seconds) {
             WorkingSetMB             = [Math]::Round($process.WorkingSet64 / 1MB, 2)
             PrivateBytesMB           = [Math]::Round($process.PrivateMemorySize64 / 1MB, 2)
             PeakWorkingSetSinceStartMB = [Math]::Round($process.PeakWorkingSet64 / 1MB, 2)
+            HandleCount               = $process.HandleCount
+            ThreadCount               = $process.Threads.Count
         })
     }
     catch {
@@ -79,9 +81,13 @@ $rows | Export-Csv -Path $fullOutputPath -NoTypeInformation -Encoding UTF8
 
 $workingSet = $rows | Measure-Object -Property WorkingSetMB -Minimum -Average -Maximum
 $privateBytes = $rows | Measure-Object -Property PrivateBytesMB -Minimum -Average -Maximum
+$handles = $rows | Measure-Object -Property HandleCount -Minimum -Average -Maximum
+$threads = $rows | Measure-Object -Property ThreadCount -Minimum -Average -Maximum
 
 Write-Host ""
 Write-Host "Recorded $($rows.Count) samples."
 Write-Host ("Working Set MB: min {0:N2}, average {1:N2}, max {2:N2}" -f $workingSet.Minimum, $workingSet.Average, $workingSet.Maximum)
 Write-Host ("Private Bytes MB: min {0:N2}, average {1:N2}, max {2:N2}" -f $privateBytes.Minimum, $privateBytes.Average, $privateBytes.Maximum)
+Write-Host ("Handles: min {0:N0}, average {1:N1}, max {2:N0}" -f $handles.Minimum, $handles.Average, $handles.Maximum)
+Write-Host ("Threads: min {0:N0}, average {1:N1}, max {2:N0}" -f $threads.Minimum, $threads.Average, $threads.Maximum)
 Write-Host "Saved: $fullOutputPath"

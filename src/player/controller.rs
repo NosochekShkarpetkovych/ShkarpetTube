@@ -2578,6 +2578,11 @@ impl Player {
         if let Some(old) = self.frame.take() {
             cx.drop_image(old, None);
         }
+        // Previous frames are retained briefly to avoid dropping a texture while
+        // the newest frame is being presented. Once playback stops, none is visible.
+        for old in self.old_frames.drain(..) {
+            cx.drop_image(old, None);
+        }
         self.sync_idle(cx);
         cx.notify();
     }

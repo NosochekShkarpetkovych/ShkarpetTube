@@ -1,3 +1,4 @@
+use super::watch_related_cache;
 use crate::api::innertube;
 use crate::i18n::{t as translate, tf};
 use crate::api::json::compact_number;
@@ -90,6 +91,8 @@ pub struct WatchPage {
     reply_request_serial: u64,
     reply_requests: HashMap<String, u64>,
     related_more_loading: bool,
+    /// Fresh, identity-scoped Up Next cache shown immediately while watch details load.
+    related_preview: Option<watch_related_cache::Snapshot>,
     scroll: ScrollHandle,
     /// Only display metadata stays on WatchPage; the playlist models live in the player queue.
     local_playlist: Option<(i64, String)>,
@@ -118,6 +121,38 @@ pub fn toggle_chapters(cx: &mut App) {
 
 fn chapters_open() -> bool {
     CHAPTERS_OPEN.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Builds a timestamp-aware share action for the currently playing Watch video.
+fn format_share_timestamp(seconds: u64, readable: bool) -> String {
+    if !readable {
+        return seconds.to_string();
+    }
+    let hours = seconds / 3600;
+    let minutes = (seconds % 3600) / 60;
+    let secs = seconds % 60;
+    if hours > 0 {
+        format!("{hours}h{minutes:02}m{secs:02}s")
+    } else if minutes > 0 {
+        format!("{minutes}m{secs:02}s")
+    } else {
+        format!("{secs}s")
+    }
+}
+
+fn timestamp_share_item(video_id: String) -> crate::ui::app::MenuItem {
+    crate::ui::app::MenuItem::new("clock", translate("Copy link with timestamp"), move |_, cx| {
+        let (seconds, readable) = {
+            let state = player(cx).read(cx);
+            let seconds = state.video.as_ref()
+                .filter(|video| video.id.as_str() == video_id.as_str())
+                .map(|_| state.time.max(0.0).floor() as u64)
+                .unwrap_or(0);
+            (seconds, store::settings_snapshot().readable_share_timestamps)
+        };
+        let timestamp = format_share_timestamp(seconds, readable);
+        copy_to_clipboard(format!("https://youtu.be/{video_id}?t={timestamp}"), cx);
+    })
 }
 
 /// Seeks to a chapter or timestamp and brings the player back into view.
@@ -261,6 +296,7 @@ impl WatchPage {
                 (scroll, None)
             }
         };
+        let related_preview = watch_related_cache::load(&id, playlist_id.as_deref());
         let mut s = Self {
             id,
             player: pl,
@@ -286,6 +322,7 @@ impl WatchPage {
             reply_request_serial: 0,
             reply_requests: HashMap::new(),
             related_more_loading: false,
+            related_preview,
             scroll: ScrollHandle::new(),
             local_playlist,
             queue_scroll,
@@ -598,8 +635,34 @@ impl WatchPage {
                 });
             }).detach();
         }
+        let cached_related = self.related_preview.clone();
         cx.spawn(async move |this, cx| {
-            let info = blocking(move || innertube::watch_page(&id, pid.as_deref())).await;
+            let info = blocking(move || -> anyhow::Result<WatchInfo> {
+                let mut w = innertube::watch_page(&id, pid.as_deref())?;
+                if let Some(cached) = cached_related {
+                    // A fresh identity-matched cache keeps the Up Next list stable when
+                    // returning to this video; the watch response still refreshes the
+                    // title, description, chapters, comments token and playlist data.
+                    w.related = cached.items;
+                    w.related_continuation = cached.continuation;
+                } else {
+                    w.related = std::mem::take(&mut w.related)
+                        .into_iter()
+                        .take(RELATED_KEEP)
+                        .map(compact_related_item)
+                        .collect();
+                    if w.related.len() >= RELATED_KEEP {
+                        w.related_continuation = None;
+                    }
+                    watch_related_cache::save(
+                        &w.id,
+                        pid.as_deref(),
+                        &w.related,
+                        w.related_continuation.as_deref(),
+                    );
+                }
+                Ok(w)
+            }).await;
             let _ = this.update(cx, |this, cx| {
                 match info {
                     Ok(mut w) => {
@@ -676,16 +739,7 @@ impl WatchPage {
                                     .collect();
                             }
                         }
-                        // Related videos are suggestions, not the user's saved playlist.
-                        // Keep a bounded window and retain only the fields used by cards.
-                        w.related = std::mem::take(&mut w.related)
-                            .into_iter()
-                            .take(RELATED_KEEP)
-                            .map(compact_related_item)
-                            .collect();
-                        if w.related.len() >= RELATED_KEEP {
-                            w.related_continuation = None;
-                        }
+                        this.related_preview = None;
                         this.info = Load::Ready(w);
                         if has_chat {
                             this.start_chat(cx);
@@ -896,19 +950,34 @@ impl WatchPage {
             self.related_more_loading = false;
             return;
         };
+        let video_id = self.id.clone();
+        let playlist_id = self.playlist_id.clone();
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::related_continue(&tok)).await;
-            let _ = this.update(cx, |this, cx| {
+            let snapshot = this.update(cx, |this, cx| {
                 this.related_more_loading = false;
                 if let (Ok(p), Some(w)) = (res, this.info.ready_mut()) {
                     let remaining = RELATED_KEEP.saturating_sub(w.related.len());
                     w.related.extend(p.items.into_iter().take(remaining).map(compact_related_item));
                     w.related_continuation = if w.related.len() < RELATED_KEEP { p.continuation } else { None };
                 } else if let Some(w) = this.info.ready_mut() {
+                    // Do not retry an expired continuation on every return to this video.
                     w.related_continuation = None;
                 }
+                let snapshot = this.info.ready().map(|w| (w.related.clone(), w.related_continuation.clone()));
                 cx.notify();
-            });
+                snapshot
+            }).ok().flatten();
+            if let Some((items, continuation)) = snapshot {
+                blocking(move || {
+                    watch_related_cache::save(
+                        &video_id,
+                        playlist_id.as_deref(),
+                        &items,
+                        continuation.as_deref(),
+                    );
+                }).await;
+            }
         })
         .detach();
     }
@@ -1120,8 +1189,15 @@ impl WatchPage {
                                         .child(icon("chevron-down").size_4().text_color(p.text))
                                         .on_click(move |ev, window, cx| toggle_quick_comments_menu(ev.position(), quick_menu_items.clone(), Some(quick_menu_scroll.clone()), window, cx))),
                             )
-                            .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |_, _, cx| {
-                                copy_to_clipboard(format!("https://youtu.be/{share_id}"), cx)
+                            .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |ev, window, cx| {
+                                let id = share_id.clone();
+                                let items = vec![
+                                    crate::ui::app::MenuItem::new("link", translate("Copy link"), move |_, cx| {
+                                        copy_to_clipboard(format!("https://youtu.be/{id}"), cx);
+                                    }),
+                                    timestamp_share_item(share_id.clone()),
+                                ];
+                                open_menu(ev.position(), items, window, cx);
                             }))
                             .child(pill(
                                 "w-dl",
@@ -1140,7 +1216,9 @@ impl WatchPage {
                             }))
                             .child(
                                 pill("w-more", Some("ellipsis"), "", cx).w_9().px_0().justify_center().on_click(move |ev, window, cx| {
-                                    open_menu(ev.position(), video_menu_items(&v_more), window, cx);
+                                    let mut items = video_menu_items(&v_more);
+                                    items.push(timestamp_share_item(v_more.id.clone()));
+                                    open_menu(ev.position(), items, window, cx);
                                 }),
                             ),
                     ),
@@ -2310,7 +2388,7 @@ impl WatchPage {
             }
         } else if let Some(w) = self.info.ready().cloned() {
             // nothing queued: YouTube's suggestions, as autoplay would take them
-            list = list.child(self.render_related(&w, cx));
+            list = list.child(self.render_related(&w.related, cx));
         } else {
             list = list.child(spinner(cx));
         }
@@ -2351,7 +2429,7 @@ impl WatchPage {
             .into_any_element()
     }
 
-    fn render_related(&mut self, w: &WatchInfo, cx: &mut Context<Self>) -> AnyElement {
+    fn render_related(&self, related: &[Item], cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
         let s = store::settings_snapshot();
         if s.hide_related {
@@ -2393,7 +2471,7 @@ impl WatchPage {
                 )),
         );
         let mut shorts = Vec::new();
-        for it in &w.related {
+        for it in related {
             match it {
                 Item::Video(v) if store::is_filtered(v, &s) => {}
                 Item::Video(v) if v.is_short => shorts.push(v.clone()),
@@ -2556,7 +2634,11 @@ impl Render for WatchPage {
         let chapters_panel = self.render_chapters_panel(cx);
         let queue_panel = self.render_queue_panel(window, cx);
         let chat_panel = self.render_chat((two_col && !theater).then_some(player_h), window, cx);
-        let related = info.as_ref().map(|w| self.render_related(w, cx));
+        let related = if let Some(w) = info.as_ref() {
+            Some(self.render_related(&w.related, cx))
+        } else {
+            self.related_preview.as_ref().map(|cached| self.render_related(&cached.items, cx))
+        };
         let secondary = div()
             .flex()
             .flex_col()
@@ -3010,5 +3092,26 @@ mod queue_merge_tests {
                 .collect::<Vec<_>>(),
             vec![&*translate("Copy channel name")],
         );
+    }
+}
+
+
+#[cfg(test)]
+mod share_timestamp_tests {
+    use super::format_share_timestamp;
+
+    #[test]
+    fn numeric_timestamp_is_the_default_format() {
+        assert_eq!(format_share_timestamp(125, false), "125");
+    }
+
+    #[test]
+    fn readable_timestamp_uses_minutes_and_padded_seconds() {
+        assert_eq!(format_share_timestamp(125, true), "2m05s");
+    }
+
+    #[test]
+    fn readable_timestamp_includes_hours_when_needed() {
+        assert_eq!(format_share_timestamp(3725, true), "1h02m05s");
     }
 }

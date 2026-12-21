@@ -20,6 +20,11 @@ on:
         type: boolean
         default: false
 
+# Keep the latest PR HEAD as the only active Windows build; superseded revisions are obsolete.
+concurrency:
+  group: windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -70,8 +75,16 @@ jobs:
       - name: Test
         run: cargo test --locked
 
+      # The Win32 WM_SIZING geometry tests live in the vendored backend dependency,
+      # so run that crate's unit-test target explicitly instead of silently skipping it.
+      - name: Test native Windows PiP resize geometry
+        shell: pwsh
+        run: |
+          cargo --config 'patch.crates-io.gpui-pre.path="vendor/gpui-pre"' test --manifest-path vendor/gpui-pre-windows/Cargo.toml --lib aspect_locked_resize_tests -- --nocapture
+          if ($LASTEXITCODE -ne 0) { throw "Native PiP resize geometry tests failed" }
+
       - name: Get libmpv
-        if: inputs.package
+        if: inputs.package || github.event_name == 'pull_request'
         shell: pwsh
         run: |
           Invoke-WebRequest -Uri $env:MPV_URL -OutFile mpv.7z
@@ -82,7 +95,7 @@ jobs:
           Get-Item third_party/mpv/libmpv-2.dll
 
       - name: Build the Vulkan loader
-        if: inputs.package
+        if: inputs.package || github.event_name == 'pull_request'
         shell: pwsh
         run: |
           git clone --quiet --depth 1 --branch $env:VULKAN_LOADER_TAG https://github.com/KhronosGroup/Vulkan-Loader.git vulkan-loader
@@ -97,7 +110,7 @@ jobs:
 
       # libmpv must load with only the bundled loader, as on a PC without a Vulkan driver
       - name: Check libmpv loads with the bundled Vulkan loader
-        if: inputs.package
+        if: inputs.package || github.event_name == 'pull_request'
         shell: pwsh
         run: |
           Add-Type -Namespace Native -Name K32 -MemberDefinition '[DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryW(string p);'
@@ -109,7 +122,7 @@ jobs:
 
       - name: Package
         id: pkg
-        if: inputs.package
+        if: inputs.package || github.event_name == 'pull_request'
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
@@ -136,10 +149,11 @@ jobs:
           Get-ChildItem dist
 
       - uses: actions/upload-artifact@v7
-        if: inputs.package
+        if: inputs.package || github.event_name == 'pull_request'
         with:
           name: windows-x64
           path: |
             dist/*-setup.exe
             dist/*.zip
           if-no-files-found: error
+

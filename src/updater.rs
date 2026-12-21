@@ -258,6 +258,129 @@ pub fn skip(cx: &mut App) {
     }
 }
 
+const MAX_ATTESTATION_API_RESPONSE_BYTES: usize = 1024 * 1024;
+const MAX_ATTESTATION_BYTES: usize = 16 * 1024 * 1024;
+const SLSA_PROVENANCE_V1: &str = "https://slsa.dev/provenance/v1";
+const GITHUB_ACTIONS_ISSUER: &str = "https://token.actions.githubusercontent.com";
+
+fn expected_provenance_identity(tag: &str) -> String {
+    format!("https://github.com/{REPO}/.github/workflows/release.yml@refs/tags/{tag}")
+}
+
+fn statement_has_expected_subject(statement: &Value, asset_name: &str, sha256: &str) -> bool {
+    if statement.get("_type").and_then(Value::as_str)
+        != Some("https://in-toto.io/Statement/v1")
+        || statement.get("predicateType").and_then(Value::as_str) != Some(SLSA_PROVENANCE_V1)
+    {
+        return false;
+    }
+    statement.get("subject").and_then(Value::as_array).is_some_and(|subjects| {
+        subjects.iter().any(|subject| {
+            let name_matches = subject.get("name").and_then(Value::as_str).is_some_and(|name| {
+                name == asset_name || name == format!("dist/{asset_name}")
+            });
+            let digest_matches = subject
+                .pointer("/digest/sha256")
+                .and_then(Value::as_str)
+                .is_some_and(|digest| digest.eq_ignore_ascii_case(sha256));
+            name_matches && digest_matches
+        })
+    })
+}
+
+fn fetch_attestation_bundle(bundle_url: &str) -> Result<sigstore_verify::types::Bundle> {
+    let parsed = url::Url::parse(bundle_url).context("invalid GitHub attestation bundle URL")?;
+    anyhow::ensure!(
+        parsed.scheme() == "https"
+            && parsed.username().is_empty()
+            && parsed.password().is_none()
+            && parsed.fragment().is_none()
+            && parsed.host_str().is_some_and(|host| host.ends_with(".blob.core.windows.net"))
+            && parsed.path().contains("/attestations/"),
+        "GitHub returned an unexpected attestation storage URL"
+    );
+
+    // GitHub's public attestation API returns a short-lived, raw-Snappy compressed
+    // JSON bundle URL. Never send API cookies or credentials to blob storage.
+    let compressed = http::get_bytes_limited_no_redirect(bundle_url, &[], MAX_ATTESTATION_BYTES)?;
+    let decoded_len = snap::raw::decompress_len(&compressed)
+        .context("invalid compressed GitHub attestation bundle")?;
+    anyhow::ensure!(decoded_len <= MAX_ATTESTATION_BYTES, "attestation bundle exceeds size limit");
+    let json = snap::raw::Decoder::new()
+        .decompress_vec(&compressed)
+        .context("could not decompress GitHub attestation bundle")?;
+    anyhow::ensure!(json.len() <= MAX_ATTESTATION_BYTES, "attestation bundle exceeds size limit");
+    let json = std::str::from_utf8(&json).context("attestation bundle is not UTF-8 JSON")?;
+    sigstore_verify::types::Bundle::from_json(json).context("invalid Sigstore attestation bundle")
+}
+
+fn verify_release_provenance(path: &std::path::Path, tag: &str, asset_name: &str, sha256: &str) -> Result<()> {
+    let api = format!(
+        "https://api.github.com/repos/{REPO}/attestations/sha256:{sha256}?predicate_type=provenance&per_page=20"
+    );
+    let response_bytes = http::get_bytes_limited_no_redirect(
+        &api,
+        &[
+            ("Accept", "application/vnd.github+json"),
+            ("X-GitHub-Api-Version", "2026-03-10"),
+            ("User-Agent", "ShkarpetTube-Updater"),
+        ],
+        MAX_ATTESTATION_API_RESPONSE_BYTES,
+    )
+    .context("could not retrieve GitHub build provenance")?;
+    let response: Value = serde_json::from_slice(&response_bytes)
+        .context("GitHub returned invalid attestation JSON")?;
+    let attestations = response
+        .get("attestations")
+        .and_then(Value::as_array)
+        .ok_or_else(|| anyhow!("GitHub did not return build-provenance attestations"))?;
+    anyhow::ensure!(!attestations.is_empty(), "GitHub has no build-provenance attestation for this installer");
+
+    // This repository is public: GitHub signs public-repository attestations
+    // in Sigstore's Public Good Instance, including SCT and public Rekor evidence.
+    let trusted_root = sigstore_verify::trust_root::TrustedRoot::from_embedded(
+        sigstore_verify::trust_root::SigstoreInstance::PublicGood,
+    )
+    .context("could not load Sigstore's public-good trust root")?;
+    let verifier = sigstore_verify::Verifier::new(&trusted_root)
+        .context("could not initialize the Sigstore verifier")?;
+    let identity = expected_provenance_identity(tag);
+    // Do not skip SCT or transparency-log verification: this is a public
+    // repository and its attestations must validate against the public Sigstore
+    // trust root and public transparency evidence.
+    let policy = sigstore_verify::VerificationPolicy::new(&identity, GITHUB_ACTIONS_ISSUER);
+
+    let mut last_error = None;
+    for attestation in attestations {
+        let Some(bundle_url) = attestation.get("bundle_url").and_then(Value::as_str) else {
+            continue;
+        };
+        let result = (|| -> Result<()> {
+            let bundle = fetch_attestation_bundle(bundle_url)?;
+            verifier
+                .verify_reader(std::fs::File::open(path)?, &bundle, &policy)
+                .context("Sigstore signature, certificate or artifact digest did not verify")?;
+            let payload = match &bundle.content {
+                sigstore_verify::types::SignatureContent::DsseEnvelope(envelope) => envelope.payload.as_bytes(),
+                _ => anyhow::bail!("unsupported attestation signature content"),
+            };
+            let statement: Value = serde_json::from_slice(payload)
+                .context("attestation does not contain a valid in-toto statement")?;
+            anyhow::ensure!(
+                statement_has_expected_subject(&statement, asset_name, sha256),
+                "attestation does not name this installer and its SHA-256 digest"
+            );
+            Ok(())
+        })();
+        match result {
+            Ok(()) => return Ok(()),
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(last_error.unwrap_or_else(|| anyhow!("GitHub did not provide a usable Sigstore bundle")))
+        .context("installer provenance verification failed")
+}
+
 /// Downloads the new version and starts installing it. On Windows the installer
 /// runs silently, replaces the app and opens it again.
 pub fn install(cx: &mut App) {
@@ -275,6 +398,8 @@ pub fn install(cx: &mut App) {
     let p2 = progress.clone();
     let result: std::sync::Arc<parking_lot::Mutex<Option<Result<std::path::PathBuf>>>> = Default::default();
     let r2 = result.clone();
+    // Keep the release metadata available to the UI progress task after this worker starts.
+    let provenance_tag = rel.tag.clone();
     std::thread::spawn(move || {
         let res = (|| -> Result<std::path::PathBuf> {
             // the app's own folder, not a predictable path in a shared temp folder
@@ -321,6 +446,10 @@ pub fn install(cx: &mut App) {
             if actual != want {
                 let _ = std::fs::remove_file(&path);
                 anyhow::bail!("the download doesn't match the release's checksum");
+            }
+            if let Err(error) = verify_release_provenance(&path, &provenance_tag, &name, &actual) {
+                let _ = std::fs::remove_file(&path);
+                return Err(error).context("the installer was not started");
             }
             Ok(path)
         })();
@@ -445,6 +574,38 @@ mod tests {
         assert!(script.contains("Uninstallable=not IsPortableUpdate"));
         assert!(script.contains("Type: dirifempty; Name: \"{app}\""));
         assert!(!script.contains("Type: filesandordirs; Name: \"{app}\""));
+    }
+
+    #[test]
+    fn provenance_policy_is_bound_to_this_repository_workflow_and_tag() {
+        assert_eq!(
+            super::expected_provenance_identity("v1.2.3"),
+            "https://github.com/NosochekShkarpetkovych/ShkarpetTube/.github/workflows/release.yml@refs/tags/v1.2.3"
+        );
+        assert_ne!(
+            super::expected_provenance_identity("v1.2.3"),
+            super::expected_provenance_identity("v1.2.4")
+        );
+    }
+
+    #[test]
+    fn provenance_statement_must_match_predicate_filename_and_sha256() {
+        let statement = serde_json::json!({
+            "_type": "https://in-toto.io/Statement/v1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "subject": [{
+                "name": "dist/ShkarpetTube-setup.exe",
+                "digest": { "sha256": "ab".repeat(32) }
+            }],
+            "predicate": {}
+        });
+        let hash = "ab".repeat(32);
+        assert!(super::statement_has_expected_subject(&statement, "ShkarpetTube-setup.exe", &hash));
+        assert!(!super::statement_has_expected_subject(&statement, "different-setup.exe", &hash));
+        assert!(!super::statement_has_expected_subject(&statement, "ShkarpetTube-setup.exe", &"cd".repeat(32)));
+        let mut wrong_predicate = statement.clone();
+        wrong_predicate["predicateType"] = serde_json::json!("https://slsa.dev/provenance/v0.2");
+        assert!(!super::statement_has_expected_subject(&wrong_predicate, "ShkarpetTube-setup.exe", &hash));
     }
 
     #[test]

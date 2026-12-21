@@ -2,6 +2,12 @@ use crate::player::controller::{Player, PlayerHandle, player};
 use futures::{StreamExt, channel::mpsc};
 use gpui_kit::{App, Entity, Subscription, Window};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use windows::Foundation::TypedEventHandler;
 use windows::Media::{
     MediaPlaybackStatus, MediaPlaybackType, SystemMediaTransportControls,
@@ -58,12 +64,28 @@ impl Published {
     }
 }
 
-fn observe_player(active: &Entity<Player>, transport: &SystemMediaTransportControls, cx: &mut App) -> Subscription {
-    let mut published = Published::default();
-    let _ = published.update(transport, active.read(cx));
-    let transport = transport.clone();
+/// Keep the WinRT interface in one owner. Observer callbacks borrow it on the
+/// GPUI thread instead of each keeping another independently-lived COM clone.
+struct MediaControls {
+    transport: SystemMediaTransportControls,
+    published: Published,
+}
+
+fn observe_player(
+    active: &Entity<Player>,
+    controls: &Rc<RefCell<MediaControls>>,
+    cx: &mut App,
+) -> Subscription {
+    {
+        let mut state = controls.borrow_mut();
+        let MediaControls { transport, published } = &mut *state;
+        let _ = published.update(transport, active.read(cx));
+    }
+    let controls = Rc::clone(controls);
     cx.observe(active, move |entity, cx| {
-        let _ = published.update(&transport, entity.read(cx));
+        let mut controls = controls.borrow_mut();
+        let MediaControls { transport, published } = &mut *controls;
+        let _ = published.update(transport, entity.read(cx));
     })
 }
 
@@ -75,54 +97,95 @@ pub(crate) fn init(window: &Window, cx: &mut App) {
     let Ok(transport) = (unsafe { interop.GetForWindow::<SystemMediaTransportControls>(HWND(handle.hwnd.get() as _)) }) else {
         return;
     };
+
+    let controls = Rc::new(RefCell::new(MediaControls {
+        transport,
+        published: Published::default(),
+    }));
+    let stopping = Arc::new(AtomicBool::new(false));
+
     let (send, mut buttons) = mpsc::unbounded();
+    let event_stopping = Arc::clone(&stopping);
     let handler = TypedEventHandler::<SystemMediaTransportControls, SystemMediaTransportControlsButtonPressedEventArgs>::new(move |_, event| {
-        if let Some(event) = event.as_ref() {
-            if let Ok(button) = event.Button() {
-                let _ = send.unbounded_send(button);
+        // Event delivery can race with application shutdown. Do not enqueue new
+        // work after teardown has started.
+        if !event_stopping.load(Ordering::Acquire) {
+            if let Some(event) = event.as_ref() {
+                if let Ok(button) = event.Button() {
+                    let _ = send.unbounded_send(button);
+                }
             }
         }
         Ok(())
     });
-    let Ok(token) = transport.ButtonPressed(&handler) else { return };
+    let Ok(token) = controls.borrow().transport.ButtonPressed(&handler) else { return };
+
     let active = player(cx);
-    let mut binding = (active.entity_id(), observe_player(&active, &transport, cx));
-    let observed = transport.clone();
-    cx.observe_global::<PlayerHandle>(move |cx| {
-        let active = player(cx);
-        if binding.0 != active.entity_id() {
-            binding = (active.entity_id(), observe_player(&active, &observed, cx));
+    let binding = Rc::new(RefCell::new(Some((
+        active.entity_id(),
+        observe_player(&active, &controls, cx),
+    ))));
+    let observed_controls = Rc::clone(&controls);
+    let observed_binding = Rc::clone(&binding);
+    let observed_stopping = Arc::clone(&stopping);
+    let global_binding = Rc::new(RefCell::new(Some(cx.observe_global::<PlayerHandle>(move |cx| {
+        if observed_stopping.load(Ordering::Acquire) {
+            return;
         }
-    }).detach();
+        let active = player(cx);
+        let active_id = active.entity_id();
+        let mut binding = observed_binding.borrow_mut();
+        if binding.as_ref().map(|(id, _)| *id) != Some(active_id) {
+            *binding = Some((active_id, observe_player(&active, &observed_controls, cx)));
+        }
+    }))));
+
+    let task_stopping = Arc::clone(&stopping);
     cx.spawn(async move |cx| {
         while let Some(button) = buttons.next().await {
-            let _ = cx.update(|cx| player(cx).update(cx, |p, cx| {
-                if p.video.is_none() {
+            if task_stopping.load(Ordering::Acquire) {
+                break;
+            }
+            let _ = cx.update(|cx| {
+                if task_stopping.load(Ordering::Acquire) {
                     return;
                 }
-                match button {
-                    Button::Play if p.eof => p.toggle_pause(cx),
-                    Button::Play => p.set_paused(false, cx),
-                    Button::Pause => p.set_paused(true, cx),
-                    Button::Next => {
-                        if let Some(index) = p.queue_pos.filter(|i| i + 1 < p.queue.len()) {
-                            p.play_queue_index(index + 1, cx);
-                        }
+                player(cx).update(cx, |p, cx| {
+                    if p.video.is_none() {
+                        return;
                     }
-                    Button::Previous => {
-                        if let Some(index) = p.queue_pos.filter(|i| *i > 0) {
-                            p.play_queue_index(index - 1, cx);
+                    match button {
+                        Button::Play if p.eof => p.toggle_pause(cx),
+                        Button::Play => p.set_paused(false, cx),
+                        Button::Pause => p.set_paused(true, cx),
+                        Button::Next => {
+                            if let Some(index) = p.queue_pos.filter(|i| i + 1 < p.queue.len()) {
+                                p.play_queue_index(index + 1, cx);
+                            }
                         }
+                        Button::Previous => {
+                            if let Some(index) = p.queue_pos.filter(|i| *i > 0) {
+                                p.play_queue_index(index - 1, cx);
+                            }
+                        }
+                        _ => return,
                     }
-                    _ => return,
-                }
-                cx.notify();
-            }));
+                    cx.notify();
+                });
+            });
         }
     }).detach();
+
+    // Quiesce observers before revoking the WinRT event. The same owner remains
+    // alive until the callback finishes, so COM Release cannot race a player
+    // observer still issuing methods on the transport interface.
     cx.on_app_quit(move |_| {
-        let _ = transport.RemoveButtonPressed(token);
-        let _ = transport.SetIsEnabled(false);
+        stopping.store(true, Ordering::Release);
+        global_binding.borrow_mut().take();
+        binding.borrow_mut().take();
+        let controls = controls.borrow();
+        let _ = controls.transport.RemoveButtonPressed(token);
+        let _ = controls.transport.SetIsEnabled(false);
         std::future::ready(())
     }).detach();
 }

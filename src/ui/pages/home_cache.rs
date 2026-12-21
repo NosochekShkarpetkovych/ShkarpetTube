@@ -2,7 +2,7 @@ use crate::api::types::HomeFeedEntry;
 use crate::store;
 
 /// Bumped when the compact Home metadata or cache identity format changes.
-const CACHE_VERSION: i64 = 6;
+const CACHE_VERSION: i64 = 7;
 const HOME_CACHE_FRESH_SECS: i64 = 45 * 60;
 const HOME_CACHE_MAX_AGE_SECS: i64 = 3 * 24 * 3600;
 pub(super) const MAX_HOME_ITEMS: usize = store::FEED_VIDEO_CACHE_MAX_ITEMS as usize;

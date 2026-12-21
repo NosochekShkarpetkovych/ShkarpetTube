@@ -256,6 +256,33 @@ pub(crate) fn parse_tile(t: &Value) -> Option<VideoItem> {
     })
 }
 
+fn renderer_text(r: &Value, keys: &[&str]) -> Option<String> {
+    for key in keys {
+        if let Some(value) = r.get(*key).and_then(|v| opt_text(Some(v))) {
+            return Some(value);
+        }
+        let mut nested = Vec::new();
+        find_all(r, key, &mut nested);
+        for value in nested {
+            if let Some(value) = opt_text(Some(value)) {
+                return Some(value);
+            }
+        }
+    }
+    None
+}
+
+fn renderer_view_count_text(r: &Value) -> Option<String> {
+    for key in ["shortViewCountText", "viewCountText", "viewCount"] {
+        if let Some(value) = renderer_text(r, &[key]) {
+            if crate::api::json::parse_count(&value).is_some() {
+                return Some(value);
+            }
+        }
+    }
+    None
+}
+
 fn parse_video_renderer(r: &Value) -> Option<VideoItem> {
     if is_ad(r) {
         return None;
@@ -284,8 +311,8 @@ fn parse_video_renderer(r: &Value) -> Option<VideoItem> {
         || duration_text.as_deref().map(|d| d.eq_ignore_ascii_case("live")).unwrap_or(false);
     let is_upcoming = r.get("upcomingEventData").is_some();
     let duration_secs = duration_text.as_deref().and_then(parse_duration);
-    let published_text = opt_text(r.get("publishedTimeText"));
-    let views_text = opt_text(r.get("shortViewCountText")).or_else(|| opt_text(r.get("viewCountText")));
+    let published_text = renderer_text(r, &["publishedTimeText", "publishedText"]);
+    let views_text = renderer_view_count_text(r);
     let snippet = r
         .pointer("/detailedMetadataSnippets/0/snippetText")
         .map(text)
@@ -413,10 +440,18 @@ fn parse_lockup(l: &Value) -> Option<Item> {
                 if let Some(b) = browse.filter(|b| b.starts_with("UC")) {
                     channel_name = Some(tx);
                     channel_id = Some(b.to_string());
-                } else if low.contains("view") || low.contains("watching") || low.contains("waiting") {
-                    views = Some(tx);
-                } else if low.contains("ago") || low.contains("streamed") || low.contains("premiere") || low.contains("scheduled") {
+                } else if crate::api::json::parse_relative_time(&tx).is_some()
+                    || low.contains("premiere")
+                    || low.contains("scheduled")
+                    || low.contains("streamed")
+                {
                     published = Some(tx);
+                } else if crate::api::json::parse_count(&tx).is_some()
+                    || low.contains("view")
+                    || low.contains("watching")
+                    || low.contains("waiting")
+                {
+                    views = Some(tx);
                 } else {
                     others.push(tx);
                 }
@@ -2714,6 +2749,26 @@ mod channel_metadata_tests {
     }
 
     #[test]
+    fn channel_lockup_does_not_mistake_azerbaijani_thousands_for_minutes() {
+        let lockup = json!({ "lockupViewModel": {
+            "contentId": "VideoID_AZ",
+            "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+            "metadata": { "lockupMetadataViewModel": {
+                "title": { "content": "Video title" },
+                "metadata": { "contentMetadataViewModel": { "metadataRows": [{
+                    "metadataParts": [
+                        { "text": { "content": "125 min baxış" } },
+                        { "text": { "content": "2 days ago" } }
+                    ]
+                }]}}
+            }}
+        }});
+        let Item::Video(video) = parse_lockup(&lockup["lockupViewModel"]).unwrap() else { panic!("expected video") };
+        assert_eq!(video.views_text.as_deref(), Some("125 min baxış"));
+        assert_eq!(video.published_text.as_deref(), Some("2 days ago"));
+    }
+
+    #[test]
     fn channel_video_lockup_recovers_a_localized_view_count() {
         let lockup = json!({ "lockupViewModel": {
             "contentId": "VideoID_123",
@@ -2854,5 +2909,40 @@ mod channel_about_panel_tests {
     fn channel_external_link_snapshots_default_the_new_display_field() {
         let link: ChannelExternalLink = serde_json::from_str(r#"{"title":"Website","url":"https://example.com/"}"#).unwrap();
         assert_eq!(link.display, "");
+    }
+}
+
+
+#[cfg(test)]
+mod video_renderer_metadata_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn grid_video_renderer_reads_views_and_publication_time() {
+        let renderer = json!({
+            "videoId": "channel-video-123",
+            "title": { "simpleText": "Channel upload" },
+            "viewCountText": { "simpleText": "1,234,567 views" },
+            "publishedTimeText": { "simpleText": "9 hours ago" }
+        });
+        let video = parse_video_renderer(&renderer).unwrap();
+        assert_eq!(video.views_text.as_deref(), Some("1,234,567 views"));
+        assert!(video.published_ts.is_some());
+    }
+
+    #[test]
+    fn nested_video_renderer_metadata_reads_localized_views() {
+        let renderer = json!({
+            "videoId": "channel-video-456",
+            "title": { "simpleText": "Channel upload" },
+            "metadata": {
+                "viewCountText": { "simpleText": "1,2 млн переглядів" },
+                "publishedTimeText": { "simpleText": "9 годин тому" }
+            }
+        });
+        let video = parse_video_renderer(&renderer).unwrap();
+        assert_eq!(video.views_text.as_deref(), Some("1,2 млн переглядів"));
+        assert!(video.published_ts.is_some());
     }
 }

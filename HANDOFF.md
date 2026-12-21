@@ -1,6 +1,355 @@
+## Native PiP test macro recursion fix (21.12.2026)
+
+- Windows workflow #445 built the application and passed root cargo test --locked, but the explicit gpui-pre-windows test target failed while expanding #[test] with recursion limit reached.
+- Cause: the test module used a wildcard super import; events.rs itself has a wildcard GPUI import, exposing GPUI procedural macros in the nested test scope. The test module now imports only constrain_sizing_rect, the eight edge constants and Win32 RECT explicitly. No global recursion limit is increased, and no runtime code is changed by this test-only fix.
+- The exact native test must be rerun on the new HEAD. If it still fails, inspect attribute macro expansion before considering any crate-specific recursion setting.
+
+## Windows compile fix for Watch related-cache worker (21.12.2026)
+
+- Windows Build #444 exposed E0282 in `WatchPage::load`: after wrapping `watch_page` in a worker closure and appending cache logic, the `Ok(w)` return no longer constrained the closure's error type. The closure now declares `-> anyhow::Result<WatchInfo>` explicitly.
+- Removed an unrelated `unused_mut` warning in the account feed cache loader (`subscriptions.rs`).
+- The prior run failed at application Build before Test/Package; this compile fix must be revalidated on a new exact SHA.
+
+## Ukrainian compact relative-time round-trip fix (21.12.2026)
+
+- The compact UI format uses `год` for hours and `р` for years. The general relative-time parser already treats Russian `год` as a year, so it now recognizes the Ukrainian `тому` suffix as the disambiguator: `9 год тому` = 9 hours; `3 р тому` = 3 years.
+- Added parser regression tests for both abbreviations. This prevents the compact Home/channel metadata text from being interpreted as the wrong age if parsed again.
+
+## Arabic digit normalization correction (21.12.2026)
+
+- Rust `char::to_digit(10)` does not cover Arabic Unicode decimal digit blocks, so replaced it with explicit Arabic-Indic U+0660–U+0669 and Eastern Arabic-Indic U+06F0–U+06F9 mappings.
+- Arabic decimal separator U+066B maps to `.` and grouping separator U+066C maps to `,`, then the existing culture-agnostic grouping/decimal normalization runs.
+- Parser tests use Arabic-Indic numbers and separators to guard the real Unicode path.
+
+## Arabic/Kazakh localized number parsing (21.12.2026)
+
+- Added Arabic thousand/million/billion word aliases and Kazakh `мың` to parse_count.
+- Arabic-Indic digits are normalized to ASCII decimal digits. Arabic decimal separator `٫` is accepted; Arabic thousands separator `٬` is discarded during normalization.
+- Regression tests cover 125 ألف, 1.2 مليون, 1.2 مليار and 125 мың view labels. This ensures Arabic/Kazakh count values are not truncated or left unscaled.
+
+## Watch cache module path resolution (21.12.2026)
+
+- `watch.rs` imports its sibling cache module explicitly through `super::watch_related_cache`, avoiding reliance on parent-module name lookup. This is a source-organization correction only; cache semantics and bounds are unchanged.
+
+## Localized view-count parser final edge cases (21.12.2026)
+
+- Added Polish, Arabic, Kazakh and Chinese character markers to the relative-time exclusion list so count labels with a `min` unit are never parsed as minutes.
+- Added French `Md` as a billion unit, Chinese/Japanese/Korean 10-million units (`千万`/`千萬`/`천만`), and ten-billion-form aliases (`十亿`/`십억`) at the correct decimal scales.
+- Unit tests cover each added case, including Polish/Arabic `125 min ...` not being classified as publication time.
+
+## Watch related-cache implementation review (21.12.2026)
+
+- Tightened the SHA-256 hex formatter to use a fixed-capacity output string; no per-byte temporary String allocation.
+- Removed the unused 3-day age constant: the actual cache policy is precisely 45-minute freshness plus a 48-entry LRU bound. Expired entries are ignored and are removed naturally by LRU eviction/replacement, not by a scheduled cleanup pass.
+- Corrected the cache module test name so it describes what it really tests (empty video IDs are rejected); incognito bypass is enforced by the identity_key implementation.
+
+## Watch-page Up Next cache (21.12.2026)
+
+- User requested the right-side Watch page recommendation list be cached just like Home/Subscriptions, so leaving a video for Home and returning does not visually replace the Up Next list each time.
+- Added `src/ui/pages/watch_related_cache.rs`: SQLite KV LRU of at most 48 recent video/context entries, each at most 500 compact rows and 1 MiB; 45-minute freshness, 3-day cleanup eligibility, SHA-256 keys. Keys are isolated by video ID, playlist context, region/language, and source identity (dedicated browser session / YouTube account / local). No account name, auth token, or raw playlist ID is placed in the cache key. Incognito and unidentified private sessions bypass caching.
+- WatchPage reads the fresh snapshot at construction and can render it immediately while the rest of WatchInfo loads. The current watch response still supplies title, channel, description, chapters, comments/live-chat tokens and playlist data; a fresh related cache wins for the Up Next list to keep it stable. New responses and related continuation pages update the bounded cache only when no fresh snapshot is available / after a page is loaded.
+- The cached rows are passed through the existing compact related-item transformation, are bounded by RELATED_KEEP=500, and preserve the continuation only when the cached prefix is complete. Failed continuations are cleared and persisted, preventing repeated attempts on return.
+- Manual acceptance: play video A, navigate Home, return to A and confirm the right column appears immediately and keeps the same order; load more then leave/return and confirm continuation resumes; switch to video B and confirm its own list; test playlist context and account switching; Incognito must not read/write this cache. Fresh cache expires after 45 minutes so recommendations can eventually refresh. No network-per-card requests are added.
+- The latest Windows validation run before this change is #437 (run 50708297171) for prior HEAD `b87ae5474dd4e3cbd808e09b50ee1867f71d37fe`; check its final status, then require a new full Windows Build/Test/Native PiP geometry Test/Package/upload on the combined exact HEAD.
+
+## Windows backend test execution without changing the main lockfile (21.12.2026)
+
+- The attempted workspace-member route made the root `cargo test --locked` require a Cargo.lock change, so it was reverted before any package was built. Root Cargo.toml remains a single package and the repository Cargo.lock is unchanged.
+- The Windows workflow instead runs the vendored gpui-pre-windows lib unit-test target as a standalone manifest with an explicit local gpui-pre patch. Its standalone test resolution may create a vendor-local Cargo.lock on the ephemeral runner, but does not mutate the root lockfile used by the application build.
+- This backend-specific test command runs the WM_SIZING aspect-locked geometry test module on Windows after the normal application test suite.
+
+## Current locale/catalog status and CI concurrency (21.12.2026)
+
+- Current catalogs have 1,150 keys each across all 15 locales. Earlier 1,139-key references in historical notes describe the prior state before video metadata labels were added.
+- Windows workflow now uses concurrency group windows-PR-number/ref with cancel-in-progress enabled, so new PR commits cancel obsolete Windows runs instead of queueing many stale builds. Validate the newest run only.
+
+## Native Windows resize tests are now part of the Cargo workspace (21.12.2026)
+
+- Added vendor/gpui-pre-windows as a workspace member using resolver 3 (matching the root edition 2024 resolver) so its library unit tests can be invoked from the repository root with the existing Cargo.lock.
+- Windows CI runs `cargo test --locked -p gpui-pre-windows --lib aspect_locked_resize_tests -- --nocapture` after the app's regular test suite. This executes the WM_SIZING 8-edge/corner geometry tests rather than merely compiling the dependency.
+- README now explicitly documents that Home, channel Videos and Search cards display localized view counts and publication ages on a single compact line.
+
+## Azerbaijani view-count ambiguity regression (21.12.2026)
+
+- Added localized count markers (Azerbaijani baxış, Turkish görüntüleme, Vietnamese lượt xem and East Asian view labels) to the relative-time parser's exclusion list. This prevents a numeric view count from being misclassified as a publication date when a localized unit overlaps with a time abbreviation.
+- Added both parser-level and channel lockup regression tests for Azerbaijani “125 min baxış”: it must remain the view count, while “2 days ago” remains the publication age.
+- Corrected the explicit Windows backend test command so Cargo's patch configuration is passed before the test subcommand.
+
+## CI: explicitly execute native PiP resize geometry tests (21.12.2026)
+
+- The Windows resize geometry tests are in the vendored gpui-pre-windows dependency. Root cargo test does not run unit tests in dependencies, so the Windows workflow now explicitly invokes that crate's lib test target with the local gpui-pre patch. This ensures WM_SIZING edge/corner tests actually execute.
+- Side-edge centering assertions allow at most one physical pixel of integer-RECT rounding drift; exact opposite edge/corner anchors and aspect ratio tolerance remain asserted.
+- Windows workflow now requires both app tests and native backend geometry tests before packaging.
+
+## Native PiP sizing test rounding tolerance (21.12.2026)
+
+- Side-edge resize tests allow at most 1 physical pixel of center drift because the constrained native RECT is integer-pixel geometry. Exact opposite-edge/corner anchoring is still asserted, and the aspect ratio is still checked within 0.01.
+
+## Ambiguous short-unit parsing correction (21.12.2026)
+
+- Short million/billion abbreviations must match the whole first token, not an arbitrary substring. In particular, Azerbaijani “min baxış” is thousand, not million just because it begins with the letters “mi”. The parser now recognizes mi/mn/tr and mr/bi by exact unit token, and word-based localized aliases through full substrings.
+- The parser test for 125 min baxış must produce 125,000. The same test suite also covers Turkish Mr, Vietnamese Tr/Tỷ and CJK ten-thousand/hundred-million units.
+
+## Final localized count parser test corrections (21.12.2026)
+
+- Corrected the Azerbaijani test: “min” means thousand, so 125 min baxış parses to 125,000 views.
+- Added Vietnamese million/billion abbreviations, and correct Japanese/Chinese/Korean 10^4 / 10^8 units rather than treating every 億/亿/억 as one billion.
+- These are formatter/parser correctness details; the public acceptance remains the visible Home and channel view-count line.
+
+## Cache invalidation and localized count parser follow-up (21.12.2026)
+
+- Fixed the Rust pattern-matching issue in parse_count by dereferencing the char borrowed by Iterator::find.
+- Count multiplier detection no longer treats any suffix starting with b or m as billion/million. This matters for Azerbaijani baxış and short localized units. Explicit aliases are used for K/M/B, mn/mi/mr/bi, German Tsd., Polish tys., Turkish min, Spanish/Portuguese mil millones/mil milhões, and East Asian units.
+- Bumped channel cache version 4 → 5 and Home cache version 6 → 7 so previously cached card metadata without views is not reused after the parser fix. This forces a fresh API response and then repopulates the bounded caches.
+- New parser unit cases cover German, Polish, Azerbaijani, Turkish, Spanish large counts, comma decimal marks and grouped thousands.
+- The exact final Windows CI must compile and run these tests before distribution; source-level checks are not substitutes.
+
+## PiP jitter fix: native WM_SIZING and video metadata follow-up (21.12.2026)
+
+- The user tested the post-render PiP ratio correction and reported that it visibly jittered: Windows accepted free-form sizes, then GPUI resized the window back after render. The post-render sync implementation is now removed.
+- New mechanism: GPUI has an optional PlatformWindow aspect-ratio constraint. Windows stores the active ratio and adjusts the proposed RECT synchronously in WM_SIZING, before Windows accepts the drag frame. All 8 edge/corner directions are covered. The opposite edge/corner remains anchored, while side drags preserve the perpendicular center. This produces scale-only behavior like the in-app mini-player; disabling the preference removes the native constraint.
+- PiP now fits once when opened, when the setting changes, or when the current stream's dwidth/dheight ratio changes. It does not repeatedly call Window::resize during drag. Manual test is still required to confirm native Windows feel and monitor/DPI behavior.
+- Added Windows geometry tests for every edge/corner, opposite anchors, minimum dimensions, and 16:9/portrait ratios. PiP fit tests cover wide, portrait, 4:3 and ultrawide ratios.
+- User also reiterated that view counts were missing from channel > Videos. The metadata parser now examines nested fields for viewCountText / shortViewCountText and uses numeric parsing across localized renderer labels. Card metadata is shared across Home, channel videos, search and compact rows, and displays localized counts and publication age inline.
+- All 15 locales now have 1,150 keys: compact view labels plus short relative-age units (min, hour, day, week, month, year). The UI should show one line such as "1,2 млн переглядів · 9 год тому" in Ukrainian. The "Hide view counts" setting still suppresses the count.
+- Required CI acceptance on exact final HEAD: Windows Build, Test, Get libmpv, Vulkan loader, bundled loader check, Package and artifact upload. Linux CI is ignored forever by user instruction.
+- Required manual acceptance: channel Videos counts appear on first page and continuation/cache pages; Home count/date share one line; localized abbreviations are compact; Hide view counts still works; PiP can be increased/reduced from all four edges and all four corners without independent width/height stretch or post-drag snap; off switch restores free-form resize; changing to portrait/ultrawide videos fits once.
+- Previous verified base artifact (before these changes) was Windows run #424 / SHA 3a0bf3b27454790de77df9ffd141c84e0da9e367, artifact 17393248743, digest sha256:081f63c610dd85428618277f212acad4df2767fc7edea869ceeb6cd2909ddc7e. Do not give this obsolete build to the user.
+
+## Compact count source-key alignment (21.12.2026)
+
+- The translated catalogs now use the exact source keys used by the UI: {0}K views, {0}M views and {0}B views. This avoids English long-form fallback and ensures each catalog translation is selected.
+- Locale catalog parity remains 1,150 keys across all 15 languages.
+
+## View-count and compact-age locale batch completed (21.12.2026)
+
+- All 15 locale catalogs now contain 11 new metadata keys: singular/plural views, K/M/B view abbreviations and compact relative-age units (min/h/d/wk/mo/yr).
+- Expected locale key count is 1,150 for every catalog. The i18n test suite verifies identical keys and valid placeholders.
+- The English source strings intentionally use K/M/B, while localized catalogs translate those units. Ukrainian forms are «тис. переглядів», «млн переглядів», «млрд переглядів» and «хв/год/дн/тиж/міс/р тому».
+
+## ВАЖЛИВО: відображення переглядів і компактного часу для карток відео (21.12.2026)
+
+- Користувач повторно повідомив про відсутність кількості переглядів у вкладці «Відео» на сторінках каналів. Це must-fix до першого публічного релізу, а не побажання на потім.
+- Усі поверхні відеокарток (Home, канал > Відео, пошук, списки/черга) мають брати metadata через спільний cards::meta_line: кількість переглядів і вік публікації в одному рядку через розділювач, а не на двох рядках. Повага до налаштування Hide view counts зберігається.
+- Розширено parsing для старих videoRenderer/gridVideoRenderer та нових lockupViewModel: count text шукається також у вкладених полях; локалізовані підписи типу «125 тис. переглядів» і «1,2 млн переглядів» розпізнаються незалежно від того, чи містять вони англійське слово view.
+- Views formatting централізовано локалізується (одиничне число, перегляди, тис./млн/млрд). Compact publication age використовує короткі локалізовані одиниці: хв, год, дн, тиж, міс, р.
+- Required automated tests: localized parse_count forms (K/M/B, comma decimals, grouped thousands, Ukrainian/Russian/German labels); gridVideoRenderer direct and nested metadata; existing lockup metadata test; Ukrainian/English view formatting; compact relative age localization. Final acceptance also requires visually verifying that Home and channel Videos show views plus publication age in one line, including continuation pages and cache hits.
+- Avoid adding a network request per card. Counts must come from the already-fetched channel/home item payload or the existing response model. If YouTube truly supplies no count in a given response, don't fabricate one; record the renderer shape in a bounded test fixture and keep the field absent.
+
+## README and release notes preparation (21.12.2026)
+
+- README.md has been rewritten in Ukrainian with the existing repository logo and six real screenshots from docs/screenshots/ (Home, Search, Live, Settings, SponsorBlock, Stats). It documents current features, Windows/Linux install paths, local data, separate Chromium sign-in profile, updater provenance, source build, limitations, upstream attribution and MIT license. Review factual details against the final package before public release.
+- Added docs/RELEASE_NOTES_v1.0.7.md as a draft only. Do not tag or publish until user manually tests the final artifact. Current Cargo.toml version remains 1.0.7.
+- PiP lock preference is translated in all 15 locales; expected key parity is 1,139 keys per locale. Validate before final acceptance.
+
+## PiP localization batch 3/3 (21.12.2026)
+
+- Added the final aspect-lock preference translations to Turkish, Ukrainian, Vietnamese, Simplified Chinese and Traditional Chinese. All 15 locale catalogs should now have the same 1,139 keys; verify with a JSON/key-parity CI script before declaring localization complete.
+
+## PiP localization batch 2/3 (21.12.2026)
+
+- Added the same aspect-lock preference keys to Japanese, Kazakh, Polish, Portuguese and Russian catalogs. Russian remains present as a translation catalog, but the UI language availability policy remains as previously documented.
+
+## PiP localization batch 1/3 (21.12.2026)
+
+- Added the aspect-lock preference label and description to Arabic, Azerbaijani, German, Latin American Spanish and French catalogs. The same two English source keys are used across all 15 catalogs; final catalog parity target is 1,139 keys per locale.
+
+## PiP aspect-ratio lock implementation update (21.12.2026)
+
+- Settings field pip_lock_aspect_ratio defaults to true and is backward compatible because Settings uses serde(default).
+- Settings > Player now includes Keep PiP window aspect ratio; OFF is the explicit opt-out for free resizing.
+- Floating PiP correction reads the actual mpv display size through Player.video_size (dwidth/dheight). The embedded PlayerView invokes the correction while in PiP mode so aspect changes on subsequent videos are picked up too.
+- Aspect helper tests cover 16:9, 4:3, portrait, invalid dimensions, and display bounds. Windows runtime testing is still required to confirm that native OS resize events and the UI do not visibly fight during drag.
+- Internal mini-player right-edge resize implementation is in preceding commit e53f9ce7377e865f058c166761f7727a055a4e4f; its two geometry tests preserve the left edge on grow/shrink.
+
+## FINAL RELEASE TRACK — Mini-player resizing and floating PiP aspect ratio (21.12.2026)
+
+- User reports that Windows system-wide RAM/commit stayed nearly flat during the heaviest scenarios: screenshot showed about 5.0 GB physically used (510 MB compressed), 2.7 GB available, 10.0/23.8 GB committed, 2.6 GB cached, paged pool 366 MB and nonpaged pool 308 MB. This is user-reported system-level context, not process-specific proof that every memory incident is resolved.
+- User explicitly authorized: finish the requested mini-player/PiP changes, update the full README using screenshots already tracked in docs/screenshots/, prepare release notes, run Windows Build/Test/Package, merge the validated branch into main, close PR #3, and clean up obsolete branches where tool permissions allow. Do not publish a release/tag until the user manually tests the supplied build.
+- Internal mini-player: add a right-edge resize handle while retaining existing left/top behavior. Right edge must change width while anchoring the left coordinate.
+- Floating PiP: default-on setting in Settings > Player to lock window aspect ratio to current video display dimensions (mpv dwidth/dheight). Off restores free independent width/height resizing. This preference applies only to the separate floating PiP window.
+- README should be Ukrainian, comprehensive and polished, use actual repository screenshots, and preserve truthful install/build/credits/privacy details. New user screenshots show pre-fix black bars and must not be used as promotional images.
+- Release text is a draft only. Do not tag or publish until the user reports successful manual testing.
+- Base branch HEAD: provenance-session-diagnostics at a9bec6b05d67a58a80c46eba2aca171f00aa02eb; main was 4c52cc3bf11c6046c551a1c6caa8c3d2d7ac4acb. Latest baseline Windows workflow #418 / run 50558308975 had Build, Test, Package and artifact upload all SUCCESS. Artifact ID 17337924383, exact head SHA a9bec6b..., digest sha256:a3764e5ed143265ab04e9a88792ef689de75da7b8240813d072755915b25cd37.
+- After all edits, require new Windows workflow on exact final HEAD and confirm Build + Test + Package + upload steps. Linux CI remains out of scope and ignored permanently per user instruction.
+- If a delete-ref action is not exposed by the GitHub connector, do not pretend branches were deleted; report that limitation.
+
+## ОБОВ'ЯЗКОВІ ПРАВИЛА РОБОТИ, АВТОТЕСТІВ І МАЙБУТНЬОГО ПУБЛІЧНОГО РЕЛІЗУ (20.12.2026)
+
+Цей розділ є постійною інструкцією для кожного наступного агента. Перед будь-якою роботою перечитати HANDOFF.md повністю або цілеспрямовано потрібні розділи, звірити live GitHub branch/HEAD/CI та не покладатися на пам'ять попередньої розмови. Уявляти, що HANDOFF.md — єдине джерело контексту, яке залишиться після повної втрати історії чату.
+
+### Обов'язковий цикл кожної зміни
+
+1. Перед зміною прочитати відповідні частини коду, тести, workflow та HANDOFF; визначити наявні інваріанти й ризики.
+2. Перед реалізацією сформулювати перевірювані acceptance criteria та додати/оновити автоматизовані тести разом зі зміною, а не відкладати їх на потім.
+3. Після КОЖНОЇ логічної зміни запускати доступні автоматизовані перевірки на точному новому HEAD. Мінімум: формат/статичні перевірки, компіляція, unit/integration tests, перевірки локалізацій і Windows workflow. Якщо кілька змін розбиті на окремі commits, кожен commit має отримати належну перевірку; не накопичувати неперевірені зміни.
+4. Ручні перевірки — додаткові, а не заміна автоматизованих. Якщо сценарій неможливо автоматизувати в CI (реальний UI, GPU, WinRT, браузерна авторизація, довготривале навантаження), чітко позначити це як manual/runtime acceptance, не заявляти його перевіреним лише на підставі unit tests.
+5. Не називати перевірку успішною, доки не перевірено статус усіх потрібних Windows jobs/steps і SHA, який вони реально тестували. Пакет можна передавати користувачу лише якщо artifact існує та його commit SHA відповідає перевіреному HEAD.
+6. Якщо перевірка не пройшла — отримати логи, знайти причину, виправити її, оновити тести й HANDOFF, повторити перевірку. Не приховувати помилки й не послаблювати тести лише для зеленого CI.
+7. Після кожної зміни файлів оновлювати HANDOFF.md в тому самому commit/логічному change set. Не робити кодові commits без синхронного handoff update.
+
+### Автоматизована якість, безпека та пам'ять
+
+- Розвивати систематичний набір скриптових тестів, а не покладатися лише на ручний перегляд RAM. Цільові напрями: memory/resource leaks, bounded queues/caches, lifecycle/drop correctness, cancellation and stale async responses, thread/handle/GDI/USER growth, stress/regression tests, security and privacy, dependency/supply-chain integrity, update provenance, authentication/session isolation, input validation, unsafe code and error handling.
+- Для пам'яті: де можливо, створювати повторювані scripted stress/soak tests із вимірюваними межами та assertions (наприклад, bounded growth після warm-up, стабілізація після idle, відсутність необмеженого зростання handles/threads/queues/cache entries). Відрізняти детерміновані unit tests від реального процесного profiling: тест на ліміти структури даних не доводить відсутність усіх runtime/GPU/driver leaks.
+- Діагностичні скрипти мають бути безпечними, read-only щодо користувацьких даних/системних налаштувань, мати чіткі інструкції запуску, логування, timestamps, версію/SHA тестованої збірки та обмежений розмір логів. Не змінювати pagefile, реєстр, захист Windows чи інші системні налаштування автоматично.
+- Для security tests додавати як перевірки коду, так і скриптові/CI checks там, де це реально: dependency audit, secret scanning, permissions/update verification, URL/input validation, session/account isolation, cookie/profile boundaries, artifact checksum/signature/provenance. Не заявляти "повністю безпечно"; фіксувати охоплення, обмеження та невирішені ризики.
+- Не передавати full memory dumps, cookies, токени, персональні URL або інші секрети в публічний репозиторій/CI artifacts. Дампи можуть містити приватні дані; передача лише приватним безпечним каналом за згодою користувача.
+- На Windows пріоритет тільки Windows Build/Test/Package. Linux CI назавжди ігнорувати за прямою інструкцією користувача; не витрачати час на його аналіз і не називати його blocker.
+
+### HANDOFF як єдине джерело правди
+
+- Записувати в HANDOFF усі важливі факти з коду, архітектурні рішення, точні шляхи/символи/ліміти, причини змін, відхилені підходи, відомі баги, відтворення, логи/метрики, результати тестів, точні commit/run/artifact IDs, поточний статус і наступні кроки.
+- Записувати важливі вимоги й рішення користувача настільки точно, щоб новий агент не просив повторити їх і не робив протилежного. Зберігати навіть незвичні буквальні фрази користувача, якщо вони мають значення для контексту; наприклад, буквальний фрагмент «ахзвахзхваз» був наведений як приклад фрази, яку не слід мовчки втрачати. Не трактувати цей приклад як технічну вимогу до програми.
+- Розділяти підтверджені факти, гіпотези, user-reported observations, результати CI та невиконані ручні перевірки. Додавати дату й SHA; не залишати старі статуси так, ніби вони актуальні.
+- Періодично оптимізовувати структуру HANDOFF: прибирати дублікати лише після перенесення інформації, створювати короткий актуальний статус на початку та зберігати детальну історію/інциденти в структурованих секціях. Не видаляти важливі висновки заради скорочення.
+- HANDOFF має бути достатнім для незалежного агента з доступом лише до GitHub: повністю зрозуміти архітектуру, workflow, гілки/PR, правила користувача, поточні задачі, перевірені й неперевірені результати та наступний конкретний крок.
+
+### Майбутнє відкриття репозиторію та фінальне очищення
+
+- Користувач планує колись зробити репозиторій загальнодоступним. До цього моменту не видаляти гілки, HANDOFF, workflow, тести, скрипти, вихідний код чи інші розробницькі матеріали без окремої прямої згоди.
+- Підготувати публічну презентацію проєкту: якісний README українською/потрібними мовами, послідовний брендинг ShkarpetTube, власні тексти, скриншоти реального застосунку, зрозумілі інструкції встановлення/оновлення/використання, посилання на оригінальні проєкти, бібліотеки, авторів і ліцензії для всіх запозичених компонентів та ресурсів. Не видавати чужі скриншоти/тексти/брендинг за власні; перевіряти ліцензії й attribution requirements.
+- Публічний реліз має пройти окремий security/privacy/license audit: секрети й персональні дані відсутні в історії Git, CI logs та assets; ліцензії/NOTICE/атрибуція коректні; updater, provenance, checksums/signatures і релізні артефакти перевірені; репозиторій не розкриває приватні дампи/логи користувача.
+- Лише в САМОМУ фіналі, після явного погодження користувача щодо публікації та окремого backup/tag/release checkpoint, провести cleanup: видалити непотрібні для кінцевих користувачів службові/тимчасові матеріали, застарілі експериментальні гілки й внутрішній HANDOFF, якщо він справді не потрібен у публічному репозиторії. Залишити повний вихідний код програми, необхідні build/release workflows, ліцензії/NOTICE, документацію користувача, тести/скрипти, потрібні для підтримки якості та безпеки. Не видаляти тести чи CI лише тому, що це "не потрібно користувачам": вони потрібні проєкту для підтримки. HANDOFF видаляти тільки після перенесення всіх потрібних користувацьких/технічних інструкцій у відповідні публічні документи та після остаточного підтвердження користувача.
+- До цього фінального етапу зберігати робочу історію, гілки та HANDOFF. Користувач уже сказав, що в майбутньому бажає залишити main як єдину публічну гілку, але видалення гілок — тільки в самому кінці, після перевіреного релізу й прямого підтвердження.
+
 # ShkarpetTube — handoff
 
+## ОНОВЛЕННЯ ДІАГНОСТИКИ ТА WINDOWS MEDIA LIFETIME HARDENING (20.12.2026)
+
+- Користувач запустив mdsched.exe; Windows Memory Diagnostic повідомила, що помилок пам'яті не знайдено. Це зменшує підозру на фізичну несправність RAM, але не виключає intermittent hardware/driver faults або commit exhaustion.
+- Windows repair: DISM /Online /Cleanup-Image /RestoreHealth завершився успішно; перший sfc /scannow знайшов і виправив пошкоджені системні файли; повторний sfc /scannow не знайшов порушень цілісності. Не робити висновок, що це було root cause аварії ShkarpetTube.
+- Важливий WinDbg уточнювальний результат із crash dump PID 4140: після .ecxr RIP=streamtube+0x12f5c70, RAX=0x00007ffb126c1508; інструкція jmp qword ptr [rax+10h] намагається прочитати 0x00007ffb126c1518. !address показує, що ця адреса раніше належала Windows.Media.MediaControl.dll (base 0x7ffb12660000, end 0x7ffb126ea000) і модуль був unloaded.
+- Технічна інтерпретація: у COM IUnknown vtable offset +0x10 — третій слот Release. Отже, інструкція дуже схожа на виклик Release для WinRT/COM interface pointer, чий vtable знаходиться в уже вивантаженому Windows.Media.MediaControl.dll. Це сильна ознака проблеми lifetime/stale COM interface pointer, але без full dump і точних private symbols не встановлено, який саме об'єкт/власник зробив pointer недійсним. Не називати це доведеним double-free або конкретним багом SystemMediaTransportControls.
+- У доступному app source єдиний прямий користувацький код, який створює SystemMediaTransportControls, — src/media_controls.rs. Перед зміною він копіював SystemMediaTransportControls у кілька observer closures; кнопковий event handler і async receiver жили незалежно, а cleanup лише знімав event на app quit.
+
+- Follow-up static review before CI: restored the initial Published::update call in observe_player (so an already-playing video is reflected immediately), retained the global PlayerHandle observer Subscription instead of detaching it, and explicitly drops both global and active-player subscriptions before revoking the WinRT event. This narrows the shutdown window and prevents observer closures from extending the transport owner's lifetime unnecessarily.
+- У цьому commit src/media_controls.rs переводить WinRT transport у єдиного Rc<RefCell<MediaControls>> owner на GPUI thread; player observers лише тимчасово позичають transport; app quit встановлює stopping flag, від'єднує поточний player observer, потім знімає ButtonPressed і вимикає transport. Event callback та receiver ігнорують нові події після початку shutdown. Це lifetime/race hardening, не доказ остаточного усунення AV і не підстава закривати incident.
+- Memory issue лишається окремо відкритим: custom image cache і playlist residency мають hard bounds, але вони не охоплюють усі GPUI/GPU/driver allocations, тимчасові decode buffers, інші player resources або allocator retention. Поточний patch не зменшує cache budgets і не заявляє RAM saving.
+- Після цього commit обов'язково перевірити Windows Build + Test на точному новому HEAD. Windows #403 (run 50512062123) — SUCCESS на code parent de68a68390a92967efb727c74d9e9a8a4508f589 (360 passed, 0 failed, 41 ignored); він не валідує поточний lifetime patch. Linux не відкривати/не аналізувати.
+- Наступний крок після зеленого Windows CI: отримати portable package для користувацького smoke test; за можливості увімкнути full LocalDumps лише з поясненням admin права та приватності дампа. Повторювати 1500-item scrub test тільки на новій збірці, після того як користувач підтвердить готовність; виміряти Working Set, Private Bytes, system commit та STREAMTUBE_IMAGE_STATS. Raw full dump не завантажувати в публічний GitHub.
+
+
+
+
+## ПІДТВЕРДЖЕНА ПОМИЛКА EVICTION АКТИВНОГО ВІКНА — 20.12.2026
+
+- У gpui-pre `App::drop_image(image, current_window)` є документований контракт: вікно, яке зараз проходить update/draw, тимчасово вилучається з `App.windows`; передача `None` видаляє image texture з інших вікон, але не з поточного. Поточне вікно треба передати окремо як `Some(window)`.
+- `LruImageCache::load(resource, window, cx)` має саме це `window`, але його synchronous entry/Avatar eviction шляхи раніше викликали `evict_lru(cx)` → `evict_key(cx)` → `cx.drop_image(img, None)`. Отже, при кожному витісненні з 256-entry LRU поточне вікно могло зберігати стару GPU/atlas texture, навіть коли app-level entry вже видалено. Це прямий кодовий дефект, який дуже добре відповідає user reproduction: scrub по 1,500 унікальних thumbnails → LRU churn → texture atlas активного вікна накопичує ресурси без правильного eviction.
+- Fix у цьому commit: synchronous LRU та avatar eviction передає `Some(&mut *window)`; `cx.drop_image(img, Some(window))` тепер прибирає текстуру і з поточного вікна, і з усіх інших. Deferred timer trimming лишається з `None`, бо виконується з App context поза поточним window update, коли всі windows доступні в App.
+- Це **перший підтверджений прямий memory-retention bug** у шляху швидкого скролу. Він правдоподібно пояснює накопичення per-window image textures і високий Private Bytes, але остаточно підтвердити величину/відновлення можна лише Windows runtime measurement після fix. Не заявляти 4.56 GB повністю поясненими, поки немає before/after telemetry.
+- Acceptance для наступного build: 1) Windows Build + Test exact HEAD; 2) package/artifact; 3) opt-in `STREAMTUBE_IMAGE_STATS` під час перегляду великого playlist; 4) порівняти Private Bytes + Working Set до/після scrub і після 1–2 хв idle; 5) переконатися, що texture growth припиняється, кеш зберігає межі та немає crash. Не збільшувати 256-entry/48 MiB limits як workaround.
+
+## 🔴 КРИТИЧНИЙ USER-REPORTED BUG — аварія та різке зростання Private Bytes під час швидкого скролу великого плейлиста (19.12.2026)
+
+**Цей інцидент має найвищий пріоритет для наступного агента. Не вважати RAM-оптимізацію плейлистів завершеною лише тому, що звичайний scroll працює добре. Не змінювати ліміти навмання: спочатку зібрати докази та локалізувати власника пам'яті.**
+
+### Відтворення зі слів користувача
+
+- Користувач має лише portable build; вихідні файли, Rust toolchain і локальний checkout на його ПК відсутні. Усі source changes, builds і unit tests мають виконуватися через GitHub/Windows CI. Не просити його встановлювати Rust, клонувати repo чи збирати програму локально.
+- Звичайний інтенсивний перегляд Home, Subscriptions і відео у фоні пройшов нормально; видиме споживання RAM лишалося адекватним.
+- Потім користувач відкрив найбільший playlist приблизно на **1,500 відео**. Звичайне швидке прокручування вниз затиснутим middle mouse button працювало плавно, без помітного навантаження.
+- Далі користувач кілька хвилин дуже енергійно переміщувався вгору/вниз по всьому playlist за допомогою scrollbar thumb, повторно показуючи вже раніше переглянуті ділянки. За його описом, повні video models уже були завантажені/підтримувалися backing/cache, а під час такого переміщення повторно завантажувалися переважно thumbnails, metadata та UI resources.
+- У цей час програма залишалася плавною, без помітних зависань. У Task Manager звичайне споживання RAM зросло приблизно з типових ~300 MB до ~400–500 MB (оцінка користувача), тобто саме фізичний RAM зростав помірно.
+- **Після цього стрес-тесту ShkarpetTube аварійно завершився.** Користувач підтвердив, що виліт стався саме в цьому сценарії швидкого scrollbar scrubbing великого playlist, а не в попередньому Home/Subscriptions перегляді.
+- Це user-reported reproduction path; точна інструкція/стан scrollbar, build SHA portable binary, crash timestamp і точний dump PID ще мають бути зіставлені.
+
+### CSV process telemetry — фактичні значення, передані/проаналізовані в чаті
+
+PowerShell sampler спостерігав за процесом ShkarpetTube PID **10644**, записав близько **400 samples / 6 хв 40 с**. У попередньому аналізі CSV були отримані такі значення:
+
+| Metric | Початок | Кінець |
+|---|---:|---:|
+| Working Set (physical resident RAM) | 277.6 MB | 523.8 MB |
+| Private Bytes / PrivateMemorySize64 | 550.5 MB | **4,560.1 MB** |
+| Handles | 915 | 1,008 |
+| Threads | 98 | 120 |
+
+Private Bytes зросли приблизно на **4.0 GB** за короткий час, тоді як Working Set — приблизно на 246 MB. Не називати ці 4.56 GB «RAM у Task Manager»: це приватна committed virtual memory процесу, не тотожна resident physical RAM. Частина може бути resident, частина — nonresident/pagefile-backed; для системного commit pressure це все одно суттєво. Working Set і Private Bytes — різні метрики, вони не повинні додаватися.
+
+**Важливе застереження:** попередній аналіз показував кінцеві значення й загальний тренд; треба повторно перевірити оригінальний CSV, якщо він буде доступний, перш ніж робити висновки про точний момент/форму стрибка. CSV зберігався користувачем як `C:\Users\Komp\ShkarpetTube-stress-test.csv`. У цьому інциденті sampler був простим PowerShell process sampler, а не heap profiler; він не показує, які саме allocations зросли.
+
+### Попередній Windows crash evidence
+
+WER report, який користувач передав раніше:
+- Problem Event Name: `BEX64`
+- Faulting application/module: `streamtube.exe`
+- Exception code: `0xc0000409`
+- Exception data / first parameter: `0x7`
+- Exception offset: `0x0000000001d82d6d`
+- OS: Windows 10.0.19045
+
+Це сумісно з fail-fast termination (`FAST_FAIL_FATAL_APP_EXIT` для fast-fail code 7), але короткий WER summary **не встановлює root cause**. Не стверджувати без WinDbg dump analysis, що це buffer overflow, Rust panic, heap corruption або конкретний bug.
+
+Раніше користувач повідомляв про такі файли в `%LOCALAPPDATA%\CrashDumps` (список із PowerShell; timestamps локальні):
+- `streamtube.exe.15376.dmp` — 49,724,485 bytes, 19.12.2026 19:41:51
+- `streamtube.exe.12332.dmp` — 18,694,461 bytes, 19.12.2026 15:14:25
+- `streamtube.exe.25676.dmp` — 18,674,501 bytes, 19.12.2026 13:55:21
+- `streamtube.exe.15864.dmp` — 18,685,767 bytes, 19.12.2026 13:00:03
+- `streamtube.exe.17864.dmp` — 5,568,009 bytes, 19.12.2026 11:50:34
+- `streamtube.exe.7124.dmp` — 18,687,865 bytes, 19.12.2026 11:43:59
+- `streamtube.exe.17044.dmp` — 18,622,735 bytes, 19.12.2026 01:30:12
+
+Також у папці були дампи Discord/Telegram/Chrome. Не плутати сторонні процеси з ShkarpetTube. **Не припускати, що dump PID 15376 є саме аварією sampler PID 10644:** PID/timestamp/build мають бути звірені. Користувач уже мав проблему з доступом denied при створенні HKLM LocalDumps key без elevated PowerShell; не змушувати його змінювати реєстр без пояснення та admin elevation.
+
+### Що вже є в коді (перевірено в `main` та/або гілці на час розслідування)
+
+- `src/ui/pages/playlist.rs`: playlist virtualization має `PLAYLIST_ROW_HEIGHT=110`, `PLAYLIST_OVERSCAN=18`, `PLAYLIST_MAX_RESIDENT_ROWS=50`. `playlist_virtual_range` обмежує побудовані rows приблизно 50-ма (але не менше реально видимих на дуже високому viewport). `maintain_resident_window` очищає `resident` для попередніх індексів поза wanted visible+overscan window і гідрує нові.
+- `src/ui/image_cache.rs`: bounded LRU image cache — 8 worker threads, 64 pending queue slots, 256 cache entries, 48 MiB decoded image budget, 64 avatar retention; image responses max 8 MiB, decoded pixel cap 4M, decode allocation cap 24 MiB (animated 16 MiB); web image target max 854x480. Off-screen trimming запускається через 1.2s timer, коли cache byte/entry budget перевищено; off-screen визначається за 1s since last draw.
+- У cache є opt-in агрегована діагностика `STREAMTUBE_IMAGE_STATS=<file>`, приблизно кожні 4 секунди: cache entries/decoded MB/largest dimensions, cache hits/misses, inflight reuse, retries, queue submitted/full/evicted/retry, queue wait, network/decode duration, failures. Вона не записує URL, image keys, account/channel identity чи cookies; файл обмежується приблизно 1 MiB.
+- Ці межі обмежують конкретний app-level image cache/queue, але **не гарантують обмеження всіх allocations GPUI, GPU/driver resources, HTTP buffers, task state, strings/metadata, video/player/decoder або OS runtime**. `size_of(RenderImage)` — оцінка decoded dimensions × frames × 4, не повний облік GPU/allocator memory.
+- Немає доказу, що саме image cache є джерелом 4.56 GB Private Bytes. Це лише перша підозра через відтворюваний image-heavy сценарій.
+
+### Обов'язковий план розслідування для наступного агента
+
+1. **Не закривати incident.** Додати його до активних критичних завдань і зберігати цей розділ у HANDOFF. Не називати playlist memory leak виправленим до повторного stress test користувачем.
+2. Звірити точний portable build SHA/version із тим branch commit, який користувач тестував. Не припускати, що portable binary відповідає поточному branch HEAD.
+3. Перевірити Windows CI на поточній робочій гілці: тільки Windows Build + Test. Linux CI назавжди ігнорувати. Зараз у верхньому status section HANDOFF може бути застарілий run; завжди перевіряти live GitHub run і SHA, не повторювати старий статус як актуальний.
+4. Попросити користувача передати **CSV** і, якщо доступний, **image stats log**. CSV має містити часові ряди Working Set, Private Bytes, Handles, Threads. Для наступного sampler бажано додати `PageFileUsage`/process commit, `VirtualMemorySize64`, `PagedMemorySize64`, `PeakWorkingSet64`, timestamp і автоматичне збереження останнього sample при exit; не записувати тільки min/max.
+5. Увімкнути/перевірити Windows LocalDumps для `streamtube.exe` із full dump (DumpType=2), достатньою кількістю копій і user-writable dump folder. HKLM configuration вимагає elevated PowerShell; пояснити це, не просити користувача виконувати неперевірені registry commands. Переконатися, що dump створився після crash і його PID/timestamp збігається з тестовим запуском.
+6. Dump може містити приватні дані з пам'яті процесу (cookies, account/session data, URLs, текст). **Не просити публічно викладати повний dump і не додавати його в GitHub repo.** Спочатку попросити WinDbg текстовий звіт `!analyze -v`, `.exr -1`, `.ecxr`, `kv`, `lm`; редагувати чутливі шляхи/імена. Full dump передавати лише через приватний безпечний канал за усвідомленою згодою користувача.
+7. У коді дослідити всі allocations/lifetimes під час швидкого scrollbar scrubbing: virtualization rerenders, visible/resident rows, `Arc<RenderImage>` clones, `cx.drop_image` behavior, GPUI image cache ownership, GPU texture lifecycle, image decode buffers, cancelled/evicted queue requests, futures/tasks, response buffers, video/player background tasks, metadata hydration, layout/element retention. Перевірити, чи canceled request ще тримає URL/buffer/task і чи eviction реально звільняє ресурс.
+8. Перевірити, чи `maintain_resident_window` викликається достатньо часто при scrollbar drag і чи GPUI scroll/render lifecycle справді перестворює/від'єднує off-screen elements. Перевірити `shown`/metadata backing: компактні 1,500 metadata entries очікувані; 1,500 повних VideoItem/RenderImage/element trees — ні.
+9. Додати/використати структуровані low-overhead діагностичні логи з timestamp + scenario/event counters (scroll range, resident rows, cache entries/bytes, in-flight/queue length, decode/network completion, trim count/freed bytes, active image tasks). Не логувати URLs, tokens, cookies, user/account/channel identifiers. Додати ротацію/ліміт файлу та opt-in env var, як у наявному image stats. Для Windows crash capture розглянути контрольований minidump handler / panic hook лише після перевірки, що він не заважає fail-fast/SEH і не створює небезпечного false sense of safety.
+10. Порівняти Private Bytes, Working Set і system commit у Task Manager/Performance Monitor; якщо Private Bytes зростає, а image cache metrics залишаються в межах 48 MiB, розширити пошук за межі image cache. Не трактувати невеликий приріст Working Set як доказ відсутності memory leak.
+11. Після змін — окремий commit з HANDOFF update в тому самому commit, Windows Build + Test, потім portable artifact/package (якщо workflow підтримує) і user-run повторення того самого сценарію: playlist ~1,500 items, scrollbar thumb scrubbing up/down кілька хвилин, потім idle/leave page і перевірка, чи Private Bytes/Working Set стабілізуються/спадають, і чи немає crash. Не змінювати main/не merge PR без явного дозволу користувача.
+
+### Примітка для пояснення метрик користувачу
+
+- `Working Set` (`WorkingSet64`) — фізичні сторінки процесу, які зараз resident у RAM.
+- `Private Bytes` (`PrivateMemorySize64`) — committed private virtual memory процесу; не дорівнює фізичній RAM і не є «пам'яттю, що ховається». Може бути resident або nonresident/pagefile-backed; збільшує системний commit charge.
+- `Virtual Bytes` — reserved/committed address space; не дорівнює реально використаній RAM.
+- Не додавати ці показники один до одного: це різні/перекривні види обліку.
+- Різниця Working Set 523.8 MB vs Private Bytes 4,560.1 MB не дає змоги визначити, де саме розміщені всі nonresident сторінки; для цього потрібен системний commit/pagefile context і профілювання.
+
+## АКТУАЛЬНИЙ ПРОГРЕС — COM lifetime + active-window image eviction fix
+
+- Робоча гілка: provenance-session-diagnostics; PR #3 залишається Draft до main. main не змінювали; PR не зливали.
+- COM lifetime patch: commit 7b9bf5c72f931aaeb1ece2a9d5794920acee96de плюс follow-up df78ad4217665d9956015eb565a7c5a52a460b73. Windows #407 (run 50547872915, SHA df78ad) завершився Build FAILURE до Test через E0507: глобальний Subscription переміщувався з FnMut on_app_quit closure. Наступний follow-up зберігає Subscription у Rc<RefCell<Option<Subscription>>> та забирає його через take(), що безпечно для повторного виклику FnMut. Не зараховувати #403 як validation цих змін.
+- Windows #407 compile failure root cause: E0507 на drop(global_binding), бо on_app_quit потребує FnMut. Follow-up e7210c використовує Rc<RefCell<Option<Subscription>>>; окремий static review наступного follow-up закрив зайву дужку nested Rc/RefCell/Some/observe_global expression до нового Windows run. on_app_quit викликає borrow_mut().take(), тому callback може повторюватися й subscription знімається не більше одного разу.
+- Новий confirmed image-cache bug: під час synchronous eviction у LruImageCache::load не передавали поточне Window до cx.drop_image. Patch тепер передає Some(window) у LRU і avatar eviction; async trims з None залишаються окремими й правильними для App-only context.
+- Новий HEAD після цього виправлення потребує власного Windows Build + Test; run #407 таргетить попередній code SHA df78 і не валідує цей commit.
+- Memory incident лишається відкритим до повторного 1500-item scrollbar stress test на новій portable build. Потрібно порівняти Private Bytes, Working Set і image stats; не збільшувати кеш ліміти.
+- Windows-only. Linux CI назавжди ігнорувати. Не змінювати main і не merge PR #3 без прямого дозволу. HANDOFF оновлювати в кожному code/doc commit.
+
+---
+
 Оновлено: 19.12.2026
+
+## АКТУАЛЬНА РОБОТА — після злиття PR #2
+
+- Основна гілка: `main`, її HEAD наразі `4c52cc3bf11c6046c551a1c6caa8c3d2d7ac4acb`. У цій роботі `main` не змінювали.
+- PR #2 уже merged. Поточна робота ізольована в `provenance-session-diagnostics`, PR #3 Draft до `main`; не зливати без прямого дозволу користувача.
+- **Resolved dependencies:** Cargo.lock додано окремим автоматичним commit `53b128a96191a8be2e80e35b916d534030bca115` з Windows runner. Він містить `sigstore-verify 0.18.0`, `snap 1.1` та повний transitive graph. Більше немає потреби в незаблокованому bootstrap.
+- **Windows #400** (run `50502181942`, tested code SHA `bea1f7fd2520869f9e65eee77b680a21661dd8c0`): Build SUCCESS, Test SUCCESS, resolved Cargo.lock artifact upload SUCCESS і commit to PR branch SUCCESS. У логах раніше зафіксовано `360 passed; 0 failed; 41 ignored`. Це підтверджує compile/unit tests, але не package/release installer.
+- Windows #401 на bot-generated lockfile commit `53b128a...` має висновок `action_required`; він не є результатом Build/Test. Це автоматичний повторний PR workflow після commit від `github-actions[bot]`; перевірити approval/status після наступного звичайного PR commit.
+- Cleanup в цьому commit: повернуто `cargo build --release --locked` і `cargo test --locked`; видалено тимчасові artifact-upload та lock-push кроки; прибрано тимчасовий `contents: write` з Windows reusable workflow і release caller. Windows знову працює з мінімальними read permissions.
+- **Updater provenance:** updater запитує GitHub attestation за computed SHA-256 з bounded 1 MiB redirect-free GitHub API request, завантажує raw-Snappy bundle лише з HTTPS `*.blob.core.windows.net` без редиректів і з 16 MiB cap. Перевіряє Sigstore Public Good trust root (бо репозиторій публічний), SCT/Rekor transparency evidence, точну ідентичність `release.yml@refs/tags/{tag}`, issuer `https://token.actions.githubusercontent.com`, in-toto Statement v1, SLSA provenance v1, ім'я asset і SHA-256. При відсутності/невідповідності provenance видаляє інсталятор і не запускає його. Є unit tests для identity/predicate/filename/digest. **Потрібен end-to-end тест на першому реальному опублікованому release asset**; на початку роботи Releases API не повертав опублікованих релізів.
+- **Browser-session manager:** у YouTube watch history settings є Connect, Switch Google account, Disconnect і Forget saved browser profile. Перемикання відкриває Google AccountChooser в app-owned persistent Chromium profile. Disconnect прибирає активну app-side cookie session, але зберігає профіль і display-only account label; Forget видаляє саме `signin-browser-profile`, відмовляє для symlink/unexpected path/in-use profile і очищає збережене ім'я. Primary Chrome/Edge profile не відкривається/не змінюється; паролі не зберігаються. Нові рядки додані в усі 15 локалей; український текст перекладений.
+- **Image diagnostics:** opt-in `STREAMTUBE_IMAGE_STATS=<file>` щочотири секунди записує агреговані cache hit/miss, in-flight/failed reuse, retries, queue submitted/full/evicted/retry, queue wait avg/max, network/decode avg/max, failures та поточний розмір кешу. Немає URL, image keys, user/account/channel identity чи cookies. Лог обрізається після 1 MiB. RAM/cache/queue limits не збільшувались і не змінювались. Потрібне runtime-профілювання.
+- Після кожного коду/doc commit оновлювати цей HANDOFF у тому самому commit. Windows-only acceptance; Linux CI назавжди ігнорувати — не запускати, не аналізувати, не виправляти.
+
+---
 
 ## **ВАЖЛИВО: ФІНАЛЬНА ЗЕЛЕНА КОНТРОЛЬНА ЗБІРКА ДО ГЛОБАЛЬНОЇ RAM-ОПТИМІЗАЦІЇ**
 
@@ -404,3 +753,23 @@ git ls-files
 
 
 - 19.12.2026: PR #2 merged to main with merge commit `fdbe4f7a74b25b54e9308263a7e80611e6e34793`. Main retained its five newer user logo upload/rename commits; logo blob SHAs were aligned before merge. Final code SHA `8cc55b2` is Windows #377 Build/Test green (358 passed, 0 failed, 41 ignored); #381 is the post-merge Windows-only validation on the merge commit. Linux CI remains excluded.
+
+- 20.12.2026: Windows #410 exact HEAD `0050b867a959be9610f0c784c316f879a713da99` — Build SUCCESS; Test SUCCESS (360 passed, 0 failed, 41 ignored). Package/artifact steps were skipped because `inputs.package` is false on ordinary `pull_request` events. To make a user-testable portable build available from this draft PR, `.github/workflows/windows.yml` now runs all five package-related steps when `inputs.package` is true OR the event is `pull_request`. That includes downloading checksum-pinned libmpv, building/checking the Vulkan loader, creating installer + portable ZIP, and uploading `windows-x64` artifact. This workflow adjustment itself requires a new exact-SHA Windows Build/Test/Package validation; do not treat #410 as package validation and do not ask user to run the older binary. Linux remains excluded; `main` remains untouched and PR #3 remains Draft.
+
+- 20.12.2026: Follow-up memory review after portable build #50549754347 — found that Player::stop released the visible frame but left the one-frame transition-retention buffer (old_frames, capped at one item) alive until another frame/reset. Stop now drops every retained old frame as well as the current frame; this avoids keeping a potentially large decoded video frame after playback ends. The PowerShell memory sampler now also records HandleCount and ThreadCount per sample and reports min/average/max for both, so a future stress run captures the process-object trends seen in the user's earlier manual sample. This is a targeted resource-retention/diagnostics improvement, not proof of the prior crash root cause. Requires fresh Windows Build/Test/Package on this exact commit; do not ask for manual stress feedback until the next portable ZIP is available. Linux remains excluded; main remains untouched and PR #3 remains Draft.
+
+
+## 20.12.2026 — Share links with playback timestamp
+- Watch page Share button now opens a small menu with **Copy link** and **Copy link with timestamp** instead of immediately copying the plain link. The Watch page three-dots menu also includes **Copy link with timestamp**.
+- Timestamp is read at the moment the menu action is selected (not when the menu is opened), floored to whole seconds, and encoded as a standard YouTube short URL query, e.g. `https://youtu.be/VIDEO_ID?t=125`. If the selected video is no longer the active player item, the safe fallback is 0 seconds.
+- The new source string is translated in all 15 locale catalogs; existing `Copy link` key is reused. No player playback state or navigation behavior is changed.
+- Requires fresh Windows Build + Test + Package on this exact branch HEAD. Manual acceptance: Share menu copies plain link; timestamp option copies current position accurately (including while paused); three-dots menu offers the same timestamp option; copied link opens the same video at the requested time. Linux CI remains explicitly excluded; `main` remains untouched; PR #3 remains Draft.
+
+
+- 20.12.2026: Timestamp-link format preference — Settings > Player now includes a persistent **Readable timestamp links** toggle. Default is OFF, preserving numeric seconds (for example `?t=125`). When enabled, copied timestamp links use compact notation (`?t=2m05s`; hours use `1h02m05s`). Both Watch-page timestamp-copy actions use the same preference. Added formatting unit tests. Locale catalog translations are being added in the follow-up commits below. Readable notation remains opt-in because YouTube may normalize it inconsistently on some clients. Requires fresh Windows Build + Test + Package on the final exact branch HEAD. Linux CI remains explicitly excluded; `main` remains untouched; PR #3 remains Draft.
+
+- 20.12.2026: Added the readable timestamp preference label and explanation to locale catalogs: ar, az, de, es-419, fr. All locale catalogs must retain matching key counts; remaining locales are updated in subsequent commits.
+
+- 20.12.2026: Added the readable timestamp preference label and explanation to locale catalogs: ja, kk, pl, pt, ru. Locale key-count parity is maintained as the remaining catalogs are updated.
+
+- 20.12.2026: Completed readable timestamp preference translations in all 15 locale catalogs. Every locale now contains both setting strings; Windows Build/Test/Package must validate the exact final branch HEAD before a portable build is offered. Linux CI remains excluded.

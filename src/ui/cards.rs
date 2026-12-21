@@ -86,24 +86,66 @@ pub fn branded(v: &VideoItem, cx: &mut App) -> (String, String) {
 
 // ───────────────────────── shared pieces ─────────────────────────
 
+fn format_views_text_for_language(raw: &str, language: crate::i18n::AppLanguage) -> String {
+    let Some(count) = crate::api::json::parse_count(raw) else {
+        return raw.to_string();
+    };
+    let (number, key, divisor) = if count >= 1_000_000_000 {
+        (count, "{0}B views", 1_000_000_000u64)
+    } else if count >= 1_000_000 {
+        (count, "{0}M views", 1_000_000u64)
+    } else if count >= 1_000 {
+        (count, "{0}K views", 1_000u64)
+    } else if count == 1 {
+        (count, "{0} view", 1u64)
+    } else {
+        (count, "{0} views", 1u64)
+    };
+    let scaled = number as f64 / divisor as f64;
+    let mut value = if divisor == 1 || scaled >= 100.0 {
+        format!("{scaled:.0}")
+    } else {
+        format!("{scaled:.1}").trim_end_matches(".0").to_string()
+    };
+    if matches!(
+        language,
+        crate::i18n::AppLanguage::Ukrainian
+            | crate::i18n::AppLanguage::Russian
+            | crate::i18n::AppLanguage::Polish
+            | crate::i18n::AppLanguage::German
+            | crate::i18n::AppLanguage::French
+            | crate::i18n::AppLanguage::SpanishLatinAmerica
+            | crate::i18n::AppLanguage::PortugueseBrazil
+    ) {
+        value = value.replace('.', ",");
+    }
+    crate::i18n::format_for(language, key, &[&value])
+}
+
+fn format_views_text(raw: &str) -> String {
+    format_views_text_for_language(raw, crate::i18n::language())
+}
+
 pub fn meta_line(v: &VideoItem) -> String {
-    let s = store::settings_snapshot();
+    let settings = store::settings_snapshot();
     let mut parts = Vec::new();
-    if !s.hide_view_counts {
-        if let Some(vw) = &v.views_text {
-            parts.push(vw.clone());
+    if !settings.hide_view_counts {
+        if let Some(views) = &v.views_text {
+            parts.push(format_views_text(views));
         }
     }
     if v.is_live {
         if parts.is_empty() {
             parts.push(t("LIVE").into());
         }
-    } else if let Some(p) = &v.published_text {
-        parts.push(p.clone());
-    } else if let Some(ts) = v.published_ts {
-        parts.push(crate::api::json::relative_from_ts(ts));
+    } else if let Some(ts) = v.published_ts.or_else(|| {
+        v.published_text.as_deref().and_then(crate::api::json::parse_relative_time)
+    }) {
+        parts.push(crate::api::json::compact_relative_from_ts(ts));
+    } else if let Some(published) = &v.published_text {
+        parts.push(published.clone());
     }
-    parts.join(", ")
+    parts.join(" · ")
 }
 
 /// youtube.com's green "Members only" line under a video's details.
@@ -697,7 +739,7 @@ pub fn shorts_card(v: &VideoItem, width: Pixels, cx: &mut App) -> AnyElement {
                         .flex_1()
                         .min_w_0()
                         .child(video_title(SharedString::from(format!("sct-{}", v.id)), title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text))
-                        .when_some(v.views_text.clone(), |d, vt| d.child(div().text_xs().text_color(p.text2).child(vt))),
+                        .when({ let meta = meta_line(v); !meta.is_empty() }, |d| d.child(div().text_xs().text_color(p.text2).truncate().child(meta_line(v)))),
                 )
                 .child(more_button(SharedString::from(format!("sm-{}", v.id)), v, cx)),
         )
@@ -1281,4 +1323,25 @@ pub fn grid_columns(avail: Pixels, min_card: f32, gap: Pixels) -> (usize, Pixels
     let cols = if cfg > 0 { cfg } else { (((w + gap) / (min_card + gap)).floor() as usize).clamp(1, 6) };
     let card = (w - gap * (cols as f32 - 1.0)) / cols as f32;
     (cols, px(card.floor() - 1.0))
+}
+
+
+#[cfg(test)]
+mod video_meta_format_tests {
+    use super::format_views_text_for_language;
+    use crate::i18n::AppLanguage;
+
+    #[test]
+    fn ukrainian_view_counts_are_compact_and_localized() {
+        assert_eq!(format_views_text_for_language("1,234,567 views", AppLanguage::Ukrainian), "1,2 млн переглядів");
+        assert_eq!(format_views_text_for_language("125 тис. переглядів", AppLanguage::Ukrainian), "125 тис. переглядів");
+        assert_eq!(format_views_text_for_language("1,234 views", AppLanguage::Ukrainian), "1,2 тис. переглядів");
+        assert_eq!(format_views_text_for_language("1,234 views", AppLanguage::English), "1.2K views");
+        assert_eq!(format_views_text_for_language("1 view", AppLanguage::Ukrainian), "1 перегляд");
+    }
+
+    #[test]
+    fn unrecognized_count_text_is_preserved() {
+        assert_eq!(format_views_text_for_language("LIVE", AppLanguage::Ukrainian), "LIVE");
+    }
 }

@@ -1391,6 +1391,9 @@ mod range_prefetch_tests {
     use std::time::{Duration, Instant};
 
     fn request(socket: &TcpStream) -> String {
+        // Windows can inherit the listener's non-blocking mode on accepted sockets.
+        // The test reads complete HTTP headers synchronously, so restore blocking mode.
+        socket.set_nonblocking(false).unwrap();
         socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
         let mut reader = BufReader::new(socket);
         let mut request = String::new();

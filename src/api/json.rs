@@ -278,9 +278,10 @@ pub fn parse_relative_time(s: &str) -> Option<i64> {
 fn relative_secs(s: &str) -> Option<i64> {
     let lower = s.to_lowercase();
     // view and subscriber counts also start with a number ("3 M de vues")
-    const COUNTS: [&str; 15] = [
-        "view", "vue", "aufruf", "visualiz", "vista", "weergave", "watching", "spectat", "zuschau", "subscri", "abonn", "visning", "просмотр",
-        "перегляд", "vizion",
+    const COUNTS: &[&str] = &[
+        "view", "vue", "aufruf", "visualiz", "vista", "weergave", "watching", "spectat", "zuschau",
+        "subscri", "abonn", "visning", "просмотр", "перегляд", "vizion", "baxış", "görüntüleme",
+        "lượt xem", "回視聴", "次观看", "次觀看", "조회수", "wyświetl", "مشاهدة", "مشاهد", "қаралым", "观看", "觀看",
     ];
     if COUNTS.iter().any(|c| lower.contains(c)) {
         return None;
@@ -303,6 +304,14 @@ fn relative_secs(s: &str) -> Option<i64> {
     let u = unit.as_str();
     if u.is_empty() || u == "k" {
         return None;
+    }
+    // Our compact Ukrainian labels intentionally use "год" for hours and "р"
+    // for years. Both are ambiguous without the Ukrainian "тому" suffix.
+    if u == "год" && lower.contains("тому") {
+        return Some(n * 3600);
+    }
+    if u == "р" && lower.contains("тому") {
+        return Some(n * 365 * 86400);
     }
     if u == "m" {
         return if attached {
@@ -373,6 +382,11 @@ mod relative_time_tests {
     #[test]
     fn languages() {
         let day = 86400;
+        assert_eq!(super::relative_secs("125 min baxış"), None);
+        assert_eq!(super::relative_secs("125 min wyświetleń"), None);
+        assert_eq!(super::relative_secs("125 min مشاهدة"), None);
+        assert_eq!(super::relative_secs("9 год тому"), Some(9 * 3600));
+        assert_eq!(super::relative_secs("3 р тому"), Some(3 * 365 * 86400));
         for (s, want) in [
             ("3 days ago", 3 * day),
             ("Streamed 2 weeks ago", 14 * day),
@@ -577,18 +591,84 @@ pub fn relative_from_ts(ts: i64) -> String {
     format!("{n} {form} {suffix}")
 }
 
-/// "27K", "1.2M", "27,124", "3 likes" -> a number; None without digits.
+/// Parse full or compact video counts across YouTube's localized labels.
 pub fn parse_count(s: &str) -> Option<u64> {
-    let t: String = s.trim().chars().filter(|c| *c != ',' && !c.is_whitespace()).collect();
-    let end = t.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(t.len());
-    let num: f64 = t[..end].parse().ok()?;
-    let mult = match t[end..].chars().next().map(|c| c.to_ascii_uppercase()) {
-        Some('K') => 1e3,
-        Some('M') => 1e6,
-        Some('B') => 1e9,
-        _ => 1.0,
+    let normalized_digits: String = s.chars().map(|ch| match ch {
+        '\u{0660}'..='\u{0669}' => char::from_u32('0' as u32 + (ch as u32 - '\u{0660}' as u32)).unwrap(),
+        '\u{06f0}'..='\u{06f9}' => char::from_u32('0' as u32 + (ch as u32 - '\u{06f0}' as u32)).unwrap(),
+        '\u{066b}' => '.',
+        '\u{066c}' => ',',
+        _ => ch,
+    }).collect();
+    let raw = normalized_digits.trim();
+    let end = raw.char_indices()
+        .find(|(_, ch)| !(ch.is_ascii_digit() || matches!(*ch, ',' | '.' | ' ' | '\u{00a0}' | '\u{202f}' | '\'')))
+        .map(|(index, _)| index)
+        .unwrap_or(raw.len());
+    let number = raw[..end].trim();
+    let suffix = raw[end..].trim().to_lowercase();
+    if number.is_empty() {
+        return None;
+    }
+
+    let compact: String = number.chars()
+        .filter(|ch| !ch.is_whitespace() && *ch != '\u{00a0}' && *ch != '\u{202f}' && *ch != '\'')
+        .collect();
+    let commas = compact.matches(',').count();
+    let dots = compact.matches('.').count();
+    let last_comma = compact.rfind(',');
+    let last_dot = compact.rfind('.');
+    let decimal_separator = match (commas, dots) {
+        (0, 0) => None,
+        (c, d) if c > 0 && d > 0 => {
+            let last = if last_comma.unwrap_or(0) > last_dot.unwrap_or(0) { ',' } else { '.' };
+            let trailing = compact.rsplit(last).next().unwrap_or("").len();
+            (trailing != 3).then_some(last)
+        }
+        _ => {
+            let separator = if commas > 0 { ',' } else { '.' };
+            let occurrences = commas + dots;
+            let trailing = compact.rsplit(separator).next().unwrap_or("").len();
+            if occurrences == 1 && trailing == 3 {
+                None
+            } else if occurrences > 1 && compact.split(separator).skip(1).all(|part| part.len() == 3) {
+                None
+            } else {
+                Some(separator)
+            }
+        }
     };
-    Some((num * mult).round() as u64)
+    let mut normalized = String::with_capacity(compact.len());
+    for ch in compact.chars() {
+        if ch.is_ascii_digit() {
+            normalized.push(ch);
+        } else if Some(ch) == decimal_separator {
+            normalized.push('.');
+        }
+    }
+    let number: f64 = normalized.parse().ok()?;
+    let unit = suffix.split_whitespace().next().unwrap_or("").trim_matches(|ch: char| ch == '.' || ch == ',');
+    let multiplier = if suffix.contains("mil millones") || suffix.contains("mil milhões")
+        || ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "md", "tỷ", "مليار", "مليارات", "十億", "十亿", "십억"]
+            .iter().any(|word| suffix.contains(word))
+        || matches!(unit, "b" | "bn" | "mr" | "bi") {
+        1e9
+    } else if ["млн", "мільйон", "million", "millón", "millones", "milhão", "milhões", "mio", "mln", "مليون", "ملايين", "百万", "百萬", "백만", "triệu"]
+        .iter().any(|word| suffix.contains(word))
+        || matches!(unit, "m" | "mn" | "mi" | "tr") {
+        1e6
+    } else if suffix.contains("千万") || suffix.contains("千萬") || suffix.contains("천만") {
+        1e7
+    } else if suffix.contains("億") || suffix.contains("亿") || suffix.contains("억") || suffix.contains("万") || suffix.contains("만") {
+        if suffix.contains("億") || suffix.contains("亿") || suffix.contains("억") { 1e8 } else { 1e4 }
+    } else if ["тис", "тыс", "thousand", "тысяч", "мың", "ألف", "آلاف", "千", "천", "nghìn", "mil ", "tsd", "tys", "min "]
+        .iter().any(|word| suffix.contains(word))
+        || matches!(unit, "k" | "tsd" | "tys" | "min") {
+        1e3
+    } else {
+        1.0
+    };
+    Some((number * multiplier).round().clamp(0.0, u64::MAX as f64) as u64)
 }
 
 pub fn compact_number(n: u64) -> String {
@@ -629,6 +709,29 @@ mod count_tests {
         assert_eq!(parse_count("27,124"), Some(27_124));
         assert_eq!(parse_count("403"), Some(403));
         assert_eq!(parse_count("Like"), None);
+        assert_eq!(parse_count("1,2 млн переглядів"), Some(1_200_000));
+        assert_eq!(parse_count("125 тис. переглядів"), Some(125_000));
+        assert_eq!(parse_count("1,2K views"), Some(1_200));
+        assert_eq!(parse_count("123,456 views"), Some(123_456));
+        assert_eq!(parse_count("1.234.567 Aufrufe"), Some(1_234_567));
+        assert_eq!(parse_count("125 Tsd. Aufrufe"), Some(125_000));
+        assert_eq!(parse_count("125 tys. wyświetleń"), Some(125_000));
+        assert_eq!(parse_count("125 min baxış"), Some(125_000));
+        assert_eq!(parse_count("125 baxış"), Some(125));
+        assert_eq!(parse_count("1,2 Mn görüntüleme"), Some(1_200_000));
+        assert_eq!(parse_count("1,2 Mr görüntüleme"), Some(1_200_000_000));
+        assert_eq!(parse_count("1,2 mil millones de visualizaciones"), Some(1_200_000_000));
+        assert_eq!(parse_count("1,2 Tr lượt xem"), Some(1_200_000));
+        assert_eq!(parse_count("1,2 Tỷ lượt xem"), Some(1_200_000_000));
+        assert_eq!(parse_count("1億回視聴"), Some(100_000_000));
+        assert_eq!(parse_count("12万回視聴"), Some(120_000));
+        assert_eq!(parse_count("1十亿次观看"), Some(1_000_000_000));
+        assert_eq!(parse_count("1.2千万回視聴"), Some(12_000_000));
+        assert_eq!(parse_count("1,2 Md de vues"), Some(1_200_000_000));
+        assert_eq!(parse_count("١٢٥ ألف مشاهدة"), Some(125_000));
+        assert_eq!(parse_count("١٫٢ مليون مشاهدة"), Some(1_200_000));
+        assert_eq!(parse_count("١٫٢ مليار مشاهدة"), Some(1_200_000_000));
+        assert_eq!(parse_count("125 мың қаралым"), Some(125_000));
     }
 }
 
@@ -645,5 +748,53 @@ mod one_line_tests {
         let mut plain = String::from("Already fine");
         super::one_line(&mut plain);
         assert_eq!(plain, "Already fine");
+    }
+}
+/// A compact, localized publication age for the one-line video metadata row.
+pub fn compact_relative_from_ts(ts: i64) -> String {
+    compact_relative_from_elapsed((now() - ts).max(0), crate::i18n::language())
+}
+
+fn compact_relative_from_elapsed(elapsed: i64, language: crate::i18n::AppLanguage) -> String {
+    use crate::i18n::format_for;
+    if elapsed < 60 {
+        return format_for(language, "just now", &[]);
+    }
+    let (number, key) = if elapsed < 3600 {
+        (elapsed / 60, "{0} min ago")
+    } else if elapsed < 86400 {
+        (elapsed / 3600, "{0} h ago")
+    } else if elapsed < 7 * 86400 {
+        (elapsed / 86400, "{0} d ago")
+    } else if elapsed < 30 * 86400 {
+        (elapsed / (7 * 86400), "{0} wk ago")
+    } else if elapsed < 365 * 86400 {
+        (elapsed / (30 * 86400), "{0} mo ago")
+    } else {
+        (elapsed / (365 * 86400), "{0} yr ago")
+    };
+    format_for(language, key, &[&number])
+}
+
+
+
+
+#[cfg(test)]
+mod compact_relative_tests {
+    use super::compact_relative_from_elapsed;
+    use crate::i18n::AppLanguage;
+
+    #[test]
+    fn compact_ages_use_abbreviated_units_in_ukrainian() {
+        assert_eq!(compact_relative_from_elapsed(9 * 3600, AppLanguage::Ukrainian), "9 год тому");
+        assert_eq!(compact_relative_from_elapsed(2 * 86400, AppLanguage::Ukrainian), "2 дн тому");
+        assert_eq!(compact_relative_from_elapsed(3 * 30 * 86400, AppLanguage::Ukrainian), "3 міс тому");
+        assert_eq!(compact_relative_from_elapsed(2 * 7 * 86400, AppLanguage::Ukrainian), "2 тиж тому");
+    }
+
+    #[test]
+    fn compact_ages_keep_each_language_localized() {
+        assert_eq!(compact_relative_from_elapsed(9 * 3600, AppLanguage::English), "9 h ago");
+        assert_eq!(compact_relative_from_elapsed(9 * 3600, AppLanguage::German), "vor 9 Std.");
     }
 }

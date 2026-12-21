@@ -862,26 +862,44 @@ impl SettingsPage {
                     };
                     (
                         desc,
-                        pill("web-incognito-off", Some("incognito"), "Turn off Incognito", cx)
-                            .on_click(|_, _, cx| crate::ui::app::set_incognito(false, cx)),
+                        div().flex()
+                            .child(pill("web-incognito-off", Some("incognito"), "Turn off Incognito", cx)
+                                .on_click(|_, _, cx| crate::ui::app::set_incognito(false, cx))),
                     )
                 } else {
                     match crate::api::web::account_name().filter(|_| crate::api::web::connected()) {
                         Some(name) if crate::api::web::expired() => (
                             tf!("{0}: YouTube no longer accepts this browser session, so videos you watch here don't reach your YouTube history. Connect it again", name),
-                            pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)),
+                            div().flex().gap_1()
+                                .child(pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)))
+                                .child(pill("web-switch", Some("users"), "Switch Google account", cx).on_click(|_, _, cx| crate::ui::app::open_web_account_switch(cx)))
+                                .child(pill("web-forget", Some("trash-2"), "Forget saved browser profile", cx).on_click(|_, _, cx| crate::ui::app::forget_web_profile(cx))),
                         ),
                         Some(name) => (
                             tf!("Connected as {0}. Videos you watch here show in your YouTube history and resume where you stopped on your other devices", name),
-                            pill("web-out", Some("unlink"), "Disconnect", cx).on_click(|_, _, cx| crate::ui::app::disconnect_web(cx)),
+                            div().flex().gap_1()
+                                .child(pill("web-switch", Some("users"), "Switch Google account", cx).on_click(|_, _, cx| crate::ui::app::open_web_account_switch(cx)))
+                                .child(pill("web-out", Some("unlink"), "Disconnect", cx).on_click(|_, _, cx| crate::ui::app::disconnect_web(cx)))
+                                .child(pill("web-forget", Some("trash-2"), "Forget saved browser profile", cx).on_click(|_, _, cx| crate::ui::app::forget_web_profile(cx))),
+                        ),
+                        None if crate::api::web::has_saved_browser_profile() => (
+                            crate::api::web::saved_profile_account_name()
+                                .map(|name| tf!("Saved browser sign-in for {0}. Connect to reuse it, or switch accounts.", name))
+                                .unwrap_or_else(|| t("Saved browser profile detected. Connect to reuse it, or forget it to remove the saved sign-in.").to_string()),
+                            div().flex().gap_1()
+                                .child(pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)))
+                                .child(pill("web-switch", Some("users"), "Switch Google account", cx).on_click(|_, _, cx| crate::ui::app::open_web_account_switch(cx)))
+                                .child(pill("web-forget", Some("trash-2"), "Forget saved browser profile", cx).on_click(|_, _, cx| crate::ui::app::forget_web_profile(cx))),
                         ),
                         None if crate::api::auth::signed_in() => (
                             "Your YouTube sign-in already does this: videos you watch here show in your YouTube history and resume on your phone. A browser session is a fallback for when that stops working".to_string(),
-                            pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)),
+                            div().flex()
+                                .child(pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx))),
                         ),
                         None => (
                             "Sign in through your browser so videos you watch here show in your YouTube history and resume on your phone. It also plays age-restricted videos and ones YouTube shows a bot check for".to_string(),
-                            pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)),
+                            div().flex()
+                                .child(pill("web-in", Some("history"), "Connect", cx).on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx))),
                         ),
                     }
                 };
@@ -1004,7 +1022,14 @@ impl SettingsPage {
                 switch("auto-pip", s.auto_pip, |s, v| s.auto_pip = v, cx),
                 cx,
             ))
+            .child(row(
+                "Keep PiP window aspect ratio",
+                "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.",
+                switch("pip-aspect-lock", s.pip_lock_aspect_ratio, |s, v| s.pip_lock_aspect_ratio = v, cx),
+                cx,
+            ))
             .child(row("Show video title in player", "Display the title in the upper-left corner of the player", switch("spt", s.show_player_title, |s, v| s.show_player_title = v, cx), cx))
+            .child(row("Readable timestamp links", "Use a compact format such as 2m05s instead of total seconds when copying timestamp links", switch("readable-share-timestamps", s.readable_share_timestamps, |s, v| s.readable_share_timestamps = v, cx), cx))
             .child(row(
                 "Default quality",
                 "Maximum resolution to start videos at. Above 4K, videos are scaled down to 4K",
