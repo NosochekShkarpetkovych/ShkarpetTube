@@ -17,6 +17,10 @@
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/readme-hero.jpg" alt="ShkarpetTube home screen" width="100%">
+</p>
+
 ## Що змінено порівняно з оригінальним Stream Tube Desktop
 
 ShkarpetTube розвивається на основі [Stream Tube Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop). Нижче — зміни й доповнення саме цього форку, а не перелік усіх можливостей, успадкованих від оригіналу.
