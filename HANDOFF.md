@@ -1,3 +1,8 @@
+## Ambiguous short-unit parsing correction (21.12.2026)
+
+- Short million/billion abbreviations must match the whole first token, not an arbitrary substring. In particular, Azerbaijani “min baxış” is thousand, not million just because it begins with the letters “mi”. The parser now recognizes mi/mn/tr and mr/bi by exact unit token, and word-based localized aliases through full substrings.
+- The parser test for 125 min baxış must produce 125,000. The same test suite also covers Turkish Mr, Vietnamese Tr/Tỷ and CJK ten-thousand/hundred-million units.
+
 ## Final localized count parser test corrections (21.12.2026)
 
 - Corrected the Azerbaijani test: “min” means thousand, so 125 min baxış parses to 125,000 views.

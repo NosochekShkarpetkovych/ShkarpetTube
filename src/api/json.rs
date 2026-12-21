@@ -628,13 +628,13 @@ pub fn parse_count(s: &str) -> Option<u64> {
     let number: f64 = normalized.parse().ok()?;
     let unit = suffix.split_whitespace().next().unwrap_or("").trim_matches(|ch: char| ch == '.' || ch == ',');
     let multiplier = if suffix.contains("mil millones") || suffix.contains("mil milhões")
-        || ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "mr", "bi", "tỷ", "十億", "십億"]
+        || ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "tỷ", "十億", "십億"]
             .iter().any(|word| suffix.contains(word))
         || matches!(unit, "b" | "bn" | "mr" | "bi") {
         1e9
-    } else if ["млн", "мільйон", "million", "millón", "millones", "milhão", "milhões", "mio", "mln", "mn", "mi", "百万", "百萬", "백만", "triệu", "tr"]
+    } else if ["млн", "мільйон", "million", "millón", "millones", "milhão", "milhões", "mio", "mln", "百万", "百萬", "백만", "triệu"]
         .iter().any(|word| suffix.contains(word))
-        || matches!(unit, "m" | "mn" | "mi") {
+        || matches!(unit, "m" | "mn" | "mi" | "tr") {
         1e6
     } else if suffix.contains("億") || suffix.contains("亿") || suffix.contains("억") || suffix.contains("万") || suffix.contains("만") {
         if suffix.contains("億") || suffix.contains("亿") || suffix.contains("억") { 1e8 } else { 1e4 }
