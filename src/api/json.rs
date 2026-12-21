@@ -581,7 +581,7 @@ pub fn relative_from_ts(ts: i64) -> String {
 pub fn parse_count(s: &str) -> Option<u64> {
     let raw = s.trim();
     let end = raw.char_indices()
-        .find(|(_, ch)| !(ch.is_ascii_digit() || matches!(ch, ',' | '.' | ' ' | '\u{00a0}' | '\u{202f}' | '\'')))
+        .find(|(_, ch)| !(ch.is_ascii_digit() || matches!(*ch, ',' | '.' | ' ' | '\u{00a0}' | '\u{202f}' | '\'')))
         .map(|(index, _)| index)
         .unwrap_or(raw.len());
     let number = raw[..end].trim();
@@ -626,14 +626,19 @@ pub fn parse_count(s: &str) -> Option<u64> {
         }
     }
     let number: f64 = normalized.parse().ok()?;
-    let multiplier = if ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "億", "亿", "억", "十億", "십억"]
-        .iter().any(|unit| suffix.contains(unit)) || suffix.starts_with('b') {
+    let unit = suffix.split_whitespace().next().unwrap_or("").trim_matches(|ch: char| ch == '.' || ch == ',');
+    let multiplier = if suffix.contains("mil millones") || suffix.contains("mil milhões")
+        || ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "mr", "bi", "億", "亿", "억", "十億", "십억"]
+            .iter().any(|word| suffix.contains(word))
+        || matches!(unit, "b" | "bn" | "mr" | "bi") {
         1e9
-    } else if ["млн", "мільйон", "million", "millón", "millones", "milhão", "milhões", "mio", "mln", "百万", "百萬", "백만", "triệu"]
-        .iter().any(|unit| suffix.contains(unit)) || suffix.starts_with('m') {
+    } else if ["млн", "мільйон", "million", "millón", "millones", "milhão", "milhões", "mio", "mln", "mn", "mi", "百万", "百萬", "백만", "triệu"]
+        .iter().any(|word| suffix.contains(word))
+        || matches!(unit, "m" | "mn" | "mi") {
         1e6
     } else if ["тис", "тыс", "thousand", "тысяч", "千", "천", "nghìn", "mil ", "tsd", "tys", "min "]
-        .iter().any(|unit| suffix.contains(unit)) || suffix.starts_with('k') {
+        .iter().any(|word| suffix.contains(word))
+        || matches!(unit, "k" | "tsd" | "tys" | "min") {
         1e3
     } else {
         1.0
@@ -684,6 +689,12 @@ mod count_tests {
         assert_eq!(parse_count("1,2K views"), Some(1_200));
         assert_eq!(parse_count("123,456 views"), Some(123_456));
         assert_eq!(parse_count("1.234.567 Aufrufe"), Some(1_234_567));
+        assert_eq!(parse_count("125 Tsd. Aufrufe"), Some(125_000));
+        assert_eq!(parse_count("125 tys. wyświetleń"), Some(125_000));
+        assert_eq!(parse_count("125 min baxış"), Some(125));
+        assert_eq!(parse_count("1,2 Mn görüntüleme"), Some(1_200_000));
+        assert_eq!(parse_count("1,2 Mr görüntüleme"), Some(1_200_000_000));
+        assert_eq!(parse_count("1,2 mil millones de visualizaciones"), Some(1_200_000_000));
     }
 }
 

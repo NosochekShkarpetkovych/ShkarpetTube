@@ -1,7 +1,7 @@
 use crate::api::types::{ChannelItem, ChannelTab, Item, SortChip};
 use crate::store;
 
-const CACHE_VERSION: u8 = 4;
+const CACHE_VERSION: u8 = 5;
 /// Persistent channel snapshots are intentionally much smaller than the live page.
 const MAX_CACHED_CHANNEL_ITEMS: usize = 120;
 const MAX_CACHED_CHANNELS: usize = 40;

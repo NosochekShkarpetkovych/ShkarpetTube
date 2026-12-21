@@ -1,3 +1,11 @@
+## Cache invalidation and localized count parser follow-up (21.12.2026)
+
+- Fixed the Rust pattern-matching issue in parse_count by dereferencing the char borrowed by Iterator::find.
+- Count multiplier detection no longer treats any suffix starting with b or m as billion/million. This matters for Azerbaijani baxış and short localized units. Explicit aliases are used for K/M/B, mn/mi/mr/bi, German Tsd., Polish tys., Turkish min, Spanish/Portuguese mil millones/mil milhões, and East Asian units.
+- Bumped channel cache version 4 → 5 and Home cache version 6 → 7 so previously cached card metadata without views is not reused after the parser fix. This forces a fresh API response and then repopulates the bounded caches.
+- New parser unit cases cover German, Polish, Azerbaijani, Turkish, Spanish large counts, comma decimal marks and grouped thousands.
+- The exact final Windows CI must compile and run these tests before distribution; source-level checks are not substitutes.
+
 ## PiP jitter fix: native WM_SIZING and video metadata follow-up (21.12.2026)
 
 - The user tested the post-render PiP ratio correction and reported that it visibly jittered: Windows accepted free-form sizes, then GPUI resized the window back after render. The post-render sync implementation is now removed.
