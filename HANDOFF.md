@@ -1,3 +1,9 @@
+## Azerbaijani view-count ambiguity regression (21.12.2026)
+
+- Added localized count markers (Azerbaijani baxış, Turkish görüntüleme, Vietnamese lượt xem and East Asian view labels) to the relative-time parser's exclusion list. This prevents a numeric view count from being misclassified as a publication date when a localized unit overlaps with a time abbreviation.
+- Added both parser-level and channel lockup regression tests for Azerbaijani “125 min baxış”: it must remain the view count, while “2 days ago” remains the publication age.
+- Corrected the explicit Windows backend test command so Cargo's patch configuration is passed before the test subcommand.
+
 ## CI: explicitly execute native PiP resize geometry tests (21.12.2026)
 
 - The Windows resize geometry tests are in the vendored gpui-pre-windows dependency. Root cargo test does not run unit tests in dependencies, so the Windows workflow now explicitly invokes that crate's lib test target with the local gpui-pre patch. This ensures WM_SIZING edge/corner tests actually execute.

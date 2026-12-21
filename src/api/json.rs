@@ -278,9 +278,10 @@ pub fn parse_relative_time(s: &str) -> Option<i64> {
 fn relative_secs(s: &str) -> Option<i64> {
     let lower = s.to_lowercase();
     // view and subscriber counts also start with a number ("3 M de vues")
-    const COUNTS: [&str; 15] = [
-        "view", "vue", "aufruf", "visualiz", "vista", "weergave", "watching", "spectat", "zuschau", "subscri", "abonn", "visning", "просмотр",
-        "перегляд", "vizion",
+    const COUNTS: &[&str] = &[
+        "view", "vue", "aufruf", "visualiz", "vista", "weergave", "watching", "spectat", "zuschau",
+        "subscri", "abonn", "visning", "просмотр", "перегляд", "vizion", "baxış", "görüntüleme",
+        "lượt xem", "回視聴", "次观看", "次觀看", "조회수",
     ];
     if COUNTS.iter().any(|c| lower.contains(c)) {
         return None;
@@ -373,6 +374,7 @@ mod relative_time_tests {
     #[test]
     fn languages() {
         let day = 86400;
+        assert_eq!(super::relative_secs("125 min baxış"), None);
         for (s, want) in [
             ("3 days ago", 3 * day),
             ("Streamed 2 weeks ago", 14 * day),

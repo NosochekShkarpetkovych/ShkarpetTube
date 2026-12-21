@@ -2749,6 +2749,26 @@ mod channel_metadata_tests {
     }
 
     #[test]
+    fn channel_lockup_does_not_mistake_azerbaijani_thousands_for_minutes() {
+        let lockup = json!({ "lockupViewModel": {
+            "contentId": "VideoID_AZ",
+            "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+            "metadata": { "lockupMetadataViewModel": {
+                "title": { "content": "Video title" },
+                "metadata": { "contentMetadataViewModel": { "metadataRows": [{
+                    "metadataParts": [
+                        { "text": { "content": "125 min baxış" } },
+                        { "text": { "content": "2 days ago" } }
+                    ]
+                }]}}
+            }}
+        }});
+        let Item::Video(video) = parse_lockup(&lockup["lockupViewModel"]).unwrap() else { panic!("expected video") };
+        assert_eq!(video.views_text.as_deref(), Some("125 min baxış"));
+        assert_eq!(video.published_text.as_deref(), Some("2 days ago"));
+    }
+
+    #[test]
     fn channel_video_lockup_recovers_a_localized_view_count() {
         let lockup = json!({ "lockupViewModel": {
             "contentId": "VideoID_123",
