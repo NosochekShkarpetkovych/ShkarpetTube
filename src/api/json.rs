@@ -281,7 +281,7 @@ fn relative_secs(s: &str) -> Option<i64> {
     const COUNTS: &[&str] = &[
         "view", "vue", "aufruf", "visualiz", "vista", "weergave", "watching", "spectat", "zuschau",
         "subscri", "abonn", "visning", "просмотр", "перегляд", "vizion", "baxış", "görüntüleme",
-        "lượt xem", "回視聴", "次观看", "次觀看", "조회수",
+        "lượt xem", "回視聴", "次观看", "次觀看", "조회수", "wyświetl", "مشاهدة", "مشاهد", "қаралым", "观看", "觀看",
     ];
     if COUNTS.iter().any(|c| lower.contains(c)) {
         return None;
@@ -375,6 +375,8 @@ mod relative_time_tests {
     fn languages() {
         let day = 86400;
         assert_eq!(super::relative_secs("125 min baxış"), None);
+        assert_eq!(super::relative_secs("125 min wyświetleń"), None);
+        assert_eq!(super::relative_secs("125 min مشاهدة"), None);
         for (s, want) in [
             ("3 days ago", 3 * day),
             ("Streamed 2 weeks ago", 14 * day),
@@ -630,7 +632,7 @@ pub fn parse_count(s: &str) -> Option<u64> {
     let number: f64 = normalized.parse().ok()?;
     let unit = suffix.split_whitespace().next().unwrap_or("").trim_matches(|ch: char| ch == '.' || ch == ',');
     let multiplier = if suffix.contains("mil millones") || suffix.contains("mil milhões")
-        || ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "tỷ", "十億", "십億"]
+        || ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "md", "tỷ", "十億", "十亿", "십억"]
             .iter().any(|word| suffix.contains(word))
         || matches!(unit, "b" | "bn" | "mr" | "bi") {
         1e9
@@ -638,6 +640,8 @@ pub fn parse_count(s: &str) -> Option<u64> {
         .iter().any(|word| suffix.contains(word))
         || matches!(unit, "m" | "mn" | "mi" | "tr") {
         1e6
+    } else if suffix.contains("千万") || suffix.contains("千萬") || suffix.contains("천만") {
+        1e7
     } else if suffix.contains("億") || suffix.contains("亿") || suffix.contains("억") || suffix.contains("万") || suffix.contains("만") {
         if suffix.contains("億") || suffix.contains("亿") || suffix.contains("억") { 1e8 } else { 1e4 }
     } else if ["тис", "тыс", "thousand", "тысяч", "千", "천", "nghìn", "mil ", "tsd", "tys", "min "]
@@ -704,6 +708,9 @@ mod count_tests {
         assert_eq!(parse_count("1,2 Tỷ lượt xem"), Some(1_200_000_000));
         assert_eq!(parse_count("1億回視聴"), Some(100_000_000));
         assert_eq!(parse_count("12万回視聴"), Some(120_000));
+        assert_eq!(parse_count("1十亿次观看"), Some(1_000_000_000));
+        assert_eq!(parse_count("1.2千万回視聴"), Some(12_000_000));
+        assert_eq!(parse_count("1,2 Md de vues"), Some(1_200_000_000));
     }
 }
 

@@ -1,3 +1,9 @@
+## Localized view-count parser final edge cases (21.12.2026)
+
+- Added Polish, Arabic, Kazakh and Chinese character markers to the relative-time exclusion list so count labels with a `min` unit are never parsed as minutes.
+- Added French `Md` as a billion unit, Chinese/Japanese/Korean 10-million units (`千万`/`千萬`/`천만`), and ten-billion-form aliases (`十亿`/`십억`) at the correct decimal scales.
+- Unit tests cover each added case, including Polish/Arabic `125 min ...` not being classified as publication time.
+
 ## Watch related-cache implementation review (21.12.2026)
 
 - Tightened the SHA-256 hex formatter to use a fixed-capacity output string; no per-byte temporary String allocation.
