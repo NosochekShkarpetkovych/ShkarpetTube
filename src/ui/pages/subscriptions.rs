@@ -134,7 +134,7 @@ fn persist_account_feed(feed: &AccountFeed) {
     }
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 enum SubscriptionRow {
     Heading(&'static str),
     Videos(Vec<usize>),

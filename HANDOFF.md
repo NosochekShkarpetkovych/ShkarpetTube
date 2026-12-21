@@ -861,3 +861,10 @@ git ls-files
 ## 21.12.2026 — Feed footer test exhaustiveness
 
 - Updated the Subscriptions row-group regression helper to explicitly ignore the new end-of-feed footer row. This keeps grouping assertions focused on content rows and makes the test match exhaustive.
+
+
+## 21.12.2026 — Windows build fix: Subscriptions end row ownership
+
+- Windows Build #455 on SHA `d505db28f46025fb4b7f91ae8106f574415f346d` reported E0596 and E0521 in `subscriptions.rs`: `SubscriptionRow` lacked `Clone`, so cloning the row vector cloned only its borrowed reference; that borrowed reference then escaped into the `'static` list renderer closure.
+- Added `Clone` to `SubscriptionRow`. Now `self.rows.as_ref().clone()` owns the vector and the lazy list closure captures owned rows, avoiding both errors. The previous `unused_mut` warning is resolved by the same type-bound correction.
+- The next exact-HEAD Windows workflow must complete Build, Test, native PiP geometry tests, Package and upload of both installer EXE and portable ZIP. Linux CI is ignored per user instruction.
