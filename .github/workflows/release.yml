@@ -1,12 +1,11 @@
 name: Release
 
-# Builds every download in public on GitHub's runners, then puts them on a draft
-# release together with SHA256SUMS.txt and a signed build provenance attestation
-# for each file. Publishing the draft is left to a maintainer; once published,
-# immutable releases keep the files from being changed.
+# Builds the Windows installer and portable ZIP, then attaches checksums and
+# signed build provenance to a draft GitHub release. Publishing the draft is
+# intentionally left to the maintainer after checking the downloaded files.
 #
 # Start it by pushing a version tag (git tag v1.0.7 && git push origin v1.0.7)
-# or from the Actions tab, choosing the tag under "Use workflow from".
+# or create a draft release for that tag from the GitHub Releases page.
 
 on:
   push:
@@ -46,28 +45,19 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  linux:
-    needs: check
-    uses: ./.github/workflows/linux.yml
-
   windows:
     needs: check
     uses: ./.github/workflows/windows.yml
     with:
       package: true
 
-  android:
-    needs: check
-    uses: ./.github/workflows/android.yml
-    secrets: inherit
-
   publish:
-    needs: [check, linux, windows, android]
+    needs: [check, windows]
     runs-on: ubuntu-latest
     permissions:
-      contents: write       # create the draft release and upload its files
-      id-token: write       # sign the attestations (Sigstore)
-      attestations: write   # store them on GitHub
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -100,19 +90,14 @@ jobs:
               echo "::error::release $TAG is already published; its files can't be replaced"
               exit 1
             fi
-            # a draft written by hand keeps its notes and gets the files
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --draft --verify-tag "${pre[@]}" \
-              --title "ShkarpetTube $VERSION" --generate-notes
+            gh release create "$TAG" dist/* --draft --verify-tag "${pre[@]}" --title "ShkarpetTube $VERSION" --generate-notes
           fi
-
           {
             echo "### Draft release $TAG is ready"
             echo
-            echo "Check the notes and publish it from the Releases page."
+            echo "Review the Windows installer and portable ZIP, then publish the draft."
             echo
-            echo '```'
-            cat dist/SHA256SUMS.txt
-            echo '```'
+            echo 'SHA256SUMS.txt is attached for integrity verification.'
           } >> "$GITHUB_STEP_SUMMARY"
