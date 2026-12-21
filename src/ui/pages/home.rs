@@ -127,6 +127,7 @@ enum FeedRow {
     Cards { indices: Vec<usize>, gap: Pixels },
     Shorts { indices: Vec<usize>, gap: Pixels },
     Loading { gap: Pixels },
+    End,
 }
 
 fn feed_rows(items: &[HomeFeedEntry], settings: &store::Settings, columns: usize, width: Pixels, rem: Pixels, cx: &App) -> Vec<FeedRow> {
@@ -254,6 +255,7 @@ fn render_feed_row(
                 .into_any_element()
         }
         FeedRow::Loading { gap } => div().pb(*gap).child(spinner(cx)).into_any_element(),
+        FeedRow::End => end_of_feed_note(cx),
     }
 }
 
@@ -641,6 +643,8 @@ impl Render for HomePage {
                 } else {
                     if self.loading_more {
                         rows.push(FeedRow::Loading { gap: rem * 6.0 });
+                    } else if self.continuation.is_none() && !rows.is_empty() {
+                        rows.push(FeedRow::End);
                     } else if let Some(FeedRow::Cards { gap, .. } | FeedRow::Shorts { gap, .. }) = rows.last_mut() {
                         // Include the bottom margin in the last item's measured height
                         // so jumping to the end also reveals the last card's metadata.

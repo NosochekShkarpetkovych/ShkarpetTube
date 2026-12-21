@@ -203,6 +203,21 @@ impl AppLanguage {
             (Self::ChineseTraditional, "Show translation") => "顯示譯文",
             (Self::ChineseTraditional, "Translating…") => "正在翻譯…",
             (Self::ChineseTraditional, "Could not translate this comment") => "無法翻譯這則留言",
+            (Self::Arabic, "That's all for now. Take a little break from YouTube.") => "هذا كل شيء الآن. خذ استراحة قصيرة من YouTube.",
+            (Self::Azerbaijani, "That's all for now. Take a little break from YouTube.") => "Hələlik bu qədər. YouTube-dan bir az fasilə ver.",
+            (Self::German, "That's all for now. Take a little break from YouTube.") => "Das war's erst einmal. Mach eine kleine YouTube-Pause.",
+            (Self::SpanishLatinAmerica, "That's all for now. Take a little break from YouTube.") => "Eso es todo por ahora. Tómate un pequeño descanso de YouTube.",
+            (Self::French, "That's all for now. Take a little break from YouTube.") => "C’est tout pour le moment. Fais une petite pause de YouTube.",
+            (Self::Japanese, "That's all for now. Take a little break from YouTube.") => "今はここまでです。YouTubeを少し休憩しましょう。",
+            (Self::Kazakh, "That's all for now. Take a little break from YouTube.") => "Әзірге осы. YouTube-тен аздап үзіліс жаса.",
+            (Self::Polish, "That's all for now. Take a little break from YouTube.") => "Na razie to wszystko. Zrób sobie krótką przerwę od YouTube.",
+            (Self::PortugueseBrazil, "That's all for now. Take a little break from YouTube.") => "Por enquanto, é só. Faça uma pequena pausa do YouTube.",
+            (Self::Russian, "That's all for now. Take a little break from YouTube.") => "На этом пока всё. Сделайте небольшой перерыв от YouTube.",
+            (Self::Turkish, "That's all for now. Take a little break from YouTube.") => "Şimdilik bu kadar. YouTube'a biraz ara ver.",
+            (Self::Ukrainian, "That's all for now. Take a little break from YouTube.") => "Поки це все. Зроби невеличку перерву від YouTube.",
+            (Self::Vietnamese, "That's all for now. Take a little break from YouTube.") => "Tạm thời đến đây thôi. Hãy nghỉ YouTube một chút.",
+            (Self::ChineseSimplified, "That's all for now. Take a little break from YouTube.") => "暂时就到这里。休息一下，暂时离开 YouTube 吧。",
+            (Self::ChineseTraditional, "That's all for now. Take a little break from YouTube.") => "目前就到這裡。休息一下，暫時離開 YouTube 吧。",
             _ => return None,
         })
     }
@@ -331,6 +346,7 @@ mod tests {
         assert_eq!(AppLanguage::Ukrainian.translate("Show translation"), "Показати переклад");
         assert_eq!(AppLanguage::Ukrainian.translate("Translating…"), "Перекладаємо…");
         assert_eq!(AppLanguage::Ukrainian.translate("Could not translate this comment"), "Не вдалося перекласти цей коментар");
+        assert_eq!(AppLanguage::Ukrainian.translate("That's all for now. Take a little break from YouTube."), "Поки це все. Зроби невеличку перерву від YouTube.");
         for language in AppLanguage::OPTIONS.iter().map(|(language, _)| *language) {
             for source in ["Translate to Ukrainian", "Show original", "Show translation", "Translating…", "Could not translate this comment"] {
                 assert!(!language.translate(source).trim().is_empty());

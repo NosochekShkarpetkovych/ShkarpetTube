@@ -138,6 +138,7 @@ fn persist_account_feed(feed: &AccountFeed) {
 enum SubscriptionRow {
     Heading(&'static str),
     Videos(Vec<usize>),
+    End,
 }
 
 pub struct FeedPage {
@@ -552,7 +553,14 @@ impl Render for FeedPage {
         let rows = subscription_rows(filtered, columns, s.feed_group_by_day && kind != Kind::Shorts, crate::api::json::now());
         self.update_rows(rows, card_w, window, cx);
 
-        let rows = self.rows.clone();
+        let can_load_older = self.profile.is_none()
+            && self.account_feed.as_ref().is_some_and(|feed| feed.continuation.is_some());
+        let mut display_rows = self.rows.as_ref().clone();
+        let show_end_note = !can_load_older && !self.refreshing && !display_rows.is_empty();
+        if show_end_note {
+            display_rows.push(SubscriptionRow::End);
+        }
+        let rows = Arc::new(display_rows);
         let resident_cache = self.resident_cache.clone();
         let account_namespace = if self.profile.is_none() {
             self.account_feed.as_ref().map(|feed| store::feed_account_namespace(feed.account_key, &feed.region, &feed.language))
@@ -602,11 +610,10 @@ impl Render for FeedPage {
                         }).collect();
                         grid(cards, width).flex_nowrap().pb(grid_row_gap()).into_any_element()
                     }
+                    SubscriptionRow::End => end_of_feed_note(cx),
                 }
             }).absolute().inset_0().px_6().into_any_element()
         };
-        let can_load_older = self.profile.is_none()
-            && self.account_feed.as_ref().is_some_and(|feed| feed.continuation.is_some());
         div().size_full().flex().flex_col()
             .child(div().flex_none().px_6().pt_4().child(header))
             .child(div().relative().min_h_0().flex_1().child(scroll_viewport("feed-scroll", &self.scroll, body, window, cx)))

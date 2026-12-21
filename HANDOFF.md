@@ -814,3 +814,12 @@ git ls-files
 - Added per-comment and per-reply **Translate to Ukrainian** action using YouTube InnerTube operation 22. The translated text toggles with the original. Emoji/symbol characters that YouTube rejects are stripped before encoding; translation state is bounded to 160 entries and follows the same 60-second cache lifetime.
 - Added focused translation encoder and UI localization tests. New UI strings are provided through a built-in 15-language override table to preserve exact JSON catalog key parity.
 - This code is not yet validated. Require Windows Build/Test, native PiP geometry tests, Package and artifact upload on the exact final PR HEAD. Linux CI remains excluded.
+
+
+## 21.12.2026 — End-of-feed UX (in progress)
+
+- Added one shared, subdued end-of-feed footer: “That's all for now. Take a little break from YouTube.” It is shown only after a non-empty result list has no usable continuation (or the page has reached its explicit result bound), not while loading and not for an empty/error state.
+- Integrated it into Home (including local recommendation/category feeds), Search, Channel tabs, Subscriptions, and remote/local Playlists. Existing continuation-based auto-loading and retry controls remain unchanged.
+- This is an honest finite-source state, not a fake infinite-scroll implementation. When YouTube provides a continuation, the pages keep loading it; when a source is local/finite, YouTube gives no next token, or the protective result cap is reached, the footer explains that the current list has ended.
+- End-of-feed wording has a localized override for all 15 interface languages without changing locale JSON key parity.
+- Still require exact-HEAD Windows Build/Test + native PiP geometry tests + Package + uploaded portable ZIP/installer artifacts. Linux CI remains excluded.

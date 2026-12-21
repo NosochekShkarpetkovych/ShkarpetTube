@@ -31,6 +31,7 @@ enum SearchRow {
     Empty,
     More,
     Limit,
+    End,
 }
 
 /// Search pages can be continued indefinitely. Keep a generous, finite
@@ -220,6 +221,8 @@ impl SearchPage {
             rows.push(SearchRow::More);
         } else if rows.is_empty() {
             rows.push(SearchRow::Empty);
+        } else {
+            rows.push(SearchRow::End);
         }
         self.rows_settings = Some(settings.clone());
         if self.rows.as_ref() == &rows {
@@ -414,12 +417,15 @@ impl Render for SearchPage {
                         SearchRow::Empty => empty_state("search-x", "No results found", t("Try different keywords or remove filters"), cx).into_any_element(),
                         SearchRow::Limit => div()
                             .flex()
-                            .justify_center()
+                            .flex_col()
+                            .items_center()
                             .py_4()
                             .text_sm()
                             .text_color(p.text2)
                             .child(t("Search results limit reached"))
+                            .child(end_of_feed_note(cx))
                             .into_any_element(),
+                        SearchRow::End => end_of_feed_note(cx),
                         SearchRow::More if loading_more => spinner(cx).into_any_element(),
                         SearchRow::More => {
                             let page = page.clone();
