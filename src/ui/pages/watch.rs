@@ -114,7 +114,6 @@ fn compact_watch_warm_snapshot(page: &WatchPage) -> Option<(String, WatchWarmSna
     info.description_links.retain(|link| {
         link.range.start <= description_len && link.range.end <= description_len
     });
-    info.comments_token = None;
     info.comments_sort = (None, None);
     info.live_chat = None;
 
