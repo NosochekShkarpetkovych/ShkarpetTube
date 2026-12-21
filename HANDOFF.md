@@ -831,3 +831,11 @@ git ls-files
 - Watch warm snapshots now strip old Watch/comments/live-chat request tokens and trim description links to the retained text boundary, preventing stale commands or invalid rich-text ranges while still showing title, description, channel, view/date/like metadata and cached comments.
 - Settings normalization also migrates pre-existing `app_language=Russian`, YouTube `language=ru`, and `region=RU` values to Ukrainian (`uk` / `UA`), so a previous selection cannot remain active after updating.
 - Added regression tests for the 60-second expiry boundary and legacy Russian preference migration. Exact Windows Build/Test/PiP/Package/artifact validation remains required; Linux CI stays excluded.
+
+
+## 21.12.2026 — README ordering and cache refresh resilience
+
+- The Ukrainian fork summary links directly to HANDOFF.md for the full technical change history, while remaining a short overview. The original Stream Tube Desktop feature description is preserved verbatim in a collapsed section at the bottom, immediately before Credits; the original author and upstream contributors remain credited.
+- If refreshing the first comments page fails, an already displayed cached comments page stays visible instead of being replaced by a blank/error state. Fresh tokens still replace the display-only cache whenever YouTube responds successfully.
+- Corrected the compact renderer regression fixture to use nested `videoViewCountText` and `publishedAtText` aliases actually consumed by the parser.
+- The current full PR head must still pass Windows Build/Test, native PiP geometry and Package/artifact upload before it is considered ready.

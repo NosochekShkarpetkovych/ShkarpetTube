@@ -1043,7 +1043,11 @@ impl WatchPage {
                         }
                         this.comments = Some(Load::Ready(page))
                     }
-                    (Err(e), false) => this.comments = Some(Load::Error(e.to_string())),
+                    (Err(e), false) => {
+                        if !matches!(&this.comments, Some(Load::Ready(_))) {
+                            this.comments = Some(Load::Error(e.to_string()));
+                        }
+                    },
                     (Err(_), true) => {
                         if let Some(Load::Ready(c)) = this.comments.as_mut() {
                             c.continuation = None;

@@ -3044,12 +3044,10 @@ mod video_renderer_metadata_tests {
                     "browseEndpoint": { "browseId": "UCcompact123" }
                 }}
             ]},
-            "metadataRows": [{
-                "metadataParts": [
-                    { "text": { "simpleText": "2,4 млн переглядів" } },
-                    { "text": { "content": "3 дні тому" } }
-                ]
-            }]
+            "metadata": {
+                "videoViewCountText": { "simpleText": "2,4 млн переглядів" },
+                "publishedAtText": { "simpleText": "3 дні тому" }
+            }
         });
         let video = parse_video_renderer(&renderer).unwrap();
         assert!(video.channel_name.contains("Channel name"));
