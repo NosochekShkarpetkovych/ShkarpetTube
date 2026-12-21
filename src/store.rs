@@ -468,6 +468,15 @@ fn write_settings_file(s: &Settings) -> Result<()> {
 }
 
 fn normalize_settings(s: &mut Settings) {
+    if s.app_language == AppLanguage::Russian {
+        s.app_language = AppLanguage::Ukrainian;
+    }
+    if s.language.eq_ignore_ascii_case("ru") {
+        s.language = "uk".into();
+    }
+    if s.region.eq_ignore_ascii_case("RU") {
+        s.region = "UA".into();
+    }
     if !UP_NEXT_THUMBNAIL_SIZES.iter().any(|&(width, _)| width == s.up_next_thumbnail_width) {
         s.up_next_thumbnail_width = DEFAULT_UP_NEXT_THUMBNAIL_WIDTH;
     }
@@ -2968,5 +2977,26 @@ mod bounded_kv_cache_tests {
         assert_eq!(keys, vec!["channel_cache_v4:a", "channel_cache_v4:c", "settings:theme"]);
         let value: String = conn.query_row("SELECT value FROM kv WHERE key='channel_cache_v4:a'", [], |row| row.get(0)).unwrap();
         assert_eq!(value, "\"A2\"");
+    }
+}
+
+
+#[cfg(test)]
+mod disabled_russian_settings_tests {
+    use super::{normalize_settings, Settings};
+    use crate::i18n::AppLanguage;
+
+    #[test]
+    fn persisted_russian_preferences_are_moved_to_ukrainian_defaults() {
+        let mut settings = Settings {
+            app_language: AppLanguage::Russian,
+            language: "ru".into(),
+            region: "RU".into(),
+            ..Settings::default()
+        };
+        normalize_settings(&mut settings);
+        assert_eq!(settings.app_language, AppLanguage::Ukrainian);
+        assert_eq!(settings.language, "uk");
+        assert_eq!(settings.region, "UA");
     }
 }

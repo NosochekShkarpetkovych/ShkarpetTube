@@ -823,3 +823,11 @@ git ls-files
 - This is an honest finite-source state, not a fake infinite-scroll implementation. When YouTube provides a continuation, the pages keep loading it; when a source is local/finite, YouTube gives no next token, or the protective result cap is reached, the footer explains that the current list has ended.
 - End-of-feed wording has a localized override for all 15 interface languages without changing locale JSON key parity.
 - Still require exact-HEAD Windows Build/Test + native PiP geometry tests + Package + uploaded portable ZIP/installer artifacts. Linux CI remains excluded.
+
+
+## 21.12.2026 — Cache lifetime and legacy Russian settings follow-up
+
+- The one-minute Watch warm-cache lifetime is now measured from explicit mini-player stop when a matching snapshot exists. Closing the player resets that snapshot's expiry; the single cleaner thread releases it after 60 seconds. If the Watch page is still active at stop, its later teardown saves the already compacted snapshot and starts the same 60-second retention window.
+- Watch warm snapshots now strip old Watch/comments/live-chat request tokens and trim description links to the retained text boundary, preventing stale commands or invalid rich-text ranges while still showing title, description, channel, view/date/like metadata and cached comments.
+- Settings normalization also migrates pre-existing `app_language=Russian`, YouTube `language=ru`, and `region=RU` values to Ukrainian (`uk` / `UA`), so a previous selection cannot remain active after updating.
+- Added regression tests for the 60-second expiry boundary and legacy Russian preference migration. Exact Windows Build/Test/PiP/Package/artifact validation remains required; Linux CI stays excluded.

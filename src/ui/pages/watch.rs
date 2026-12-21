@@ -69,11 +69,16 @@ fn watch_warm_cache() -> &'static parking_lot::Mutex<VecDeque<WatchWarmEntry>> {
             .spawn(|| loop {
                 std::thread::sleep(Duration::from_secs(5));
                 if let Some(cache) = WATCH_WARM_CACHE.get() {
-                    cache.lock().retain(|entry| entry.saved_at.elapsed() < WATCH_WARM_TTL);
+                    let now = Instant::now();
+                    cache.lock().retain(|entry| watch_warm_is_fresh(entry.saved_at, now));
                 }
             });
     });
     cache
+}
+
+fn watch_warm_is_fresh(saved_at: Instant, now: Instant) -> bool {
+    now.saturating_duration_since(saved_at) < WATCH_WARM_TTL
 }
 
 fn watch_warm_key(video_id: &str, playlist_id: Option<&str>) -> Option<String> {
@@ -85,7 +90,8 @@ fn watch_warm_key(video_id: &str, playlist_id: Option<&str>) -> Option<String> {
 fn load_watch_warm_snapshot(video_id: &str, playlist_id: Option<&str>) -> Option<WatchWarmSnapshot> {
     let key = watch_warm_key(video_id, playlist_id)?;
     let mut cache = watch_warm_cache().lock();
-    cache.retain(|entry| entry.saved_at.elapsed() < WATCH_WARM_TTL);
+    let now = Instant::now();
+    cache.retain(|entry| watch_warm_is_fresh(entry.saved_at, now));
     let index = cache.iter().position(|entry| entry.key == key)?;
     let entry = cache.remove(index)?;
     let snapshot = entry.snapshot.clone();
@@ -104,6 +110,13 @@ fn compact_watch_warm_snapshot(page: &WatchPage) -> Option<(String, WatchWarmSna
         playlist.items.clear();
     }
     info.description = info.description.chars().take(12_000).collect();
+    let description_len = info.description.len();
+    info.description_links.retain(|link| {
+        link.range.start <= description_len && link.range.end <= description_len
+    });
+    info.comments_token = None;
+    info.comments_sort = (None, None);
+    info.live_chat = None;
 
     let mut comments = page.comments.as_ref().and_then(|state| state.ready()).cloned();
     if let Some(data) = comments.as_mut() {
@@ -148,9 +161,20 @@ fn compact_watch_warm_snapshot(page: &WatchPage) -> Option<(String, WatchWarmSna
 fn save_watch_warm_snapshot(page: &WatchPage) {
     let Some((key, snapshot)) = compact_watch_warm_snapshot(page) else { return };
     let mut cache = watch_warm_cache().lock();
-    cache.retain(|entry| entry.key != key && entry.saved_at.elapsed() < WATCH_WARM_TTL);
+    let now = Instant::now();
+    cache.retain(|entry| entry.key != key && watch_warm_is_fresh(entry.saved_at, now));
     cache.push_front(WatchWarmEntry { key, saved_at: Instant::now(), snapshot });
     cache.truncate(WATCH_WARM_ENTRIES);
+}
+
+pub(crate) fn player_stopped(video_id: &str) {
+    let Some(identity) = watch_related_cache::identity_key() else { return };
+    let prefix = format!("{identity}:{video_id}:");
+    let now = Instant::now();
+    let mut cache = watch_warm_cache().lock();
+    for entry in cache.iter_mut().filter(|entry| entry.key.starts_with(&prefix)) {
+        entry.saved_at = now;
+    }
 }
 
 fn compact_related_item(item: Item) -> Item {
@@ -3327,5 +3351,19 @@ mod share_timestamp_tests {
 impl Drop for WatchPage {
     fn drop(&mut self) {
         save_watch_warm_snapshot(self);
+    }
+}
+
+
+#[cfg(test)]
+mod watch_warm_cache_tests {
+    use super::{watch_warm_is_fresh, WATCH_WARM_TTL};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn warm_watch_snapshot_expires_at_sixty_seconds() {
+        let saved = Instant::now();
+        assert!(watch_warm_is_fresh(saved, saved + WATCH_WARM_TTL - Duration::from_millis(1)));
+        assert!(!watch_warm_is_fresh(saved, saved + WATCH_WARM_TTL));
     }
 }
