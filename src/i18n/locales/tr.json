@@ -1140,13 +1140,13 @@
   "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Yeniden boyutlandırırken kayan PiP penceresini geçerli videonun oranına uydurur. Serbestçe boyutlandırmak için kapatın.",
   "{0} view": "{0} görüntüleme",
   "{0} views": "{0} görüntüleme",
-  "{0} thousand views": "{0} B görüntüleme",
-  "{0} million views": "{0} Mn görüntüleme",
-  "{0} billion views": "{0} Mr görüntüleme",
   "{0} min ago": "{0} dk önce",
   "{0} h ago": "{0} sa önce",
   "{0} d ago": "{0} g önce",
   "{0} wk ago": "{0} hf önce",
   "{0} mo ago": "{0} ay önce",
-  "{0} yr ago": "{0} yıl önce"
+  "{0} yr ago": "{0} yıl önce",
+  "{0}K views": "{0} B görüntüleme",
+  "{0}M views": "{0} Mn görüntüleme",
+  "{0}B views": "{0} Mr görüntüleme"
 }

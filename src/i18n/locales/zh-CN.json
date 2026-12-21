@@ -1140,13 +1140,13 @@
   "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "调整大小时，让悬浮画中画窗口保持当前视频的宽高比。关闭后可自由调整窗口大小。",
   "{0} view": "{0} 次观看",
   "{0} views": "{0} 次观看",
-  "{0} thousand views": "{0} 千次观看",
-  "{0} million views": "{0} 百万次观看",
-  "{0} billion views": "{0} 十亿次观看",
   "{0} min ago": "{0} 分钟前",
   "{0} h ago": "{0} 小时前",
   "{0} d ago": "{0} 天前",
   "{0} wk ago": "{0} 周前",
   "{0} mo ago": "{0} 个月前",
-  "{0} yr ago": "{0} 年前"
+  "{0} yr ago": "{0} 年前",
+  "{0}K views": "{0} 千次观看",
+  "{0}M views": "{0} 百万次观看",
+  "{0}B views": "{0} 十亿次观看"
 }

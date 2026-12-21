@@ -1140,13 +1140,13 @@
   "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Ao redimensionar, manter a janela PiP flutuante nas proporções do vídeo atual. Desative para redimensionar livremente.",
   "{0} view": "{0} visualização",
   "{0} views": "{0} visualizações",
-  "{0} thousand views": "{0} mil visualizações",
-  "{0} million views": "{0} mi de visualizações",
-  "{0} billion views": "{0} bi de visualizações",
   "{0} min ago": "há {0} min",
   "{0} h ago": "há {0} h",
   "{0} d ago": "há {0} d",
   "{0} wk ago": "há {0} sem",
   "{0} mo ago": "há {0} mês",
-  "{0} yr ago": "há {0} a"
+  "{0} yr ago": "há {0} a",
+  "{0}K views": "{0} mil visualizações",
+  "{0}M views": "{0} mi de visualizações",
+  "{0}B views": "{0} bi de visualizações"
 }

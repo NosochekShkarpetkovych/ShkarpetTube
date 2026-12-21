@@ -1140,13 +1140,13 @@
   "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Khi đổi kích thước, giữ cửa sổ PiP nổi theo tỷ lệ của video hiện tại. Tắt tùy chọn này để tự do thay đổi kích thước.",
   "{0} view": "{0} lượt xem",
   "{0} views": "{0} lượt xem",
-  "{0} thousand views": "{0} N lượt xem",
-  "{0} million views": "{0} Tr lượt xem",
-  "{0} billion views": "{0} Tỷ lượt xem",
   "{0} min ago": "{0} phút trước",
   "{0} h ago": "{0} giờ trước",
   "{0} d ago": "{0} ngày trước",
   "{0} wk ago": "{0} tuần trước",
   "{0} mo ago": "{0} tháng trước",
-  "{0} yr ago": "{0} năm trước"
+  "{0} yr ago": "{0} năm trước",
+  "{0}K views": "{0} N lượt xem",
+  "{0}M views": "{0} Tr lượt xem",
+  "{0}B views": "{0} Tỷ lượt xem"
 }

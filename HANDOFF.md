@@ -1,3 +1,8 @@
+## Compact count source-key alignment (21.12.2026)
+
+- The translated catalogs now use the exact source keys used by the UI: {0}K views, {0}M views and {0}B views. This avoids English long-form fallback and ensures each catalog translation is selected.
+- Locale catalog parity remains 1,150 keys across all 15 languages.
+
 ## View-count and compact-age locale batch completed (21.12.2026)
 
 - All 15 locale catalogs now contain 11 new metadata keys: singular/plural views, K/M/B view abbreviations and compact relative-age units (min/h/d/wk/mo/yr).

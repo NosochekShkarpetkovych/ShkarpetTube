@@ -1140,13 +1140,13 @@
   "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "サイズ変更時に、フローティング PiP ウィンドウを現在の動画の縦横比に合わせます。オフにすると自由にサイズ変更できます。",
   "{0} view": "{0} 回視聴",
   "{0} views": "{0} 回視聴",
-  "{0} thousand views": "{0} 千回視聴",
-  "{0} million views": "{0} 百万回視聴",
-  "{0} billion views": "{0} 十億回視聴",
   "{0} min ago": "{0} 分前",
   "{0} h ago": "{0} 時間前",
   "{0} d ago": "{0} 日前",
   "{0} wk ago": "{0} 週間前",
   "{0} mo ago": "{0} か月前",
-  "{0} yr ago": "{0} 年前"
+  "{0} yr ago": "{0} 年前",
+  "{0}K views": "{0} 千回視聴",
+  "{0}M views": "{0} 百万回視聴",
+  "{0}B views": "{0} 十億回視聴"
 }

@@ -1140,13 +1140,13 @@
   "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "مطابقة أبعاد نافذة صورة داخل صورة للفيديو الحالي عند تغيير حجمها. أوقف هذا الخيار لتغيير حجم النافذة بحرية.",
   "{0} view": "{0} مشاهدة",
   "{0} views": "{0} مشاهدات",
-  "{0} thousand views": "{0} ألف مشاهدة",
-  "{0} million views": "{0} مليون مشاهدة",
-  "{0} billion views": "{0} مليار مشاهدة",
   "{0} min ago": "قبل {0} د",
   "{0} h ago": "قبل {0} س",
   "{0} d ago": "قبل {0} ي",
   "{0} wk ago": "قبل {0} أ",
   "{0} mo ago": "قبل {0} ش",
-  "{0} yr ago": "قبل {0} سنة"
+  "{0} yr ago": "قبل {0} سنة",
+  "{0}K views": "{0} ألف مشاهدة",
+  "{0}M views": "{0} مليون مشاهدة",
+  "{0}B views": "{0} مليار مشاهدة"
 }

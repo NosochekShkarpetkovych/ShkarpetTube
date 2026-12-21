@@ -1140,13 +1140,13 @@
   "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "調整大小時，讓浮動子母畫面視窗保持目前影片的長寬比。關閉後即可自由調整視窗大小。",
   "{0} view": "{0} 次觀看",
   "{0} views": "{0} 次觀看",
-  "{0} thousand views": "{0} 千次觀看",
-  "{0} million views": "{0} 百萬次觀看",
-  "{0} billion views": "{0} 十億次觀看",
   "{0} min ago": "{0} 分鐘前",
   "{0} h ago": "{0} 小時前",
   "{0} d ago": "{0} 天前",
   "{0} wk ago": "{0} 週前",
   "{0} mo ago": "{0} 個月前",
-  "{0} yr ago": "{0} 年前"
+  "{0} yr ago": "{0} 年前",
+  "{0}K views": "{0} 千次觀看",
+  "{0}M views": "{0} 百萬次觀看",
+  "{0}B views": "{0} 十億次觀看"
 }

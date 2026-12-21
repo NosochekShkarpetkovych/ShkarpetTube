@@ -1140,13 +1140,13 @@
   "Keep the floating PiP window proportional to the current video when resizing. Turn off to resize it freely.": "Beim Ändern der Größe das schwebende PiP-Fenster an das Seitenverhältnis des aktuellen Videos anpassen. Deaktivieren, um das Fenster frei zu skalieren.",
   "{0} view": "{0} Aufruf",
   "{0} views": "{0} Aufrufe",
-  "{0} thousand views": "{0} Tsd. Aufrufe",
-  "{0} million views": "{0} Mio. Aufrufe",
-  "{0} billion views": "{0} Mrd. Aufrufe",
   "{0} min ago": "vor {0} Min.",
   "{0} h ago": "vor {0} Std.",
   "{0} d ago": "vor {0} Tg.",
   "{0} wk ago": "vor {0} Wo.",
   "{0} mo ago": "vor {0} Mon.",
-  "{0} yr ago": "vor {0} J."
+  "{0} yr ago": "vor {0} J.",
+  "{0}K views": "{0} Tsd. Aufrufe",
+  "{0}M views": "{0} Mio. Aufrufe",
+  "{0}B views": "{0} Mrd. Aufrufe"
 }
