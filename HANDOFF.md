@@ -1,3 +1,9 @@
+## Native PiP test macro recursion fix (21.12.2026)
+
+- Windows workflow #445 built the application and passed root cargo test --locked, but the explicit gpui-pre-windows test target failed while expanding #[test] with recursion limit reached.
+- Cause: the test module used a wildcard super import; events.rs itself has a wildcard GPUI import, exposing GPUI procedural macros in the nested test scope. The test module now imports only constrain_sizing_rect, the eight edge constants and Win32 RECT explicitly. No global recursion limit is increased, and no runtime code is changed by this test-only fix.
+- The exact native test must be rerun on the new HEAD. If it still fails, inspect attribute macro expansion before considering any crate-specific recursion setting.
+
 ## Windows compile fix for Watch related-cache worker (21.12.2026)
 
 - Windows Build #444 exposed E0282 in `WatchPage::load`: after wrapping `watch_page` in a worker closure and appending cache logic, the `Ok(w)` return no longer constrained the closure's error type. The closure now declares `-> anyhow::Result<WatchInfo>` explicitly.

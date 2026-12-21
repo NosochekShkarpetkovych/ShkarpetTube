@@ -2047,7 +2047,20 @@ fn notify_frame_changed(handle: HWND) {
 
 #[cfg(test)]
 mod aspect_locked_resize_tests {
-    use super::*;
+    // Import only Win32 geometry symbols. The parent module glob-imports GPUI
+    // procedural macros; importing all of them here shadows the built-in test attribute.
+    use super::{
+        constrain_sizing_rect,
+        SIZE_EDGE_BOTTOM,
+        SIZE_EDGE_BOTTOMLEFT,
+        SIZE_EDGE_BOTTOMRIGHT,
+        SIZE_EDGE_LEFT,
+        SIZE_EDGE_RIGHT,
+        SIZE_EDGE_TOP,
+        SIZE_EDGE_TOPLEFT,
+        SIZE_EDGE_TOPRIGHT,
+    };
+    use windows::Win32::Foundation::RECT;
 
     fn ratio(rect: &RECT) -> f32 {
         (rect.right - rect.left) as f32 / (rect.bottom - rect.top) as f32
