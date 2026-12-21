@@ -777,7 +777,7 @@ mod feed_selection_tests {
         assert!(matches!(grouped.first(), Some(SubscriptionRow::Heading("Today"))));
         assert_eq!(grouped.iter().filter_map(|row| match row {
             SubscriptionRow::Videos(indices) => Some(indices.len()),
-            SubscriptionRow::Heading(_) => None,
+            SubscriptionRow::Heading(_) | SubscriptionRow::End => None,
         }).sum::<usize>(), 400);
     }
 }

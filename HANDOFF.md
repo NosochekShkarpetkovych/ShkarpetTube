@@ -856,3 +856,8 @@ git ls-files
 
 - Capture the Watch page's hashed session identity at construction. Cached page restore and teardown use that identity; teardown refuses to save when the active identity differs. This prevents account-switch/sign-out paths from storing previously loaded comments under another user's identity.
 - The cached initial comments request token is retained only when there is no cached comments page to display. Once comments themselves are cached, the request token is discarded; reply/reaction/sort/create tokens are always stripped.
+
+
+## 21.12.2026 — Feed footer test exhaustiveness
+
+- Updated the Subscriptions row-group regression helper to explicitly ignore the new end-of-feed footer row. This keeps grouping assertions focused on content rows and makes the test match exhaustive.
