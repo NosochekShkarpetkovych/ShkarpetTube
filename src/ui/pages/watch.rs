@@ -90,6 +90,8 @@ pub struct WatchPage {
     reply_request_serial: u64,
     reply_requests: HashMap<String, u64>,
     related_more_loading: bool,
+    /// Fresh, identity-scoped Up Next cache shown immediately while watch details load.
+    related_preview: Option<watch_related_cache::Snapshot>,
     scroll: ScrollHandle,
     /// Only display metadata stays on WatchPage; the playlist models live in the player queue.
     local_playlist: Option<(i64, String)>,
@@ -293,6 +295,7 @@ impl WatchPage {
                 (scroll, None)
             }
         };
+        let related_preview = watch_related_cache::load(&id, playlist_id.as_deref());
         let mut s = Self {
             id,
             player: pl,
@@ -318,6 +321,7 @@ impl WatchPage {
             reply_request_serial: 0,
             reply_requests: HashMap::new(),
             related_more_loading: false,
+            related_preview,
             scroll: ScrollHandle::new(),
             local_playlist,
             queue_scroll,
@@ -630,8 +634,34 @@ impl WatchPage {
                 });
             }).detach();
         }
+        let cached_related = self.related_preview.clone();
         cx.spawn(async move |this, cx| {
-            let info = blocking(move || innertube::watch_page(&id, pid.as_deref())).await;
+            let info = blocking(move || {
+                let mut w = innertube::watch_page(&id, pid.as_deref())?;
+                if let Some(cached) = cached_related {
+                    // A fresh identity-matched cache keeps the Up Next list stable when
+                    // returning to this video; the watch response still refreshes the
+                    // title, description, chapters, comments token and playlist data.
+                    w.related = cached.items;
+                    w.related_continuation = cached.continuation;
+                } else {
+                    w.related = std::mem::take(&mut w.related)
+                        .into_iter()
+                        .take(RELATED_KEEP)
+                        .map(compact_related_item)
+                        .collect();
+                    if w.related.len() >= RELATED_KEEP {
+                        w.related_continuation = None;
+                    }
+                    watch_related_cache::save(
+                        &w.id,
+                        pid.as_deref(),
+                        &w.related,
+                        w.related_continuation.as_deref(),
+                    );
+                }
+                Ok(w)
+            }).await;
             let _ = this.update(cx, |this, cx| {
                 match info {
                     Ok(mut w) => {
@@ -708,16 +738,7 @@ impl WatchPage {
                                     .collect();
                             }
                         }
-                        // Related videos are suggestions, not the user's saved playlist.
-                        // Keep a bounded window and retain only the fields used by cards.
-                        w.related = std::mem::take(&mut w.related)
-                            .into_iter()
-                            .take(RELATED_KEEP)
-                            .map(compact_related_item)
-                            .collect();
-                        if w.related.len() >= RELATED_KEEP {
-                            w.related_continuation = None;
-                        }
+                        this.related_preview = None;
                         this.info = Load::Ready(w);
                         if has_chat {
                             this.start_chat(cx);
@@ -928,19 +949,34 @@ impl WatchPage {
             self.related_more_loading = false;
             return;
         };
+        let video_id = self.id.clone();
+        let playlist_id = self.playlist_id.clone();
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::related_continue(&tok)).await;
-            let _ = this.update(cx, |this, cx| {
+            let snapshot = this.update(cx, |this, cx| {
                 this.related_more_loading = false;
                 if let (Ok(p), Some(w)) = (res, this.info.ready_mut()) {
                     let remaining = RELATED_KEEP.saturating_sub(w.related.len());
                     w.related.extend(p.items.into_iter().take(remaining).map(compact_related_item));
                     w.related_continuation = if w.related.len() < RELATED_KEEP { p.continuation } else { None };
                 } else if let Some(w) = this.info.ready_mut() {
+                    // Do not retry an expired continuation on every return to this video.
                     w.related_continuation = None;
                 }
+                let snapshot = this.info.ready().map(|w| (w.related.clone(), w.related_continuation.clone()));
                 cx.notify();
-            });
+                snapshot
+            }).ok().flatten();
+            if let Some((items, continuation)) = snapshot {
+                blocking(move || {
+                    watch_related_cache::save(
+                        &video_id,
+                        playlist_id.as_deref(),
+                        &items,
+                        continuation.as_deref(),
+                    );
+                }).await;
+            }
         })
         .detach();
     }
@@ -2351,7 +2387,7 @@ impl WatchPage {
             }
         } else if let Some(w) = self.info.ready().cloned() {
             // nothing queued: YouTube's suggestions, as autoplay would take them
-            list = list.child(self.render_related(&w, cx));
+            list = list.child(self.render_related(&w.related, cx));
         } else {
             list = list.child(spinner(cx));
         }
@@ -2392,7 +2428,7 @@ impl WatchPage {
             .into_any_element()
     }
 
-    fn render_related(&mut self, w: &WatchInfo, cx: &mut Context<Self>) -> AnyElement {
+    fn render_related(&self, related: &[Item], cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
         let s = store::settings_snapshot();
         if s.hide_related {
@@ -2434,7 +2470,7 @@ impl WatchPage {
                 )),
         );
         let mut shorts = Vec::new();
-        for it in &w.related {
+        for it in related {
             match it {
                 Item::Video(v) if store::is_filtered(v, &s) => {}
                 Item::Video(v) if v.is_short => shorts.push(v.clone()),
@@ -2597,7 +2633,11 @@ impl Render for WatchPage {
         let chapters_panel = self.render_chapters_panel(cx);
         let queue_panel = self.render_queue_panel(window, cx);
         let chat_panel = self.render_chat((two_col && !theater).then_some(player_h), window, cx);
-        let related = info.as_ref().map(|w| self.render_related(w, cx));
+        let related = if let Some(w) = info.as_ref() {
+            Some(self.render_related(&w.related, cx))
+        } else {
+            self.related_preview.as_ref().map(|cached| self.render_related(&cached.items, cx))
+        };
         let secondary = div()
             .flex()
             .flex_col()

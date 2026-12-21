@@ -1,3 +1,12 @@
+## Watch-page Up Next cache (21.12.2026)
+
+- User requested the right-side Watch page recommendation list be cached just like Home/Subscriptions, so leaving a video for Home and returning does not visually replace the Up Next list each time.
+- Added `src/ui/pages/watch_related_cache.rs`: SQLite KV LRU of at most 48 recent video/context entries, each at most 500 compact rows and 1 MiB; 45-minute freshness, 3-day cleanup eligibility, SHA-256 keys. Keys are isolated by video ID, playlist context, region/language, and source identity (dedicated browser session / YouTube account / local). No account name, auth token, or raw playlist ID is placed in the cache key. Incognito and unidentified private sessions bypass caching.
+- WatchPage reads the fresh snapshot at construction and can render it immediately while the rest of WatchInfo loads. The current watch response still supplies title, channel, description, chapters, comments/live-chat tokens and playlist data; a fresh related cache wins for the Up Next list to keep it stable. New responses and related continuation pages update the bounded cache only when no fresh snapshot is available / after a page is loaded.
+- The cached rows are passed through the existing compact related-item transformation, are bounded by RELATED_KEEP=500, and preserve the continuation only when the cached prefix is complete. Failed continuations are cleared and persisted, preventing repeated attempts on return.
+- Manual acceptance: play video A, navigate Home, return to A and confirm the right column appears immediately and keeps the same order; load more then leave/return and confirm continuation resumes; switch to video B and confirm its own list; test playlist context and account switching; Incognito must not read/write this cache. Fresh cache expires after 45 minutes so recommendations can eventually refresh. No network-per-card requests are added.
+- The latest Windows validation run before this change is #437 (run 50708297171) for prior HEAD `b87ae5474dd4e3cbd808e09b50ee1867f71d37fe`; check its final status, then require a new full Windows Build/Test/Native PiP geometry Test/Package/upload on the combined exact HEAD.
+
 ## Windows backend test execution without changing the main lockfile (21.12.2026)
 
 - The attempted workspace-member route made the root `cargo test --locked` require a Cargo.lock change, so it was reverted before any package was built. Root Cargo.toml remains a single package and the repository Cargo.lock is unchanged.
