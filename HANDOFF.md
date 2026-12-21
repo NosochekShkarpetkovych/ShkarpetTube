@@ -157,6 +157,7 @@
 - Desktop package names and links point to this repository. The Android companion section accurately states that the Android source remains under its upstream package/application identifiers and that an APK is not yet published here. The unofficial upstream-only macOS download instructions were removed.
 - The previous full-width Home screenshot was removed from the README header. The user-selected replacement photo was visible inline in chat but no raw image file or reusable URL was exposed to the GitHub/file tools; do not use a substitute or add a broken image reference. The normal screenshot gallery remains. Add the user's exact photo at the top once its image file is provided in an accessible form.
 - This README/HANDOFF documentation update was explicitly requested directly on `main`; no application source or workflow code was changed. Parent SHA before this change: `54a4a8f7f7ec39e9e5fae71eae8b2fe5a3005270`.
+- README follow-up review corrected the Android download destination (no unverified Android tag link), restored the original upstream contributors link, and documented that the desktop updater verifies both SHA-256 and signed GitHub/Sigstore build provenance.
 - Added docs/RELEASE_NOTES_v1.0.7.md as a draft only. Do not tag or publish until user manually tests the final artifact. Current Cargo.toml version remains 1.0.7.
 - PiP lock preference is translated in all 15 locales; current catalog parity is 1,150 keys per locale.
 

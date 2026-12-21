@@ -254,8 +254,7 @@ run that built it. With the [GitHub CLI](https://cli.github.com):
 gh attestation verify ShkarpetTube-1.0.7-setup.exe --repo NosochekShkarpetkovych/ShkarpetTube
 ```
 
-Check a download against those before running it. The in-app updater also checks
-the installer's SHA-256 before running it.
+Check a download against those before running it. The in-app updater checks the installer's SHA-256 and verifies its signed GitHub/Sigstore build provenance before it can run the installer.
 
 ## Android companion app
 
@@ -363,7 +362,7 @@ ShkarpetTube is a fork of [Stream Tube Desktop](https://github.com/Avaneesh-Inam
 [Archive Team](https://wiki.archiveteam.org/index.php/YouTube/Annotations).
 
 Thanks also to everyone who has sent fixes and features; each release's notes name
-who did what, and the full list is on the [contributors page](https://github.com/NosochekShkarpetkovych/ShkarpetTube/graphs/contributors).
+who did what, and the original project's history is on the [upstream contributors page](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop/graphs/contributors).
 
 ShkarpetTube is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by YouTube or Google.
 
