@@ -2066,19 +2066,19 @@ mod aspect_locked_resize_tests {
             match edge {
                 SIZE_EDGE_LEFT => {
                     assert_eq!(rect.right, old_right);
-                    assert_eq!(rect.top + rect.bottom, old_top + old_bottom);
+                    assert!((rect.top + rect.bottom - old_top - old_bottom).abs() <= 1);
                 }
                 SIZE_EDGE_RIGHT => {
                     assert_eq!(rect.left, old_left);
-                    assert_eq!(rect.top + rect.bottom, old_top + old_bottom);
+                    assert!((rect.top + rect.bottom - old_top - old_bottom).abs() <= 1);
                 }
                 SIZE_EDGE_TOP => {
                     assert_eq!(rect.bottom, old_bottom);
-                    assert_eq!(rect.left + rect.right, old_left + old_right);
+                    assert!((rect.left + rect.right - old_left - old_right).abs() <= 1);
                 }
                 SIZE_EDGE_BOTTOM => {
                     assert_eq!(rect.top, old_top);
-                    assert_eq!(rect.left + rect.right, old_left + old_right);
+                    assert!((rect.left + rect.right - old_left - old_right).abs() <= 1);
                 }
                 SIZE_EDGE_TOPLEFT => {
                     assert_eq!(rect.right, old_right);

@@ -1,3 +1,7 @@
+## Native PiP sizing test rounding tolerance (21.12.2026)
+
+- Side-edge resize tests allow at most 1 physical pixel of center drift because the constrained native RECT is integer-pixel geometry. Exact opposite-edge/corner anchoring is still asserted, and the aspect ratio is still checked within 0.01.
+
 ## Ambiguous short-unit parsing correction (21.12.2026)
 
 - Short million/billion abbreviations must match the whole first token, not an arbitrary substring. In particular, Azerbaijani “min baxış” is thousand, not million just because it begins with the letters “mi”. The parser now recognizes mi/mn/tr and mr/bi by exact unit token, and word-based localized aliases through full substrings.
