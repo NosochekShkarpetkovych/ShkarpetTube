@@ -628,14 +628,16 @@ pub fn parse_count(s: &str) -> Option<u64> {
     let number: f64 = normalized.parse().ok()?;
     let unit = suffix.split_whitespace().next().unwrap_or("").trim_matches(|ch: char| ch == '.' || ch == ',');
     let multiplier = if suffix.contains("mil millones") || suffix.contains("mil milhões")
-        || ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "mr", "bi", "億", "亿", "억", "十億", "십억"]
+        || ["млрд", "мільярд", "billion", "milliard", "mrd", "bn", "mr", "bi", "tỷ", "十億", "십億"]
             .iter().any(|word| suffix.contains(word))
         || matches!(unit, "b" | "bn" | "mr" | "bi") {
         1e9
-    } else if ["млн", "мільйон", "million", "millón", "millones", "milhão", "milhões", "mio", "mln", "mn", "mi", "百万", "百萬", "백만", "triệu"]
+    } else if ["млн", "мільйон", "million", "millón", "millones", "milhão", "milhões", "mio", "mln", "mn", "mi", "百万", "百萬", "백만", "triệu", "tr"]
         .iter().any(|word| suffix.contains(word))
         || matches!(unit, "m" | "mn" | "mi") {
         1e6
+    } else if suffix.contains("億") || suffix.contains("亿") || suffix.contains("억") || suffix.contains("万") || suffix.contains("만") {
+        if suffix.contains("億") || suffix.contains("亿") || suffix.contains("억") { 1e8 } else { 1e4 }
     } else if ["тис", "тыс", "thousand", "тысяч", "千", "천", "nghìn", "mil ", "tsd", "tys", "min "]
         .iter().any(|word| suffix.contains(word))
         || matches!(unit, "k" | "tsd" | "tys" | "min") {
@@ -691,10 +693,14 @@ mod count_tests {
         assert_eq!(parse_count("1.234.567 Aufrufe"), Some(1_234_567));
         assert_eq!(parse_count("125 Tsd. Aufrufe"), Some(125_000));
         assert_eq!(parse_count("125 tys. wyświetleń"), Some(125_000));
-        assert_eq!(parse_count("125 min baxış"), Some(125));
+        assert_eq!(parse_count("125 min baxış"), Some(125_000));
         assert_eq!(parse_count("1,2 Mn görüntüleme"), Some(1_200_000));
         assert_eq!(parse_count("1,2 Mr görüntüleme"), Some(1_200_000_000));
         assert_eq!(parse_count("1,2 mil millones de visualizaciones"), Some(1_200_000_000));
+        assert_eq!(parse_count("1,2 Tr lượt xem"), Some(1_200_000));
+        assert_eq!(parse_count("1,2 Tỷ lượt xem"), Some(1_200_000_000));
+        assert_eq!(parse_count("1億回視聴"), Some(100_000_000));
+        assert_eq!(parse_count("12万回視聴"), Some(120_000));
     }
 }
 

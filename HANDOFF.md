@@ -1,3 +1,9 @@
+## Final localized count parser test corrections (21.12.2026)
+
+- Corrected the Azerbaijani test: “min” means thousand, so 125 min baxış parses to 125,000 views.
+- Added Vietnamese million/billion abbreviations, and correct Japanese/Chinese/Korean 10^4 / 10^8 units rather than treating every 億/亿/억 as one billion.
+- These are formatter/parser correctness details; the public acceptance remains the visible Home and channel view-count line.
+
 ## Cache invalidation and localized count parser follow-up (21.12.2026)
 
 - Fixed the Rust pattern-matching issue in parse_count by dereferencing the char borrowed by Iterator::find.
