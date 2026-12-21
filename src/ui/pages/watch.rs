@@ -81,14 +81,16 @@ fn watch_warm_is_fresh(saved_at: Instant, now: Instant) -> bool {
     now.saturating_duration_since(saved_at) < WATCH_WARM_TTL
 }
 
-fn watch_warm_key(video_id: &str, playlist_id: Option<&str>) -> Option<String> {
-    if video_id.is_empty() { return None; }
-    let identity = watch_related_cache::identity_key()?;
-    Some(format!("{identity}:{video_id}:{}", playlist_id.unwrap_or_default()))
+fn watch_warm_key(identity: &str, video_id: &str, playlist_id: Option<&str>) -> String {
+    format!("{identity}:{video_id}:{}", playlist_id.unwrap_or_default())
 }
 
-fn load_watch_warm_snapshot(video_id: &str, playlist_id: Option<&str>) -> Option<WatchWarmSnapshot> {
-    let key = watch_warm_key(video_id, playlist_id)?;
+fn load_watch_warm_snapshot(
+    identity: Option<&str>,
+    video_id: &str,
+    playlist_id: Option<&str>,
+) -> Option<WatchWarmSnapshot> {
+    let key = watch_warm_key(identity?, video_id, playlist_id);
     let mut cache = watch_warm_cache().lock();
     let now = Instant::now();
     cache.retain(|entry| watch_warm_is_fresh(entry.saved_at, now));
@@ -100,7 +102,11 @@ fn load_watch_warm_snapshot(video_id: &str, playlist_id: Option<&str>) -> Option
 }
 
 fn compact_watch_warm_snapshot(page: &WatchPage) -> Option<(String, WatchWarmSnapshot)> {
-    let key = watch_warm_key(&page.id, page.playlist_id.as_deref())?;
+    let identity = page.cache_identity.as_deref()?;
+    if watch_related_cache::identity_key().as_deref() != Some(identity) {
+        return None;
+    }
+    let key = watch_warm_key(identity, &page.id, page.playlist_id.as_deref());
     let mut info = page.info.ready()?.clone();
     // Up Next already has its own 48-entry / 500-row persistent cache.
     // Keeping a second copy here would defeat that memory bound.
@@ -118,6 +124,11 @@ fn compact_watch_warm_snapshot(page: &WatchPage) -> Option<(String, WatchWarmSna
     info.live_chat = None;
 
     let mut comments = page.comments.as_ref().and_then(|state| state.ready()).cloned();
+    if comments.is_some() {
+        // A cached first page is already displayable; no old request token is
+        // needed until the fresh Watch response restores current comment actions.
+        info.comments_token = None;
+    }
     if let Some(data) = comments.as_mut() {
         data.comments.truncate(WATCH_WARM_COMMENTS);
         data.continuation = None;
@@ -196,6 +207,7 @@ pub(crate) struct CommentDraft {
 
 pub struct WatchPage {
     id: String,
+    cache_identity: Option<String>,
     player: Entity<Player>,
     playlist_id: Option<String>,
     info: Load<WatchInfo>,
@@ -437,8 +449,9 @@ impl WatchPage {
                 (scroll, None)
             }
         };
+        let cache_identity = watch_related_cache::identity_key();
         let related_preview = watch_related_cache::load(&id, playlist_id.as_deref());
-        let warm_preview = load_watch_warm_snapshot(&id, playlist_id.as_deref());
+        let warm_preview = load_watch_warm_snapshot(cache_identity.as_deref(), &id, playlist_id.as_deref());
         let warm_info = warm_preview.as_ref().map(|snapshot| {
             let mut info = snapshot.info.clone();
             if let Some(related) = related_preview.as_ref() {
@@ -452,6 +465,7 @@ impl WatchPage {
             .map(Load::Ready);
         let mut s = Self {
             id,
+            cache_identity,
             player: pl,
             playlist_id,
             info: warm_info,

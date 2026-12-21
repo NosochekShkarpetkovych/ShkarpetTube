@@ -807,7 +807,7 @@ git ls-files
 
 ## 21.12.2026 — Watch-page warm cache and Ukrainian comment translation (in progress)
 
-- Added an in-memory Watch snapshot keyed by the same hashed account/session + YouTube language/region identity as the Up Next cache, plus video ID and playlist context. Incognito bypasses the cache.
+- Added an in-memory Watch snapshot keyed by the hashed account/session + YouTube language/region identity captured when the page is created, plus video ID and playlist context. Incognito bypasses the cache; page teardown skips saving if the active identity has changed, so old-account comments can never be stored under a newly selected account.
 - On Watch-page teardown, retain only the display metadata, RYD counts, up to 80 top-level comments (comment text capped at 2,000 Unicode characters), and translations for those comments. The existing Up Next SQLite cache remains the only retained copy of the related list. Playlist item models are not duplicated.
 - Cached comments have continuation, reply, reaction, create-comment and account-action tokens stripped; the session-scoped initial comments token is retained in memory for at most 60 seconds so the cached panel can still open before the fresh Watch response arrives. The next live response restores fresh interactive tokens. A single lightweight expiry worker removes Watch snapshots after 60 seconds; at most four snapshots are retained.
 - Re-entering Watch immediately displays a matching snapshot while fresh video details/comments are requested in the background. A refresh no longer blanks cached comments; the latest response replaces them when available.
@@ -850,3 +850,9 @@ git ls-files
 ## 21.12.2026 — Warm comment panel token continuity
 
 - Retain only the short-lived, identity-scoped comments-page request token in the in-memory Watch snapshot. It is needed to open the cached comments panel immediately while Watch details refresh; cached reply, reaction, sort, create-comment and account action tokens remain stripped. The fresh Watch response replaces this token and restores current actions.
+
+
+## 21.12.2026 — Watch cache identity isolation
+
+- Capture the Watch page's hashed session identity at construction. Cached page restore and teardown use that identity; teardown refuses to save when the active identity differs. This prevents account-switch/sign-out paths from storing previously loaded comments under another user's identity.
+- The cached initial comments request token is retained only when there is no cached comments page to display. Once comments themselves are cached, the request token is discarded; reply/reaction/sort/create tokens are always stripped.
